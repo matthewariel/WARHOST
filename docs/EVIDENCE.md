@@ -31,6 +31,29 @@ On 2026-11-07 [Actions run 42340563581](https://github.com/matthewariel/WARHOST/
 
 On 2026-11-05 the scheduled rebuild [Actions run 42047508017](https://github.com/matthewariel/WARHOST/actions/runs/42047508017) on `main` failed in Build and push. Its only job is `rebuild`. The public annotation is exit code 127 from the Dockerfile `RUN` that calls `wget`, `sha256sum`, and `python3 -m zipfile`. The step log needs a signed-in session. Eugen's `eugensystems/warno:latest` that day is manifest digest `sha256:055aff521b57dd98fe503837308e5945ea6235b23290af2537f2c687d9eda366`, config blob `sha256:ede001928352cc4de1d663e6c650b5e55509ad68e612dbc5348538eed2ef2f8c`, created `2026-11-04T15:37:52Z`. Image history installs only `wget` and `ca-certificates` on Debian trixie (`debian.sh` rootfs dated 2026-08-24). The six layers total 61,909,218 bytes compressed. The rootfs has `wget`, `sha256sum`, `timeout`, `flock`, `setsid`, `mktemp`, `useradd`, `nologin`, and `apt-get` (signature check is `sqv`). It has no `python3`, `curl`, `unzip`, or ICU library. `/bin` is a symlink to `usr/bin`, and `/bin/sh` is `dash`. Apt sources are `http://deb.debian.org/debian` suites `trixie` and `trixie-updates`, plus `trixie-security`; the snapshot URLs in that file are comments. `entrypoint2.sh` is 145 bytes and runs `warno-server -listenport=$EXPOSEDPORT -ip=$EXPOSEDIP -port=$EXPOSEDPORT -ipmms 178.32.126.73 -portmms 10002`. `warno-server` is a 3,405,248-byte ELF. The Dockerfile installs `python3` before the unpack. The 2026-11-04 schedule started at 14:35 UTC, before this image's config time, so that run did not build against it. On 2026-11-05 the Debian and `wget` layers were unpacked and that install was run in a chroot: `apt-get install --no-install-recommends python3` added Python 3.13.5 (13 packages, 24.3 MB), `import http.server, zipfile, json, pathlib, pwd, socket, shutil, tempfile, signal, re` succeeded, `sha256sum` accepted the DepotDownloader zip, and `python3 -m zipfile` unpacked the 78,977,777-byte binary. `useradd` created `warhost-web` when `PATH` included `/usr/sbin`, which is the image `PATH`. The apt fetch in that chroot ran as root because the user namespace cannot `setgroups`; a Docker build does not need that option. No `docker build` ran, and this was not an Unraid start.
 
+## Tropic Storm check, 2026-12-14
+
+Steam news for app 1611600 lists Tropic Storm and a base-game patch on 2026-11-12 (v210942), then hot fixes on 2026-11-16 (v211352) and 2026-11-18 (v212400): <https://store.steampowered.com/news/app/1611600>. Eugen's `eugensystems/warno:latest` on 2026-12-14 is manifest digest `sha256:653a65b01e3759d276afd61f2fcfb3f819a75f13ca3bec051c37fae27b1dbfa3`, created `2026-11-13T09:11:52Z`. `entrypoint2.sh` is byte-identical to the 2026-11-06 read, and `warno-server` is 3,407,064 bytes. `ghcr.io/matthewariel/warhost:latest` carries that digest in `warno.upstream.digest` (created `2026-11-13T14:38:35Z`). `:dev` still carried `sha256:055aff52…` from 2026-11-10, because a schedule only runs on `main`; the rebuild workflow now checks both branches on a schedule. That workflow change has not run on GitHub.
+
+The Docker Hub page fetched the same day (`last_updated` `2026-11-13T09:12:01Z`) no longer prints the Map Base Id table. It says the game installation includes a `MAPS.txt` listing every scenario file and identifier. The operator's copy of that file, from a WARNO install on game version v212400, was read on 2026-12-14. It lists 151 map identifiers with a Conquest or Destruction mark on each. All 102 IDs from the old Docker Hub table are still in it. The 49 others are the Tropic Storm maps (Alquizar, Bahia, Cienfuegos, DelSur, Jatibonico, Soroa, Represa, Rosario; named in the [maps preview](https://steamcommunity.com/games/1611600/announcements/detail/1843481262691320)), Schondra, Isura, Taler, and further sizes of maps the old table already had. `README.md`, the catalog, and `is_base_game_map` now hold all 151. Map names for the added rows are the file's upper-case names in title case. The release post says only Tropic Storm owners can host the new maps; how a dedicated key maps to ownership is unverified, and no server was started on one.
+
+`Config.ini` and the Steam manifest of each catalog mod were read with DepotDownloader 3.4.0 inside `ghcr.io/matthewariel/warhost:latest`, no Steam account:
+
+| Item | `Version` | `ModGenVersion` | Steam `time_updated` |
+| --- | --- | --- | --- |
+| `3811913066` Red Dragon | 27 | 201602 | 2026-10-10 |
+| `3363584349` WEST FULDA | 1042 | 212400 | 2026-12-02 |
+| `3474588989` Highway to Oslo | 16 | 212400 | 2026-11-24 |
+| `3705706772` Ramstein Air Base | 13 | 212400 | 2026-11-24 |
+| `3415339374` Arsenal | 22 | 212400 | 2026-11-24 |
+| `3762638679` Helbe | 44 | 212400 | 2026-12-02 |
+| `3595948209` Galactic Divide | 16 | 201602 | 2026-12-07 |
+| `3388575848` A World in Flames | 8 | 212400 | 2026-11-18 |
+
+`ModGenVersion` is no longer the same line in every mod: rebuilt mods say 212400, the game version of hot fix 2. Red Dragon and Galactic Divide still say 201602. The v210942 notes say map and scenario generation and datapacking are necessary for that update, and comments on the Red Dragon page from 2026-11-14 to 2026-12-10 say its maps no longer show in game. No client joined a Red Dragon lobby in this check. The non-`SM_` file names in each pack's `Scenarios/` folder in those manifests equal the scenario IDs in `README.md` (28, 16, 4, 2, 4, 12).
+
+In `ghcr.io/matthewariel/warhost:latest` with a stub in place of `entrypoint2.sh`, one connection to `webui/run/apply.sock` that closed without sending ended the root helper, and the next connection was refused. An image built from this tree answered a save with HTTP 200 after three such connections.
+
 ## DepotDownloader measurements
 
 Measured on 2026-10-10 with DepotDownloader 3.4.0 and no Steam account:

@@ -215,15 +215,15 @@ python3 - "$ROOT" << 'PY' || fail "base-game map list does not match the README"
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 readme = root.joinpath("README.md").read_text()
-start = readme.index("<summary>Base game (102 scenario IDs)</summary>")
+start = readme.index("<summary>Base game (151 scenario IDs)</summary>")
 end = readme.index("</details>", start)
 readme_ids = re.findall(r"`(_[A-Za-z0-9_]+)`", readme[start:end])
 entry = root.joinpath("entrypoint-unraid.sh").read_text()
 fn = entry.split("is_base_game_map()", 1)[1].split("\n}", 1)[0]
 script_ids = re.findall(r"(_[A-Za-z0-9_]+)", fn)
-if len(readme_ids) != 102 or len(set(readme_ids)) != 102:
+if len(readme_ids) != 151 or len(set(readme_ids)) != 151:
     sys.exit(f"README base-game table has {len(readme_ids)} ids, {len(set(readme_ids))} unique")
-if set(readme_ids) != set(script_ids) or len(script_ids) != 102:
+if set(readme_ids) != set(script_ids) or len(script_ids) != 151:
     missing = sorted(set(readme_ids) - set(script_ids))
     extra = sorted(set(script_ids) - set(readme_ids))
     sys.exit(f"missing {missing[:8]} extra {extra[:8]}")
