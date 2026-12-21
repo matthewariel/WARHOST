@@ -158,6 +158,19 @@ for relative in ("templates/warhost.xml", "Dockerfile", "ca_profile.xml", "CLAUD
     if "suchamoneypit" in (root / relative).read_text():
         fail(f"{relative} still names suchamoneypit")
 
+moved_dockerfile = (root / "moved/Dockerfile").read_text()
+moved_script = (root / "moved/moved.sh").read_text()
+if "FROM ghcr.io/matthewariel/warhost:latest" not in moved_dockerfile:
+    fail("moved/Dockerfile must build on ghcr.io/matthewariel/warhost:latest")
+if 'ENTRYPOINT ["/server/moved.sh"]' not in moved_dockerfile:
+    fail("moved/Dockerfile must start /server/moved.sh")
+if "ghcr.io/matthewariel/warhost:latest" not in moved_script:
+    fail("moved/moved.sh must name the new image")
+if moved_script.rstrip().splitlines()[-1] != 'exec /server/entrypoint-unraid.sh "$@"':
+    fail("moved/moved.sh must end by starting WARHOST as usual")
+if not os.access(root / "moved/moved.sh", os.X_OK):
+    fail("moved/moved.sh must be executable")
+
 dockerfile_text = (root / "Dockerfile").read_text()
 if "org.opencontainers.image.licenses" in dockerfile_text:
     fail("Dockerfile must leave the image license unlabeled; LICENSE covers the repository files")
@@ -334,6 +347,7 @@ PY
 
 sh -n entrypoint-unraid.sh
 sh -n tests/entrypoint_test.sh
+sh -n moved/moved.sh
 sh -n scripts/check_repo.sh
 sh -n scripts/print_template_fetch.sh
 sh -n scripts/ask_claude.sh

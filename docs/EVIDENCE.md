@@ -54,6 +54,15 @@ The Docker Hub page fetched the same day (`last_updated` `2026-11-13T09:12:01Z`)
 
 In `ghcr.io/matthewariel/warhost:latest` with a stub in place of `entrypoint2.sh`, one connection to `webui/run/apply.sock` that closed without sending ended the root helper, and the next connection was refused. An image built from this tree answered a save with HTTP 200 after three such connections.
 
+## Account rename check, 2026-12-21
+
+- `https://github.com/suchamoneypit/WARHOST` returned HTTP 301 to `https://github.com/matthewariel/WARHOST`. `https://github.com/suchamoneypit` returned HTTP 404, and `GET /users/suchamoneypit` on the GitHub API returned 404: the old name was not registered.
+- Anonymous ghcr.io token requests: `matthewariel/warhost` HTTP 200, tags `latest` and `dev`; `suchamoneypit/warhost` HTTP 403.
+- The five WARHOST containers on the operator's Unraid server ran `ghcr.io/matthewariel/warhost:latest` (`docker ps`, created 6 days earlier).
+- The Community Apps feed (`Squidly271/AppFeed` `applicationFeed.json`, `last_updated` 2026-12-21 03:11) lists WARHOST with Repository `ghcr.io/matthewariel/warhost:latest` and the `matthewariel` template, icon, project, and README URLs. Its repository entry is still `suchamoneypit's Repository`, url `https://github.com/suchamoneypit/WARHOST`, profile `https://forums.unraid.net/profile/103193-suchamoneypit/`. That profile URL returned HTTP 301 to `103193-matthewariel`.
+- The first post of the [support thread](https://forums.unraid.net/topic/200981-support-warhost-game-server-for-warno/) still linked `https://github.com/suchamoneypit/WARHOST` and `.../blob/main/templates/warhost.xml`.
+- `moved/Dockerfile` was built locally on `ghcr.io/matthewariel/warhost:latest` (Eugen digest `sha256:653a65b01e3759d276afd61f2fcfb3f819a75f13ca3bec051c37fae27b1dbfa3`). Run with an empty form, it printed the move notice and then the wrapper's `Set Public WAN IP.` The image was not pushed in this check, and Unraid's update prompt for it was not observed.
+
 ## DepotDownloader measurements
 
 Measured on 2026-10-10 with DepotDownloader 3.4.0 and no Steam account:
