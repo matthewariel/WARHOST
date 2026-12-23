@@ -565,8 +565,8 @@ ask_steam_time() {
 # Downloads only Config.ini of one Workshop item into a private directory,
 # reads Version, and removes the directory before returning. Every mod names
 # that file Config.ini, so nothing from one item is left for the next.
-# $2 is the time limit in seconds. A download that fails for one item is not
-# tried for the next one that has a number to fall back on.
+# $2 is the time limit in seconds. Once Steam is unreachable, an item with a
+# number to fall back on is not tried in the rest of this start.
 workshop_download_down=0
 fetch_workshop_version() {
   fetch_id=$1
@@ -598,7 +598,8 @@ fetch_workshop_version() {
     exec env -i PATH="$PATH" HOME="$stage_dir" TMPDIR="$stage_dir" \
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_EnableDiagnostics=0 "$@"
   ) > "${stage_dir}/depotdownloader.log" 2>&1 || fetch_status=$?
-  if [ "$fetch_status" -ne 0 ]; then
+  # One refused item also ends with an error. Only Steam being away counts.
+  if [ "$fetch_status" -eq 124 ] || grep -q 'InitializeSteam failed' "${stage_dir}/depotdownloader.log"; then
     workshop_download_down=1
   fi
   config="${stage_dir}/item/Config.ini"
@@ -727,7 +728,7 @@ check_workshop_pin() {
   fi
   # Nothing better is known, so the typed number is the one to fall back on if
   # the pin is removed while Steam is away.
-  if [ -z "$cached_version" ]; then
+  if [ -z "$cached_version" ] || [ "$cached_time" = 0 ]; then
     cached_time=0
     cached_version=$ws_pin
   fi

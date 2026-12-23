@@ -554,6 +554,10 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 printf '%s\n' "$id" >> "${root}/downloader.calls"
+if [ -e "${root}/refuse-${id}" ]; then
+  printf 'Encountered 401 for depot manifest %s. Aborting.\n' "$id"
+  exit 1
+fi
 cp "$list" "${root}/filelist.last"
 printf 'home=%s\ntmp=%s\ncwd=%s\ndir=%s\nlogin=%s\nkey=%s\n' "${HOME:-}" "${TMPDIR:-}" "$(pwd)" "$dir" "${EUGEN_LOGIN:-}" "${EUGEN_DEDICATED_KEY:-}" > "${root}/downloader.env"
 settings=$(dirname "$(dirname "$dir")")
@@ -790,6 +794,32 @@ start_unchanged_lobby "tries one download when Steam sends none"
 [ "$(call_count downloader.calls)" = 1 ] || fail "downloads were tried $(call_count downloader.calls) times"
 grep -qx 'ModList = 3705706772/9-3415339374/20-3474588989/14-3811913066/27' "${server}/settings/variables.ini" || fail "failed downloads changed the mod list"
 grep -qx '3415339374 100 20' "${server}/settings/warhost-workshop-versions.txt" || fail "a skipped download recorded the new update time"
+
+# One item Steam will not hand out does not hold back the items after it.
+reset_fake_steam
+for id in 9999999001 3705706772 3415339374; do steam_details "$id" 200; done
+steam_item 3705706772 14
+steam_item 3415339374 22
+: > "${FAKE_STEAM}/refuse-9999999001"
+make_server
+plant_lobby _2x2_Ramstein_Conquest 9999999001/5-3705706772/9-3415339374/20 Maps-Scenarios
+printf '9999999001 100 5\n3705706772 100 9\n3415339374 100 20\n' > "${server}/settings/warhost-workshop-versions.txt"
+start_unchanged_lobby "updates the other mods when Steam refuses one"
+grep -qx 'ModList = 9999999001/5-3705706772/14-3415339374/22' "${server}/settings/variables.ini" || fail "a refused item held back the others"
+rm -f "${FAKE_STEAM}/refuse-9999999001"
+
+# The last known number of a pin nobody could look up is the typed one.
+reset_fake_steam
+: > "${FAKE_STEAM}/no-answer"
+make_server
+plant_lobby _2x2_Ramstein_Conquest 3705706772/9 Maps-Scenarios
+start_unchanged_lobby "starts with a first pin while Steam is away"
+set_file_mod_list 3705706772/12
+start_unchanged_lobby "starts with a changed pin while Steam is away"
+if grep -q 'is pinned at Version' "${WORKDIR}/stdout.txt"; then
+  fail "an old typed number was reported as the one on Steam"
+fi
+grep -qx '3705706772 0 12 pin' "${server}/settings/warhost-workshop-versions.txt" || fail "the changed pin did not become the fallback"
 
 reset_fake_steam
 steam_details 3474588989 1787211611
