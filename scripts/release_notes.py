@@ -114,6 +114,14 @@ WRITTEN = {
         "- The Docker log names this server's lobby address, such as WebUI listening on http://10.0.1.50:11400/. That address is not the public WAN IP.\n"
         "- The first server can leave Advanced View WebUI at 11400. Each added container sets that box to its WebUI Port, or the Docker button still opens the first server."
     ),
+    "v1.21": (
+        "- Workshop mods update again. Earlier versions looked up a mod's version once and then kept that number, so players with a newer mod were refused. Every start now checks Steam. Update the container, and each server corrects itself on that start.\n"
+        "- If you typed a mod version into variables.ini yourself, it stays, and the Docker log warns when Steam has a newer one. Save and restart in the WebUI removes it.\n"
+        "- Save and restart refreshes the mods even when nothing else changed.\n"
+        "- A server name with an unusual line-break character no longer locks the WebUI, and a settings file the page cannot read shows an error, not an empty form.\n"
+        "- A dropped connection no longer stops the WebUI from saving until the next restart.\n"
+        "- The map list has the Tropic Storm maps: 151 base-game scenarios. The Destruction scenarios added on 2026-12-14 come in a later version."
+    ),
 }
 
 REQUIRED = {
@@ -138,6 +146,7 @@ REQUIRED = {
     "v1.18": "including AI",
     "v1.19": ".warhost-upstream.pid",
     "v1.20": "ghcr.io/matthewariel/warhost",
+    "v1.21": "Workshop mods update again",
 }
 
 

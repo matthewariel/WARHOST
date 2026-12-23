@@ -356,13 +356,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not changed and payload.get("confirmUnchanged") is not True:
                     self._json(409, {"error": lobby.UNCHANGED_RESTART, "confirmUnchanged": True})
                     return
-                if changed:
+                # Nothing on the form changed, but the file can still hold an old
+                # Version for a mod. Writing the plain ids lets the next start
+                # read the current Version from Steam.
+                if changed or managed.get("ModList", "") != existing["values"].get("ModList", ""):
                     params_text = None if decks is None else lobby.render_decks(decks)
                     apply_text(lobby.render(managed, seeded, extras), self.settings, params_text)
                 restarted = request_container_restart(self.settings)
             else:
                 raise lobby.LobbyError("The WebUI sent an unreadable save.")
-        except lobby.LobbyError as exc:
+        except (lobby.LobbyError, AttributeError, KeyError, TypeError, ValueError) as exc:
+            if not isinstance(exc, lobby.LobbyError):
+                exc = "The WebUI sent an unreadable save."
             after = dest.read_bytes() if dest.is_file() and not dest.is_symlink() else None
             params_after = params_path.read_bytes() if params_path.is_file() and not params_path.is_symlink() else None
             if after != before or params_after != params_before:

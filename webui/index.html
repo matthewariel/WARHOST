@@ -1161,7 +1161,10 @@ function showGame(game) {
 }
 
 const previewList = fetch("/previews/index.json").then((response) => response.ok ? response.json() : {}).catch(() => ({}));
-Promise.all([fetch("/scenarios.json").then((response) => response.json()), fetch("/api/lobby").then((response) => response.json()), previewList])
+Promise.all([fetch("/scenarios.json").then((response) => response.json()), fetch("/api/lobby").then((response) => response.json().then((state) => {
+  if (!response.ok) throw new Error(state.error || "");
+  return state;
+})), previewList])
   .then(([data, state, pictures]) => {
     catalog = data.groups;
     showGame(data.game);
@@ -1169,8 +1172,10 @@ Promise.all([fetch("/scenarios.json").then((response) => response.json()), fetch
     previews = pictures && typeof pictures === "object" ? pictures : {};
     applyState(state);
   })
-  .catch(() => {
-    document.getElementById("status").textContent = "The WebUI could not read this server.";
+  .catch((problem) => {
+    const reason = problem && problem.name === "Error" && problem.message ? " " + problem.message : "";
+    document.getElementById("status").textContent = "The WebUI could not read this server, so the form is empty and saving is off." + reason;
+    ["save", "restart"].forEach((id) => { document.getElementById(id).disabled = true; });
   });
 </script>
 </body>

@@ -63,6 +63,14 @@ In `ghcr.io/matthewariel/warhost:latest` with a stub in place of `entrypoint2.sh
 - The first post of the [support thread](https://forums.unraid.net/topic/200981-support-warhost-game-server-for-warno/) still linked `https://github.com/suchamoneypit/WARHOST` and `.../blob/main/templates/warhost.xml`.
 - `moved/Dockerfile` was built locally on `ghcr.io/matthewariel/warhost:latest` (Eugen digest `sha256:653a65b01e3759d276afd61f2fcfb3f819a75f13ca3bec051c37fae27b1dbfa3`). Run with an empty form, it printed the move notice and then the wrapper's `Set Public WAN IP.` The image was not pushed in this check, and Unraid's update prompt for it was not observed.
 
+## Mod versions and game versions, 2026-12-23
+
+- `Config.ini` of each catalog mod, read with DepotDownloader 3.4.0 inside `ghcr.io/matthewariel/warhost:latest` with no Steam account, as Version and ModGenVersion: West Fulda 1043 and 217301, A World in Flames 9 and 217301, Arsenal 23 and 217301, Highway to Oslo 17 and 217301, Ramstein Air Base 14 and 217301, Helbe 46 and 217301, Galactic Divide 16 and 201602, Red Dragon 27 and 201602.
+- Steam news for app 1611600 lists v217301 on 2026-12-14 (Nemesis #9), with new Destruction scenarios on eight Tropic Storm maps. Their scenario IDs are not in this repository yet. Eugen's image was still the one from 2026-11-13.
+- `warno-server --helpfull` in that image, run with no network: `-allow_all_game_version (Allow any client to connect to the server provided they are all at same game version) type: bool default: true`, and `-forced_game_version (Force clients to be at a specific version) type: int32 default: 0`. No join was tried.
+- `compat_201602` is a public Steam beta branch of WARNO, described as compatibility for mods, saves and replays based on 201602: <https://steamraw.com/app/1611600/warno>.
+- The real `warno-server` ran in a container with no network and placeholder credentials. It logged `Failed to connect to match making server`, kept retrying, and wrote `.warhost-status` with `GameState=0` and `NbPlayersAndIA=0`.
+
 ## DepotDownloader measurements
 
 Measured on 2026-10-10 with DepotDownloader 3.4.0 and no Steam account:

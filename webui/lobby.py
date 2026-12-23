@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import tempfile
+import unicodedata
 from pathlib import Path
 
 MENU_UPKEEP = (0, 5, 7)
@@ -81,7 +82,9 @@ def read_ini(path):
         return {}
     values = {}
     extras = []
-    for line in path.read_text().splitlines():
+    # Only a line feed ends a line in this file. splitlines() also breaks on
+    # characters a server name can hold, such as U+2028.
+    for line in path.read_text().split("\n"):
         if not line.strip():
             continue
         match = LINE.match(line)
@@ -100,7 +103,9 @@ def read_ini(path):
 
 def _require_text(value, label, limit):
     text = "" if value is None else str(value)
-    if not text or len(text) > limit or "\n" in text or "\r" in text or "=" in text:
+    if not text or len(text) > limit or "=" in text or any(
+        unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in text
+    ):
         raise LobbyError(f"{label} is empty or contains = or a line break.")
     return text
 

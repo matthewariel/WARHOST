@@ -691,6 +691,67 @@ grep -qx '3811913066 1791700000 28' "${server}/settings/warhost-workshop-version
 assert_no_stage_dirs "${server}/settings"
 grep -qx 'reached-upstream' "${WORKDIR}/stdout.txt" || fail "failed download with a cache stopped the server"
 
+# The file is left alone between these starts, as it is on a real server. The
+# earlier cases put the bare id back first, which hid a version that never
+# changed again after the first start.
+reset_fake_steam
+steam_details 3705706772 1791628993
+steam_item 3705706772 9
+make_server
+plant_lobby _2x2_Ramstein_Conquest 3705706772 Maps-Scenarios
+start_unchanged_lobby() {
+  expect_ok "$1" \
+    PATH="${FAKE_STEAM}/bin:${PATH}" \
+    UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
+    EUGEN_LOGIN=host-login \
+    EUGEN_DEDICATED_KEY=host-key-value \
+    EXPOSEDIP=203.0.113.10 \
+    EXPOSEDPORT=10400
+}
+start_unchanged_lobby "resolves a workshop id on the first start"
+grep -qx 'ModList = 3705706772/9' "${server}/settings/variables.ini" || fail "first start did not write the Version"
+steam_details 3705706772 1791900000
+steam_item 3705706772 14
+start_unchanged_lobby "follows a new Version on the next start with the file untouched"
+grep -qx 'ModList = 3705706772/14' "${server}/settings/variables.ini" || fail "a second start kept the old Version"
+grep -qx '3705706772 1791900000 14' "${server}/settings/warhost-workshop-versions.txt" || fail "the second start did not record the new Version"
+grep -qx 'Workshop item 3705706772 went from Version 9 to 14.' "${WORKDIR}/stdout.txt" || fail "the log did not name the update"
+start_unchanged_lobby "keeps the Version when Steam has nothing new"
+grep -qx 'ModList = 3705706772/14' "${server}/settings/variables.ini" || fail "a third start changed the Version"
+[ "$(call_count downloader.calls)" = 2 ] || fail "an unchanged item was downloaded again"
+rm -f "${FAKE_STEAM}/details/3705706772.json"
+: > "${FAKE_STEAM}/offline"
+start_unchanged_lobby "starts on the last Version when Steam cannot be reached"
+grep -qx 'ModList = 3705706772/14' "${server}/settings/variables.ini" || fail "an unreachable Steam changed the Version"
+
+# A number WARHOST did not write is the operator's pin.
+reset_fake_steam
+steam_details 3705706772 1791900000
+steam_item 3705706772 14
+make_server
+plant_lobby _2x2_Ramstein_Conquest 3705706772/9 Maps-Scenarios
+start_unchanged_lobby "keeps a pin that WARHOST did not write"
+grep -qx 'ModList = 3705706772/9' "${server}/settings/variables.ini" || fail "a pin was replaced"
+grep -q '^warning: Workshop item 3705706772 is pinned at Version 9, and Steam has Version 14.' "${WORKDIR}/stdout.txt" || fail "a pin behind Steam did not warn"
+start_unchanged_lobby "keeps the pin on the next start"
+grep -qx 'ModList = 3705706772/9' "${server}/settings/variables.ini" || fail "a pin was replaced on the second start"
+[ "$(call_count downloader.calls)" = 1 ] || fail "a pin was looked up again while Steam had nothing new"
+set_file_mod_list 3705706772/14
+start_unchanged_lobby "keeps a pin at the current Version"
+steam_details 3705706772 1792000000
+steam_item 3705706772 15
+start_unchanged_lobby "does not move a pin that matched Steam once"
+grep -qx 'ModList = 3705706772/14' "${server}/settings/variables.ini" || fail "a pin at the current Version turned into a followed id"
+: > "${FAKE_STEAM}/offline"
+rm -f "${FAKE_STEAM}/details/3705706772.json"
+start_unchanged_lobby "starts with a pin when Steam cannot be reached"
+set_file_mod_list 3705706772
+rm -f "${FAKE_STEAM}/offline"
+steam_details 3705706772 1792000000
+start_unchanged_lobby "follows again after the pin is removed"
+grep -qx 'ModList = 3705706772/15' "${server}/settings/variables.ini" || fail "a bare id after a pin was not resolved"
+grep -qx '3705706772 1792000000 15' "${server}/settings/warhost-workshop-versions.txt" || fail "a bare id after a pin stayed marked as a pin"
+
 reset_fake_steam
 steam_details 3474588989 1787211611
 : > "${FAKE_STEAM}/offline"
@@ -822,21 +883,20 @@ expect_ok "writes a pinned id/version as typed and resolves only the bare id" \
   EXPOSEDPORT=10400
 grep -qx 'ModList = 3811913066/27-3474588989/14' "${server}/settings/variables.ini" || fail "a mixed list was not written as id/version"
 printf '3811913066\n' | cmp -s - "${FAKE_STEAM}/downloader.calls" || fail "a pinned id was downloaded"
-printf '3811913066\n' | cmp -s - "${FAKE_STEAM}/wget.calls" || fail "a pinned id was checked on Steam"
+printf '3811913066\n3474588989\n' | cmp -s - "${FAKE_STEAM}/wget.calls" || fail "each id was not checked on Steam once"
 
 reset_fake_steam
 make_server
 plant_lobby _2x2_Oslo_Conquest 3474588989/14
-expect_ok "does not contact Steam for a list of pins" \
+expect_ok "starts with a pin that Steam knows nothing about" \
   PATH="${FAKE_STEAM}/bin:${PATH}" \
   UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
   EUGEN_LOGIN=host-login \
   EUGEN_DEDICATED_KEY=host-key-value \
   EXPOSEDIP=203.0.113.10 \
   EXPOSEDPORT=10400
-[ "$(call_count wget.calls)" = 0 ] || fail "a pinned list called the Steam details API"
-[ "$(call_count downloader.calls)" = 0 ] || fail "a pinned list ran DepotDownloader"
-[ ! -e "${server}/settings/warhost-workshop-versions.txt" ] || fail "a pinned list wrote the version cache"
+[ "$(call_count downloader.calls)" = 0 ] || fail "a pin with no Steam update time ran DepotDownloader"
+[ ! -e "${server}/settings/warhost-workshop-versions.txt" ] || fail "a pin with no known Version wrote the version cache"
 grep -qx 'ModList = 3474588989/14' "${server}/settings/variables.ini" || fail "a pinned list was not written as typed"
 
 reset_fake_steam

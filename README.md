@@ -35,7 +35,7 @@ In a checkout of this repository, `sh scripts/print_template_fetch.sh` prints th
 
 The dropdown label is the flash filename with `my-` removed, so `my-WARHOST.xml` shows **WARHOST**. On Apply, Unraid writes `/boot/config/plugins/dockerMan/templates-user/my-<Name>.xml` from the Name on the form. With Name left as `WARHOST`, that is this download. A different Name leaves this file in the dropdown as a second entry, still labeled **WARHOST**. Delete `warno-dedicated-server.xml` or `my-WARNO-Dedicated-Server.xml` if either is still in that folder. `sh scripts/print_template_fetch.sh --private` saves `warhost.xml` under `/boot/config/plugins/community.applications/private/matthewariel/`. The full command is in the install guide.
 
-The template on `main` installs `ghcr.io/matthewariel/warhost:latest`. The template on `dev` installs `ghcr.io/matthewariel/warhost:dev`. A container whose repository is still `ghcr.io/suchamoneypit/warhost` gets no more updates. That name has one last image, which prints the fix at the top of the Docker log. Edit it to `ghcr.io/matthewariel/warhost:latest`, or `:dev` for the dev template, then Apply. If Apply cannot pull the image, use the pull check in the install guide's troubleshooting table. The first server's settings folder is `/mnt/user/appdata/warno/10400/settings`.
+The template on `main` installs `ghcr.io/matthewariel/warhost:latest`. The template on `dev` installs `ghcr.io/matthewariel/warhost:dev`. A container whose repository is still `ghcr.io/suchamoneypit/warhost` cannot pull that path and gets no more updates. Edit it to `ghcr.io/matthewariel/warhost:latest`, or `:dev` for the dev template, then Apply. If Apply cannot pull the image, use the pull check in the install guide's troubleshooting table. The first server's settings folder is `/mnt/user/appdata/warno/10400/settings`.
 
 ### Form fields
 
@@ -107,7 +107,9 @@ The WebUI checklist loads the mod that contains the maps. Check the Workshop id 
 | [Galactic Divide](https://steamcommunity.com/sharedfiles/filedetails/?id=3595948209) | `3595948209` | `3595948209/16` | `Gameplay-Interface-Sound-Scenarios-Maps` |
 | [A World in Flames](https://steamcommunity.com/sharedfiles/filedetails/?id=3388575848) | `3388575848` | `3388575848/8` | `Gameplay-Interface`, or `Gameplay-Interface-Maps-Scenarios` with a map pack |
 
-The example pin is that mod's `Version` from `Config.ini` at the time the table was written. A pin holds that number, so players are refused once the author increments `Version`. The WebUI writes the bare id. A pin already in `variables.ini` stays until that mod is saved again from the page. The dated reads are in `docs/EVIDENCE.md`.
+The example pin is that mod's `Version` from `Config.ini` at the time the table was written. A pin holds that number, so players are refused once the author increments `Version`. The WebUI writes the bare id. A pin you typed into `variables.ini` stays until that mod is saved again from the page. The dated reads are in `docs/EVIDENCE.md`.
+
+A mod is made for one WARNO version. On 2026-12-23 the Red Dragon map pack and Galactic Divide were still made for v201602, while the game was at v217301. Eugen keeps that older game on Steam: in WARNO's Properties, under Betas, choose `compat_201602`. Everyone in the lobby needs the same choice. This has not been tried against a WARHOST server yet.
 
 Galactic Divide is a total conversion and A World in Flames is a modern-day overhaul. Neither has scenario IDs of its own, so the map comes from the base game or a map pack. Check a conversion and a map pack together. The page joins their ids with a hyphen, for example `3595948209-3811913066`. Tags are the union of the checked mods. A World in Flames uses `Gameplay-Interface` alone, and `Gameplay-Interface-Maps-Scenarios` when a map pack is also checked.
 
@@ -490,11 +492,13 @@ The dedicated key belongs in the Unraid form, which stores it for that container
 
 Eugen publishes game updates as `eugensystems/warno:latest`. This repo does not copy their listen, IP, or matchmaking arguments. The wrapper appends `-statusfile` so the log can report the lobby. `entrypoint-unraid.sh` writes the settings files and then runs `/server/entrypoint2.sh` from their image. It stays the container's main process. Save and restart runs that start again so the saved lobby and Workshop versions load.
 
-`.github/workflows/rebuild-image.yml` checks Eugen's image once a day. The workflow also runs when the Dockerfile, `entrypoint-unraid.sh`, `webui/`, or `.github/workflows/rebuild-image.yml` changes, and a push of those paths publishes `:latest` from `main` or `:dev` from `dev`. In Unraid, update each server container. A failed build leaves the previous image in place. Fix the Action and run it again. Players on a new WARNO patch need that rebuild before the dedicated server will match the client.
+`.github/workflows/rebuild-image.yml` checks Eugen's image once a day. The workflow also runs when the Dockerfile, `entrypoint-unraid.sh`, `webui/`, or `.github/workflows/rebuild-image.yml` changes, and a push of those paths publishes `:latest` from `main` or `:dev` from `dev`. In Unraid, update each server container. A failed build leaves the previous image in place. Fix the Action and run it again. Eugen's server says in its own help text that it lets any game version connect, provided everyone in the lobby has the same one, so a new WARNO patch does not have to wait for a new image.
 
 Change the entrypoint only if Eugen renames `entrypoint2.sh` or the settings filenames. A normal game patch does not require an edit here.
 
-Workshop mods update apart from the image. A WebUI save writes bare ids. The next start reads the current `Version` of each bare id in `variables.ini` and writes `id/Version`. After a mod author publishes, use Save and restart in the WebUI. Until that restart, players who have the update are refused. A pin already stored as `id/Version` keeps its number until that save.
+Workshop mods update apart from the image. Every start asks Steam for the current `Version` of each mod in `variables.ini` and writes `id/Version`. After a mod author publishes, restart the container, or use Save and restart in the WebUI. Until that restart, players who have the update are refused. If Steam cannot be reached, the server starts on the last known number. A number you typed into `variables.ini` yourself is a pin: it stays, and the log warns when Steam has a newer one. Save and restart in the WebUI removes the pin.
+
+Versions before v1.21 looked a mod up only once and then kept that number. The first start on v1.21 corrects this by itself when the number came from WARHOST.
 
 ## License
 

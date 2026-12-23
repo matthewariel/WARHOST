@@ -229,7 +229,7 @@ On start, the log names the next port and its settings folder. If the settings f
 
 ### Pull fails on Apply
 
-The package must be public, and the repository must be `ghcr.io/matthewariel/warhost`. A container still set to `ghcr.io/suchamoneypit/warhost` gets no more updates. Its last image prints `WARHOST has moved.` at the top of the Docker log. Open <https://github.com/matthewariel/WARHOST/pkgs/container/warhost>. From any Linux or macOS terminal, this must print `200`. For a `dev` template, change `latest` to `dev` in the last URL.
+The package must be public, and the repository must be `ghcr.io/matthewariel/warhost`. A container still set to `ghcr.io/suchamoneypit/warhost` cannot pull and gets no more updates. Open <https://github.com/matthewariel/WARHOST/pkgs/container/warhost>. From any Linux or macOS terminal, this must print `200`. For a `dev` template, change `latest` to `dev` in the last URL.
 
 ```sh
 TOKEN=$(curl -s "https://ghcr.io/token?scope=repository:matthewariel/warhost:pull" | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')

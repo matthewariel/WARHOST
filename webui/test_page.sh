@@ -148,7 +148,31 @@ ObserverDelay = 120
 EOF
 checksum=$(cksum "${settings}/variables.ini")
 
-PORT=39521
+# Four WebUI ports in a row, each with its game port 1000 below, all free now.
+# Fixed numbers made two runs on one machine fail each other.
+PORT=$(python3 - << 'PY'
+import random
+import socket
+
+def free(port):
+    with socket.socket() as probe:
+        try:
+            probe.bind(("0.0.0.0", port))
+        except OSError:
+            return False
+    return True
+
+while True:
+    base = random.randrange(21000, 31000)
+    if all(free(base + step) and free(base + step - 1000) for step in range(4)):
+        print(base)
+        break
+PY
+)
+PORT_1=$((PORT + 1))
+PORT_2=$((PORT + 2))
+PORT_3=$((PORT + 3))
+GAME_PORT=$((PORT - 1000))
 mkdir -p "${WORKDIR}/previews/_2x2_Hesse"
 python3 - "${WORKDIR}/previews" << 'PY'
 import json
@@ -169,7 +193,7 @@ PY
 export SETTINGS_DIR="$settings"
 export WARHOST_WEB_PORT="$PORT"
 export WARHOST_PREVIEWS="${WORKDIR}/previews"
-export EXPOSEDPORT=38521
+export EXPOSEDPORT=${GAME_PORT}
 export SERVER_NAME="WARHOST - Hesse 2v2"
 export MAP=_2x2_Hesse_2vs2_CONQ
 export NB_MAX_PLAYER=4
@@ -180,7 +204,7 @@ setsid env -u EUGEN_LOGIN -u EUGEN_DEDICATED_KEY \
   SETTINGS_DIR="$settings" \
   WARHOST_WEB_PORT="$PORT" \
   WARHOST_PREVIEWS="${WORKDIR}/previews" \
-  EXPOSEDPORT=38521 \
+  EXPOSEDPORT=${GAME_PORT} \
   SERVER_NAME="WARHOST - Hesse 2v2" \
   MAP=_2x2_Hesse_2vs2_CONQ \
   NB_MAX_PLAYER=4 \
@@ -330,8 +354,8 @@ grep -qx 'dedicated_key="host-key-value"' "${settings}/login.ini" || fail "save 
 
 curl -fsS "${base}/" > "${WORKDIR}/page.html" || fail "lobby page did not load"
 curl -fsS "${base}/api/lobby" > "${WORKDIR}/state.json" || fail "lobby state did not load"
-grep -q '"gamePort": "38521"' "${WORKDIR}/state.json" || fail "lobby state omitted the game port"
-grep -q '"webPort": "39521"' "${WORKDIR}/state.json" || fail "lobby state omitted the WebUI port"
+grep -q "\"gamePort\": \"${GAME_PORT}\"" "${WORKDIR}/state.json" || fail "lobby state omitted the game port"
+grep -q "\"webPort\": \"${PORT}\"" "${WORKDIR}/state.json" || fail "lobby state omitted the WebUI port"
 grep -q 'id="ports"' "${WORKDIR}/page.html" || fail "page is missing the port line"
 grep -q 'function showPorts' "${WORKDIR}/page.html" || fail "page does not label its ports"
 grep -q '(must be port forwarded TCP/UDP)' "${WORKDIR}/page.html" || fail "page does not say to forward the game port"
@@ -637,15 +661,15 @@ if sudo -n true 2>/dev/null; then
       || return $?
   }
 
-  start_root_server "${WORKDIR}/root-drop.log" 39522 \
+  start_root_server "${WORKDIR}/root-drop.log" ${PORT_1} \
     env -u EUGEN_LOGIN -u EUGEN_DEDICATED_KEY \
     SETTINGS_DIR="$root_settings" \
-    WARHOST_WEB_PORT=39522 \
+    WARHOST_WEB_PORT=${PORT_1} \
     WARHOST_WEBUI_DROP_FAIL=1 \
-    EXPOSEDPORT=38522 \
+    EXPOSEDPORT=$((GAME_PORT + 1)) \
     || fail "root lobby page did not become ready after a failed privilege drop"
   ROOT_PAGE_PID=$(sudo cat "${root_settings}/.warhost-webui.pid") || fail "lobby page did not write its pid"
-  capture_code "${WORKDIR}/root-body.txt" "http://127.0.0.1:39522/"
+  capture_code "${WORKDIR}/root-body.txt" "http://127.0.0.1:${PORT_1}/"
   [ "$code" = "200" ] || fail "failed privilege drop returned ${code}"
   grep -q 'stayed root' "${WORKDIR}/root-drop.log" || fail "failed privilege drop did not warn"
   uid=$(ps -o uid= -p "$ROOT_PAGE_PID" | tr -d ' ')
@@ -659,14 +683,14 @@ if sudo -n true 2>/dev/null; then
   ROOT_PAGE_PID=
   sudo rm -f "${root_settings}/.warhost-webui.ready" "${root_settings}/.warhost-webui.pid" "${root_settings}/.warhost-webui.log"
 
-  start_root_server "${WORKDIR}/root-user.log" 39523 \
+  start_root_server "${WORKDIR}/root-user.log" ${PORT_2} \
     env -u EUGEN_LOGIN -u EUGEN_DEDICATED_KEY \
     SETTINGS_DIR="$root_settings" \
-    WARHOST_WEB_PORT=39523 \
-    EXPOSEDPORT=38523 \
+    WARHOST_WEB_PORT=${PORT_2} \
+    EXPOSEDPORT=$((GAME_PORT + 2)) \
     || fail "root lobby page did not become ready"
   ROOT_PAGE_PID=$(sudo cat "${root_settings}/.warhost-webui.pid") || fail "lobby page did not write its pid"
-  capture_code "${WORKDIR}/root-body.txt" "http://127.0.0.1:39523/"
+  capture_code "${WORKDIR}/root-body.txt" "http://127.0.0.1:${PORT_2}/"
   [ "$code" = "200" ] || fail "dropped lobby page returned ${code}"
   web_uid=$(id -u warhost-web)
   uid=$(ps -o uid= -p "$ROOT_PAGE_PID" | tr -d ' ')
@@ -679,11 +703,11 @@ if sudo -n true 2>/dev/null; then
   launch_settings="${WORKDIR}/launch-settings"
   mkdir -p "$launch_settings"
   printf 'ServerName = WARHOST - Hesse 2v2\n' > "${launch_settings}/variables.ini"
-  sudo -n env SETTINGS_DIR="$launch_settings" EXPOSEDPORT=38524 WARHOST_WEBUI_DROP_FAIL=1 \
+  sudo -n env SETTINGS_DIR="$launch_settings" EXPOSEDPORT=$((GAME_PORT + 3)) WARHOST_WEBUI_DROP_FAIL=1 \
     WARHOST_WEB_IP=10.0.1.50 \
     sh "${ROOT}/webui/launch.sh" >"${WORKDIR}/launch-out.txt" 2>"${WORKDIR}/launch-err.txt"
-  grep -qx 'WebUI listening on http://10.0.1.50:39524/.' "${WORKDIR}/launch-out.txt" || fail "launch did not say it was listening"
-  grep -Fqx 'If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:39524]/.' "${WORKDIR}/launch-out.txt" || fail "launch did not name the Docker button"
+  grep -qx "WebUI listening on http://10.0.1.50:${PORT_3}/." "${WORKDIR}/launch-out.txt" || fail "launch did not say it was listening"
+  grep -Fqx "If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:${PORT_3}]/." "${WORKDIR}/launch-out.txt" || fail "launch did not name the Docker button"
   grep -q 'stayed root' "${WORKDIR}/launch-err.txt" || fail "launch did not warn on the container log"
   ROOT_PAGE_PID=$(sudo cat "${launch_settings}/.warhost-webui.pid")
   sudo kill -- "-$ROOT_PAGE_PID" 2>/dev/null || sudo kill "$ROOT_PAGE_PID" 2>/dev/null || true

@@ -348,6 +348,7 @@ PY
 sh -n entrypoint-unraid.sh
 sh -n tests/entrypoint_test.sh
 sh -n moved/moved.sh
+python3 tests/page_regressions.py
 sh -n scripts/check_repo.sh
 sh -n scripts/print_template_fetch.sh
 sh -n scripts/ask_claude.sh

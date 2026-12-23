@@ -520,6 +520,7 @@ note_next_container() {
 
 WORKSHOP_APP_ID=1611600
 WORKSHOP_CACHE_FILE=warhost-workshop-versions.txt
+WORKSHOP_FETCH_SECONDS=300
 workshop_cache_lines=
 workshop_fetch_log=
 
@@ -559,7 +560,7 @@ fetch_workshop_version() {
   set -- DepotDownloader -app "$WORKSHOP_APP_ID" -pubfile "$fetch_id" \
     -filelist "${stage_dir}/filelist.txt" -dir "${stage_dir}/item"
   if command -v timeout >/dev/null 2>&1; then
-    set -- timeout 300 "$@"
+    set -- timeout "$WORKSHOP_FETCH_SECONDS" "$@"
   fi
   fetch_status=0
   # env -i keeps the Eugen login and key out of DepotDownloader's environment.
@@ -574,7 +575,7 @@ fetch_workshop_version() {
   fi
   if [ -z "$workshop_version" ]; then
     if [ "$fetch_status" -eq 124 ]; then
-      workshop_fetch_error="DepotDownloader did not finish within 300 seconds."
+      workshop_fetch_error="DepotDownloader did not finish within ${WORKSHOP_FETCH_SECONDS} seconds."
     elif [ "$fetch_status" -ne 0 ]; then
       workshop_fetch_error="DepotDownloader exited with status ${fetch_status}."
     elif [ ! -f "$config" ]; then
@@ -596,9 +597,28 @@ print_workshop_fetch_log() {
   fi
 }
 
+# $4 is "pin" for a number the operator typed. An id without that mark is one
+# WARHOST looks up on every start.
 remember_workshop_version() {
-  workshop_cache_lines="${workshop_cache_lines}$1 $2 $3
+  workshop_cache_lines="${workshop_cache_lines}$1 $2 $3${4:+ $4}
 "
+}
+
+# Sets cached_time, cached_version, and cached_mark from the last start's file.
+read_workshop_cache() {
+  cached_time=
+  cached_version=
+  cached_mark=
+  cache="${SETTINGS_DIR}/${WORKSHOP_CACHE_FILE}"
+  if [ -f "$cache" ] && [ ! -L "$cache" ]; then
+    while read -r c_id c_time c_version c_extra || [ -n "${c_id:-}" ]; do
+      if [ "${c_id:-}" = "$1" ] && is_number "${c_time:-}" && is_number "${c_version:-}"; then
+        cached_time=$c_time
+        cached_version=$c_version
+        cached_mark=${c_extra:-}
+      fi
+    done < "$cache"
+  fi
 }
 
 # Sets workshop_version for one bare id. The cache holds "id time_updated
@@ -617,17 +637,7 @@ EOF
   if [ -n "$workshop_version" ]; then
     return 0
   fi
-  cached_time=
-  cached_version=
-  cache="${SETTINGS_DIR}/${WORKSHOP_CACHE_FILE}"
-  if [ -f "$cache" ] && [ ! -L "$cache" ]; then
-    while read -r c_id c_time c_version c_extra || [ -n "${c_id:-}" ]; do
-      if [ "${c_id:-}" = "$ws_id" ] && is_number "${c_time:-}" && is_number "${c_version:-}"; then
-        cached_time=$c_time
-        cached_version=$c_version
-      fi
-    done < "$cache"
-  fi
+  read_workshop_cache "$ws_id"
   steam_time=$(workshop_time_updated "$ws_id")
   if [ -n "$cached_version" ] && [ -n "$steam_time" ] && [ "$steam_time" = "$cached_time" ]; then
     workshop_version=$cached_version
@@ -643,6 +653,9 @@ EOF
   fi
   if fetch_workshop_version "$ws_id"; then
     printf '%s\n' "Workshop item ${ws_id} is Version ${workshop_version}, read from its Config.ini."
+    if [ -n "$cached_version" ] && [ "$cached_version" != "$workshop_version" ]; then
+      printf '%s\n' "Workshop item ${ws_id} went from Version ${cached_version} to ${workshop_version}."
+    fi
     remember_workshop_version "$ws_id" "${steam_time:-0}" "$workshop_version"
     return 0
   fi
@@ -656,26 +669,72 @@ EOF
   die "Could not read Version for Workshop item ${ws_id}. ${workshop_fetch_error} No earlier Version is saved for it, so the server does not start. Check the id and the connection to Steam, then start the container again, or pin the number as ${ws_id}/<Version from that mod's Config.ini>."
 }
 
-# Rewrites MOD_LIST with every bare id as id/version. Pins stay as typed.
+# A number the operator typed is kept. This only looks up the current Version,
+# to say so in the log when the pin is behind it. It never stops the start.
+check_workshop_pin() {
+  ws_id=$1
+  ws_pin=$2
+  if ! command -v DepotDownloader >/dev/null 2>&1; then
+    return 0
+  fi
+  read_workshop_cache "$ws_id"
+  steam_time=$(workshop_time_updated "$ws_id")
+  if [ -n "$steam_time" ] && [ "$steam_time" != "$cached_time" ]; then
+    WORKSHOP_FETCH_SECONDS=60
+    if fetch_workshop_version "$ws_id"; then
+      cached_time=$steam_time
+      cached_version=$workshop_version
+    fi
+    WORKSHOP_FETCH_SECONDS=300
+  fi
+  if [ -z "$cached_version" ]; then
+    return 0
+  fi
+  remember_workshop_version "$ws_id" "$cached_time" "$cached_version" pin
+  if [ "$cached_version" != "$ws_pin" ]; then
+    printf '%s\n' "warning: Workshop item ${ws_id} is pinned at Version ${ws_pin}, and Steam has Version ${cached_version}. Players with the current mod are refused. To follow updates, use Save and restart in the WebUI, or remove /${ws_pin} from ModList in variables.ini."
+  fi
+}
+
+# Rewrites MOD_LIST with every followed id as id/version. The resolved number
+# goes into variables.ini, so the next start reads it back. It is the
+# operator's pin only when the last start did not write that same number.
+# MOD_LIST_TYPED is the same list with followed ids bare, for the warnings that
+# are about numbers somebody typed.
 resolve_workshop_list() {
   ws_rest=$1
   ws_resolved=
+  ws_typed=
   while [ -n "$ws_rest" ]; do
     ws_entry=${ws_rest%%-*}
     case $ws_rest in
       *-*) ws_rest=${ws_rest#*-} ;;
       *) ws_rest= ;;
     esac
+    ws_shown=$ws_entry
     case $ws_entry in
-      */*) ;;
+      */*)
+        ws_entry_id=${ws_entry%%/*}
+        ws_entry_version=${ws_entry#*/}
+        read_workshop_cache "$ws_entry_id"
+        if [ "$cached_version" = "$ws_entry_version" ] && [ "$cached_mark" != pin ]; then
+          resolve_workshop_id "$ws_entry_id"
+          ws_entry="${ws_entry_id}/${workshop_version}"
+          ws_shown=$ws_entry_id
+        else
+          check_workshop_pin "$ws_entry_id" "$ws_entry_version"
+        fi
+        ;;
       *)
         resolve_workshop_id "$ws_entry"
         ws_entry="${ws_entry}/${workshop_version}"
         ;;
     esac
     ws_resolved=${ws_resolved:+${ws_resolved}-}${ws_entry}
+    ws_typed=${ws_typed:+${ws_typed}-}${ws_shown}
   done
   MOD_LIST=$ws_resolved
+  MOD_LIST_TYPED=$ws_typed
 }
 
 # Lobby fields used to live on the Docker form. A saved container can still
@@ -861,6 +920,7 @@ if [ "$write_config" = "true" ]; then
   lobby_map="_2x2_Hesse_2vs2_CONQ"
   lobby_mods=
   lobby_mods_original=
+  lobby_mods_typed=
   lobby_tags=
   if [ "$lobby_kept" -eq 1 ]; then
     read_ini_key "$lobby_file" "ServerName"
@@ -881,6 +941,7 @@ if [ "$write_config" = "true" ]; then
     if [ -n "$lobby_mods" ]; then
       resolve_workshop_list "$lobby_mods"
       lobby_mods=$MOD_LIST
+      lobby_mods_typed=$MOD_LIST_TYPED
     fi
   fi
 
@@ -968,7 +1029,7 @@ if [ "$write_config" = "true" ]; then
     printf 'Wrote WARNO settings for %s on port %s. Map %s. Key last 4 %s.\n' "$lobby_name" "$EXPOSEDPORT" "$lobby_map" "$key_tail"
   fi
   if [ -n "$lobby_map" ] || [ -n "$lobby_mods_original" ] || [ -n "$lobby_tags" ]; then
-    note_workshop_mod_list "$lobby_mods_original" "$lobby_map" "$lobby_tags"
+    note_workshop_mod_list "$lobby_mods_typed" "$lobby_map" "$lobby_tags"
   fi
 else
   if [ ! -f "${SETTINGS_DIR}/login.ini" ] || [ ! -f "${SETTINGS_DIR}/variables.ini" ] || [ ! -f "${SETTINGS_DIR}/params_for_ai.json" ]; then

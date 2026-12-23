@@ -45,7 +45,7 @@ The wrapper writes the files as mode `600`. With WebUI on, `variables.ini` and `
 
 Warnings about `variables.ini`, none of which stop the start:
 
-- When `ModList` is set, clients compare each `id/Version` with `Version` in that mod's `Config.ini`. That client refusal does not appear in this log. The wrapper does not print a reminder of it.
+- When `ModList` is set, clients compare each `id/Version` with `Version` in that mod's `Config.ini`. Every start looks up each followed mod again; see the 2026-12-23 decision for what counts as a pin. That client refusal does not appear in this log. The wrapper does not print a reminder of it.
 - When `ModList` contains `3811913066` and Map does not start with `RDPort_`, players without that mod cannot join. That warning replaces the version warning, and the list is kept.
 - On a Red Dragon map, the pairs `3811913066/0` and `3811913066/15` warn and stay in the file. A `Version` read from Steam never warns.
 - When `ModList` is empty and Map is not one of the 151 base-game scenario IDs copied into the wrapper from the README table, it warns once.
