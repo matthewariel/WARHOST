@@ -823,7 +823,7 @@ grep -qx '3705706772 0 12 pin' "${server}/settings/warhost-workshop-versions.txt
 
 # A name Eugen's server cannot read stops it at the first line, so the start
 # puts quotes around it. A name that already works is left as it is.
-for name in '[EU] Friday Night' 'My Server [EU]' 'NATO; PACT' 'A = B'; do
+for name in '[EU] Friday Night' 'My Server [EU]' '[EU] Foo ; note' 'A = B'; do
   make_server
   plant_lobby _2x2_Hesse_2vs2_CONQ '' '' "$name"
   start_unchanged_lobby "quotes the server name $name"
@@ -833,7 +833,9 @@ for name in '[EU] Friday Night' 'My Server [EU]' 'NATO; PACT' 'A = B'; do
   start_unchanged_lobby "leaves the quoted name $name alone"
   [ "$(cksum < "${server}/settings/variables.ini")" = "$before" ] || fail "a quoted name was changed again"
 done
-for name in 'WARHOST - Hesse 2v2 | #1' '"Ready" already' "it's fine: 24/7"; do
+# Text after ; is a comment to the server. Quoting it would change the name
+# players look for.
+for name in 'WARHOST - Hesse 2v2 | #1' '"Ready" already' "it's fine: 24/7" 'NATO; PACT' 'Foo ; see [notes] = x'; do
   make_server
   plant_lobby _2x2_Hesse_2vs2_CONQ '' '' "$name"
   start_unchanged_lobby "keeps the server name $name"
@@ -858,6 +860,12 @@ plant_lobby _2x2_Oslo_Conquest 3474588989 Maps-Scenarios
 start_unchanged_lobby "starts a listed mod that Steam cannot be asked about"
 grep -qE '^ModList = 3474588989/[0-9]+$' "${server}/settings/variables.ini" || fail "the listed number was not used"
 grep -q '^warning: Could not read the current Version of Workshop item 3474588989' "${WORKDIR}/stdout.txt" || fail "a guessed number did not warn"
+: > "${FAKE_STEAM}/downloader.calls"
+make_server
+plant_lobby _2x2_Oslo_Conquest 3474588989-3705706772-3415339374 Maps-Scenarios
+start_unchanged_lobby "tries one download for several listed mods"
+[ "$(call_count downloader.calls)" = 1 ] || fail "downloads were tried $(call_count downloader.calls) times for listed mods"
+plant_lobby _2x2_Oslo_Conquest 3474588989 Maps-Scenarios
 rm -f "${FAKE_STEAM}/no-answer" "${FAKE_STEAM}/offline"
 steam_details 3474588989 1787211611
 steam_item 3474588989 99

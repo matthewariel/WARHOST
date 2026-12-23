@@ -698,7 +698,7 @@ EOF
   else
     fetch_limit=$WORKSHOP_REFRESH_SECONDS
   fi
-  if [ -n "$cached_version" ] && [ "$workshop_download_down" -eq 1 ]; then
+  if [ "$workshop_download_down" -eq 1 ] && [ -n "${cached_version:-$(listed_workshop_version "$ws_id")}" ]; then
     workshop_fetch_log=
     workshop_fetch_error="An earlier download in this start failed, so this one was not tried."
   elif fetch_workshop_version "$ws_id" "$fetch_limit"; then
@@ -1002,7 +1002,13 @@ if [ "$write_config" = "true" ]; then
         lobby_name=${lobby_name%\"}
         ;;
       *\"*) ;;
-      *[][=\;]*) quote_name=1 ;;
+      *)
+        # After ; the server reads a comment. Only what stands before it can
+        # stop the server, and a name that works is not changed.
+        case "${lobby_name%%;*}" in
+          *[][=]*) quote_name=1 ;;
+        esac
+        ;;
     esac
     read_ini_key "$lobby_file" "Map"
     lobby_map=$ini_value

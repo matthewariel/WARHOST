@@ -114,17 +114,20 @@ def quoted_name(text):
 
 
 def _server_name(value):
-    text = _require_text(value, "Server name", 64).strip()
+    # = is only a problem without quotes, and quoted_name adds them.
+    text = _require_text(value, "Server name", 64, allow="=").strip()
     if not text:
         raise LobbyError("Server name is empty.")
-    if '"' in text:
-        raise LobbyError('Server name cannot contain ". Eugen\'s server drops it or stops.')
+    # The server reads a double quote inside a plain name, but not at the
+    # start of one, and not inside a name that needs quotes itself.
+    if '"' in text and (text[0] == '"' or quoted_name(text) != text):
+        raise LobbyError('Server name cannot start with ", or have " together with [ ] = or ;.')
     return text
 
 
-def _require_text(value, label, limit):
+def _require_text(value, label, limit, allow=""):
     text = "" if value is None else str(value)
-    if not text or len(text) > limit or "=" in text or any(
+    if not text or len(text) > limit or ("=" in text and "=" not in allow) or any(
         char != "\t" and unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in text
     ):
         raise LobbyError(f"{label} is empty or contains = or a line break.")
