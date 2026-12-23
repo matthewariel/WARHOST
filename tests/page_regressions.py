@@ -121,6 +121,25 @@ class Regressions(unittest.TestCase):
             self.assertEqual(page.call(page.form(serverName="New name"))[0], 200)
             self.assertEqual(page.mod_list(), ["ModList = 3705706772/9"], setting)
 
+    def test_names_that_stop_the_server_are_quoted(self):
+        page = self.open(LOBBY.format(mods="3705706772/14"))
+        for name in ("[EU] Friday Night", "My Server [EU]", "NATO; PACT", "]"):
+            self.assertEqual(page.call(page.form(serverName=name))[0], 200, name)
+            self.assertIn(f'ServerName = "{name}"\n', page.file.read_text())
+            self.assertEqual(page.call()[1]["serverName"], name)
+            status, body = page.call(page.form(action="restart", serverName=name))
+            self.assertEqual((status, body.get("confirmUnchanged")), (409, True), "the quotes counted as a change")
+        for name in ("WARHOST - Hesse 2v2 | #1", "it's fine: 24/7"):
+            self.assertEqual(page.call(page.form(serverName=name))[0], 200, name)
+            self.assertIn(f"ServerName = {name}\n", page.file.read_text())
+
+    def test_names_the_server_cannot_hold_are_refused(self):
+        page = self.open(LOBBY.format(mods="3705706772/14"))
+        before = page.file.read_bytes()
+        for name in ('The "Best" Server', "   ", "", "a = b"):
+            self.assertEqual(page.call(page.form(serverName=name))[0], 400, name)
+        self.assertEqual(page.file.read_bytes(), before)
+
     def test_a_tab_in_the_server_name_is_still_fine(self):
         page = self.open(LOBBY.format(mods="3705706772/14"))
         self.assertEqual(page.call(page.form(serverName="a\tb"))[0], 200)

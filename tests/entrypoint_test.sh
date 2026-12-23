@@ -821,11 +821,54 @@ if grep -q 'is pinned at Version' "${WORKDIR}/stdout.txt"; then
 fi
 grep -qx '3705706772 0 12 pin' "${server}/settings/warhost-workshop-versions.txt" || fail "the changed pin did not become the fallback"
 
+# A name Eugen's server cannot read stops it at the first line, so the start
+# puts quotes around it. A name that already works is left as it is.
+for name in '[EU] Friday Night' 'My Server [EU]' 'NATO; PACT' 'A = B'; do
+  make_server
+  plant_lobby _2x2_Hesse_2vs2_CONQ '' '' "$name"
+  start_unchanged_lobby "quotes the server name $name"
+  grep -Fqx "ServerName = \"$name\"" "${server}/settings/variables.ini" || fail "the server name $name was not quoted"
+  grep -Fq "Kept variables.ini for $name on port" "${WORKDIR}/stdout.txt" || fail "the log showed the quotes"
+  before=$(cksum < "${server}/settings/variables.ini")
+  start_unchanged_lobby "leaves the quoted name $name alone"
+  [ "$(cksum < "${server}/settings/variables.ini")" = "$before" ] || fail "a quoted name was changed again"
+done
+for name in 'WARHOST - Hesse 2v2 | #1' '"Ready" already' "it's fine: 24/7"; do
+  make_server
+  plant_lobby _2x2_Hesse_2vs2_CONQ '' '' "$name"
+  start_unchanged_lobby "keeps the server name $name"
+  grep -Fqx "ServerName = $name" "${server}/settings/variables.ini" || fail "the server name $name was changed"
+done
 reset_fake_steam
-steam_details 3474588989 1787211611
+steam_details 3705706772 200
+steam_item 3705706772 14
+make_server
+plant_lobby _2x2_Ramstein_Conquest 3705706772 Maps-Scenarios '[EU] Ramstein'
+start_unchanged_lobby "quotes the name and resolves a mod in one start"
+grep -Fqx 'ServerName = "[EU] Ramstein"' "${server}/settings/variables.ini" || fail "a mod lookup lost the quoted name"
+grep -qx 'ModList = 3705706772/14' "${server}/settings/variables.ini" || fail "quoting the name lost the mod version"
+
+# A mod switched on while Steam is away: the image knows a number for the mods
+# in the WebUI's lists. Without it the container stopped, and the page with it.
+reset_fake_steam
+: > "${FAKE_STEAM}/no-answer"
 : > "${FAKE_STEAM}/offline"
 make_server
-plant_lobby _2x2_Oslo_Conquest 3474588989
+plant_lobby _2x2_Oslo_Conquest 3474588989 Maps-Scenarios
+start_unchanged_lobby "starts a listed mod that Steam cannot be asked about"
+grep -qE '^ModList = 3474588989/[0-9]+$' "${server}/settings/variables.ini" || fail "the listed number was not used"
+grep -q '^warning: Could not read the current Version of Workshop item 3474588989' "${WORKDIR}/stdout.txt" || fail "a guessed number did not warn"
+rm -f "${FAKE_STEAM}/no-answer" "${FAKE_STEAM}/offline"
+steam_details 3474588989 1787211611
+steam_item 3474588989 99
+start_unchanged_lobby "reads the real number on the next start"
+grep -qx 'ModList = 3474588989/99' "${server}/settings/variables.ini" || fail "a guessed number was kept after Steam came back"
+
+reset_fake_steam
+steam_details 3999999998 1787211611
+: > "${FAKE_STEAM}/offline"
+make_server
+plant_lobby _2x2_Oslo_Conquest 3999999998
 expect_fail "refuses to start when a bare id has no cache and Steam cannot be reached" \
   PATH="${FAKE_STEAM}/bin:${PATH}" \
   UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
@@ -833,13 +876,13 @@ expect_fail "refuses to start when a bare id has no cache and Steam cannot be re
   EUGEN_DEDICATED_KEY=host-key-value \
   EXPOSEDIP=203.0.113.10 \
   EXPOSEDPORT=10400
-grep -q 'Could not read Version for Workshop item 3474588989. DepotDownloader exited with status 1. No earlier Version is saved for it, so the server does not start.' "${WORKDIR}/stderr.txt" || fail "failed first download did not say why"
+grep -q 'Could not read Version for Workshop item 3999999998. DepotDownloader exited with status 1. No earlier Version is saved for it, so the server does not start.' "${WORKDIR}/stderr.txt" || fail "failed first download did not say why"
 grep -qx 'DepotDownloader: Could not connect to Steam after 10 tries' "${WORKDIR}/stderr.txt" || fail "failed first download did not print the DepotDownloader log"
-grep -q 'pin the number as 3474588989/' "${WORKDIR}/stderr.txt" || fail "failed first download did not offer a pin"
+grep -q 'pin the number as 3999999998/' "${WORKDIR}/stderr.txt" || fail "failed first download did not offer a pin"
 if grep -qx 'reached-upstream' "${WORKDIR}/stdout.txt"; then
   fail "a bare id with no Version started the server"
 fi
-grep -qx 'ModList = 3474588989' "${server}/settings/variables.ini" || fail "a bare id with no Version was rewritten"
+grep -qx 'ModList = 3999999998' "${server}/settings/variables.ini" || fail "a bare id with no Version was rewritten"
 [ ! -e "${server}/settings/login.ini" ] || fail "a bare id with no Version wrote login.ini"
 assert_no_stage_dirs "${server}/settings"
 
@@ -859,8 +902,8 @@ grep -qx 'ModList = 3999999999' "${server}/settings/variables.ini" || fail "an i
 assert_no_stage_dirs "${server}/settings"
 
 reset_fake_steam
-steam_details 3811913066 1791628993
-steam_item 3811913066 27
+steam_details 3999999997 1791628993
+steam_item 3999999997 27
 mkdir -p "${WORKDIR}/fake-timeout"
 cat > "${WORKDIR}/fake-timeout/timeout" << 'EOF'
 #!/bin/sh
@@ -869,7 +912,7 @@ exit 124
 EOF
 chmod 755 "${WORKDIR}/fake-timeout/timeout"
 make_server
-plant_lobby RDPort_JungleLaw_2v2_CONQ 3811913066
+plant_lobby _2x2_Hesse_2vs2_CONQ 3999999997
 expect_fail "refuses to start when DepotDownloader runs past its time limit" \
   PATH="${WORKDIR}/fake-timeout:${FAKE_STEAM}/bin:${PATH}" \
   UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
@@ -877,8 +920,8 @@ expect_fail "refuses to start when DepotDownloader runs past its time limit" \
   EUGEN_DEDICATED_KEY=host-key-value \
   EXPOSEDIP=203.0.113.10 \
   EXPOSEDPORT=10400
-grep -q '^300 DepotDownloader -app 1611600 -pubfile 3811913066 ' "${WORKDIR}/fake-timeout/timeout.args" || fail "DepotDownloader did not run under a 300 second limit"
-grep -q 'Could not read Version for Workshop item 3811913066. DepotDownloader did not finish within 300 seconds.' "${WORKDIR}/stderr.txt" || fail "a timed-out download did not say why"
+grep -q '^300 DepotDownloader -app 1611600 -pubfile 3999999997 ' "${WORKDIR}/fake-timeout/timeout.args" || fail "DepotDownloader did not run under a 300 second limit"
+grep -q 'Could not read Version for Workshop item 3999999997. DepotDownloader did not finish within 300 seconds.' "${WORKDIR}/stderr.txt" || fail "a timed-out download did not say why"
 assert_no_stage_dirs "${server}/settings"
 
 reset_fake_steam

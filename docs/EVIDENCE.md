@@ -71,6 +71,14 @@ In `ghcr.io/matthewariel/warhost:latest` with a stub in place of `entrypoint2.sh
 - `compat_201602` is a public Steam beta branch of WARNO, described as compatibility for mods, saves and replays based on 201602: <https://steamraw.com/app/1611600/warno>.
 - The real `warno-server` ran in a container with no network and placeholder credentials. It logged `Failed to connect to match making server`, kept retrying, and wrote `.warhost-status` with `GameState=0` and `NbPlayersAndIA=0`.
 
+## Server names and AI lobbies on the real server, 2026-12-23
+
+All runs used the real `warno-server` of Eugen's 2026-11-13 image in containers with no network.
+
+- `ServerName = [EU] Friday Night` without quotes ends in `Fatal error: Line 1: .INI parsing error` and exit 1. So do `My Server [EU]`, `]`, and `A = B`. `NATO; PACT` is read as `NATO`. In quotes all of them are read in full. A double quote inside quotes is also fatal. `#`, `|`, `'`, `:`, and UTF-8 text work without quotes.
+- `CoopVsAI = 1` or `2` needs at least one deck on both sides of `params_for_ai.json`. With one side empty, the server logs `you have not specified deck for some alliances, ai won't be available` and sets `CoopVsAI` to `0`. The page asks for one side only, so a PvE lobby saved from it opens as PvP.
+- With decks on both sides, `CoopVsAI = 1` puts the AI on side 0 and `CoopVsAI = 2` on side 1. The page assumes the reverse. The number of AI players follows `NbMaxPlayer` (4 gives 4, 6 gives 6, 8 gives 8, 20 gives 19). Where a human lands has not been seen in a real lobby.
+
 ## DepotDownloader measurements
 
 Measured on 2026-10-10 with DepotDownloader 3.4.0 and no Steam account:

@@ -654,6 +654,15 @@ read_workshop_cache() {
   fi
 }
 
+# Prints the number this image was built with for a mod in the WebUI's lists,
+# or nothing for any other mod.
+listed_workshop_version() {
+  catalog="$(dirname "$0")/webui/scenarios.json"
+  if [ -f "$catalog" ]; then
+    sed -n "s/^.*\"modList\": \"$1\/\([0-9][0-9]*\)\".*\$/\1/p" "$catalog" | head -n 1
+  fi
+}
+
 # Sets workshop_version for one bare id. The cache holds "id time_updated
 # Version" from the last start; Config.ini is fetched again only when Steam's
 # time_updated differs or nothing is cached.
@@ -705,6 +714,12 @@ EOF
     workshop_version=$cached_version
     printf '%s\n' "warning: Could not read Config.ini for Workshop item ${ws_id}. ${workshop_fetch_error} Version ${workshop_version} from the last check is used, and the next start tries again."
     remember_workshop_version "$ws_id" "$cached_time" "$workshop_version"
+    return 0
+  fi
+  workshop_version=$(listed_workshop_version "$ws_id")
+  if [ -n "$workshop_version" ]; then
+    printf '%s\n' "warning: Could not read the current Version of Workshop item ${ws_id}. ${workshop_fetch_error} Version ${workshop_version} from this image is used. If the author has published since, players are refused until a later start reads the new Version."
+    remember_workshop_version "$ws_id" 0 "$workshop_version"
     return 0
   fi
   die "Could not read Version for Workshop item ${ws_id}. ${workshop_fetch_error} No earlier Version is saved for it, so the server does not start. Check the id and the connection to Steam, then start the container again, or pin the number as ${ws_id}/<Version from that mod's Config.ini>."
@@ -841,6 +856,19 @@ ObserverDelay = 120
 EOF
 }
 
+# Eugen's server stops at a server name with [ ] or = and cuts it at ; unless
+# the name is in quotes. Copies $1 to $2 with quotes around the name.
+quote_server_name_line() {
+  line_cr=$(printf '\r')
+  while IFS= read -r ini_line || [ -n "$ini_line" ]; do
+    bare_line=${ini_line%"$line_cr"}
+    case "$bare_line" in
+      "ServerName = "*) printf 'ServerName = "%s"\n' "${bare_line#ServerName = }" ;;
+      *) printf '%s\n' "$ini_line" ;;
+    esac
+  done < "$1" > "$2"
+}
+
 replace_mod_list_line() {
   src=$1
   dest=$2
@@ -964,9 +992,18 @@ if [ "$write_config" = "true" ]; then
   lobby_mods_original=
   lobby_mods_typed=
   lobby_tags=
+  quote_name=0
   if [ "$lobby_kept" -eq 1 ]; then
     read_ini_key "$lobby_file" "ServerName"
     lobby_name=$ini_value
+    case "$lobby_name" in
+      \"*\")
+        lobby_name=${lobby_name#\"}
+        lobby_name=${lobby_name%\"}
+        ;;
+      *\"*) ;;
+      *[][=\;]*) quote_name=1 ;;
+    esac
     read_ini_key "$lobby_file" "Map"
     lobby_map=$ini_value
     read_ini_key "$lobby_file" "ModList"
@@ -1013,6 +1050,16 @@ if [ "$write_config" = "true" ]; then
   elif [ "$lobby_mods" != "$lobby_mods_original" ]; then
     replace_mod_list_line "$lobby_file" "$tmp_variables" "$lobby_mods"
     refresh_mods=1
+  fi
+  if [ "$quote_name" -eq 1 ]; then
+    name_source=$lobby_file
+    if [ "$refresh_mods" -eq 1 ]; then
+      name_source=$tmp_variables
+    fi
+    quote_server_name_line "$name_source" "${stage_dir}/variables.quoted"
+    mv "${stage_dir}/variables.quoted" "$tmp_variables"
+    refresh_mods=1
+    printf '%s\n' "Put quotes around the server name in variables.ini. Eugen's server stops on [ ] or = in a name without them."
   fi
   if [ -n "$workshop_cache_lines" ]; then
     printf '%s' "$workshop_cache_lines" > "${stage_dir}/${WORKSHOP_CACHE_FILE}"

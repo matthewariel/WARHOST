@@ -122,6 +122,12 @@ WRITTEN = {
         "- A dropped connection no longer stops the WebUI from saving until the next restart.\n"
         "- The map list has the Tropic Storm maps: 151 base-game scenarios. The Destruction scenarios added on 2026-12-14 come in a later version."
     ),
+    "v1.22": (
+        "- A server name with [ or ], such as [EU] Friday Night, no longer stops the server. Eugen's server cannot read such a name without quotes, so the container stopped, and the WebUI with it. If yours is stuck that way, updating fixes it on the next start.\n"
+        "- A name with ; is no longer cut off at that character. A name cannot contain a double quote.\n"
+        "- Switching on a mod from the WebUI's lists while Steam cannot be reached no longer stops the container. It starts on the version the image knows and checks again on the next start.\n"
+        "- The list of modded maps can be scrolled on laptop screens."
+    ),
 }
 
 REQUIRED = {
@@ -147,6 +153,7 @@ REQUIRED = {
     "v1.19": ".warhost-upstream.pid",
     "v1.20": "ghcr.io/matthewariel/warhost",
     "v1.21": "Workshop mods update again",
+    "v1.22": "[EU] Friday Night",
 }
 
 

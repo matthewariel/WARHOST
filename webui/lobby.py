@@ -101,6 +101,27 @@ def read_ini(path):
     return {"values": values, "extras": extras}
 
 
+def plain_name(text):
+    """The server name without the quotes that quoted_name put around it."""
+    if len(text) >= 2 and text[0] == text[-1] == '"':
+        return text[1:-1]
+    return text
+
+
+def quoted_name(text):
+    """Eugen's server stops at the first line on [ ] or =, and cuts the name at ; unless it is in quotes."""
+    return f'"{text}"' if any(char in "[]=;" for char in text) else text
+
+
+def _server_name(value):
+    text = _require_text(value, "Server name", 64).strip()
+    if not text:
+        raise LobbyError("Server name is empty.")
+    if '"' in text:
+        raise LobbyError('Server name cannot contain ". Eugen\'s server drops it or stops.')
+    return text
+
+
 def _require_text(value, label, limit):
     text = "" if value is None else str(value)
     if not text or len(text) > limit or "=" in text or any(
@@ -389,7 +410,7 @@ def _base_save(payload, existing, catalog):
     if known is None and scenario_id != values.get("Map"):
         raise LobbyError("Map must be a scenario ID from the list.")
 
-    server_name = _require_text(payload.get("serverName"), "Server name", 64)
+    server_name = _server_name(payload.get("serverName"))
     game_type = _keep_current(payload.get("gameType"), _current_int(values, "GameType"), MENU_GAME_TYPE)
     combat = _canonical_number(payload.get("combatRule"), 1, 2)
     if combat not in (1, 2):
@@ -540,7 +561,7 @@ def form_payload(existing, decks=None):
     mod_list = values.get("ModList", "")
     mods = [part.split("/", 1)[0] for part in mod_list.split("-") if part] if mod_list else []
     body = {
-        "serverName": values.get("ServerName", ""),
+        "serverName": plain_name(values.get("ServerName", "")),
         "map": values.get("Map", ""),
         "gameType": values.get("GameType", "0"),
         "combatRule": values.get("CombatRule", "2"),
@@ -604,6 +625,8 @@ def render(managed, seeded, extras):
     ]
     combined = dict(managed)
     combined.update(seeded)
+    if "ServerName" in combined:
+        combined["ServerName"] = quoted_name(combined["ServerName"])
     lines = [f"{key} = {combined[key]}" for key in order if key in combined]
     for key, value in extras:
         if key not in combined:

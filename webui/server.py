@@ -84,7 +84,7 @@ def public_state(existing):
         return int(default)
 
     return {
-        "serverName": values.get("ServerName", ""),
+        "serverName": lobby.plain_name(values.get("ServerName", "")),
         "map": values.get("Map", ""),
         "gameType": num("GameType", "0"),
         "combatRule": num("CombatRule", "2"),
