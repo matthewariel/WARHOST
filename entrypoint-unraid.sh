@@ -521,27 +521,56 @@ note_next_container() {
 WORKSHOP_APP_ID=1611600
 WORKSHOP_CACHE_FILE=warhost-workshop-versions.txt
 WORKSHOP_FETCH_SECONDS=300
+WORKSHOP_REFRESH_SECONDS=90
 workshop_cache_lines=
 workshop_fetch_log=
 
-# Prints Steam's time_updated for one Workshop item, or nothing when Steam
-# gives no time. The response is one line of JSON; a quote inside a string
+# Prints Steam's time_updated for one Workshop item, nothing when Steam gives
+# no time for it, or "down" when Steam did not answer. The response is one line of JSON; a quote inside a string
 # is escaped, so only the item's own field matches.
 workshop_time_updated() {
   if ! command -v wget >/dev/null 2>&1; then
     return 0
   fi
-  wget -q -T 20 -t 2 -O - \
+  set -- wget -q -T 15 -t 2 -O - \
     --post-data "itemcount=1&publishedfileids%5B0%5D=$1" \
-    https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/ 2>/dev/null |
+    https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/
+  # wget's own limit is per address, and Steam has several.
+  if command -v timeout >/dev/null 2>&1; then
+    set -- timeout 40 "$@"
+  fi
+  steam_reply=$("$@" 2>/dev/null) || {
+    printf '%s\n' down
+    return 0
+  }
+  printf '%s\n' "$steam_reply" |
     sed -n 's/.*"time_updated":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1
+}
+
+# Sets steam_time. The game server waits for these answers, so once Steam has
+# not answered, the rest of this start does not ask it again.
+steam_down=0
+ask_steam_time() {
+  steam_time=
+  if [ "$steam_down" -eq 1 ]; then
+    return 0
+  fi
+  steam_time=$(workshop_time_updated "$1")
+  if [ "$steam_time" = down ]; then
+    steam_down=1
+    steam_time=
+  fi
 }
 
 # Downloads only Config.ini of one Workshop item into a private directory,
 # reads Version, and removes the directory before returning. Every mod names
 # that file Config.ini, so nothing from one item is left for the next.
+# $2 is the time limit in seconds. A download that fails for one item is not
+# tried for the next one that has a number to fall back on.
+workshop_download_down=0
 fetch_workshop_version() {
   fetch_id=$1
+  WORKSHOP_FETCH_SECONDS=$2
   workshop_version=
   workshop_fetch_error=
   workshop_fetch_log=
@@ -569,6 +598,9 @@ fetch_workshop_version() {
     exec env -i PATH="$PATH" HOME="$stage_dir" TMPDIR="$stage_dir" \
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_EnableDiagnostics=0 "$@"
   ) > "${stage_dir}/depotdownloader.log" 2>&1 || fetch_status=$?
+  if [ "$fetch_status" -ne 0 ]; then
+    workshop_download_down=1
+  fi
   config="${stage_dir}/item/Config.ini"
   if [ "$fetch_status" -eq 0 ] && [ -f "$config" ] && [ ! -L "$config" ]; then
     workshop_version=$(sed -n 's/^[[:space:]]*Version[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$config" | head -n 1)
@@ -638,7 +670,7 @@ EOF
     return 0
   fi
   read_workshop_cache "$ws_id"
-  steam_time=$(workshop_time_updated "$ws_id")
+  ask_steam_time "$ws_id"
   if [ -n "$cached_version" ] && [ -n "$steam_time" ] && [ "$steam_time" = "$cached_time" ]; then
     workshop_version=$cached_version
     printf '%s\n' "Workshop item ${ws_id} is unchanged on Steam since the last check. Version ${workshop_version}."
@@ -651,7 +683,15 @@ EOF
     remember_workshop_version "$ws_id" "$cached_time" "$workshop_version"
     return 0
   fi
-  if fetch_workshop_version "$ws_id"; then
+  if [ -z "$cached_version" ]; then
+    fetch_limit=300
+  else
+    fetch_limit=$WORKSHOP_REFRESH_SECONDS
+  fi
+  if [ -n "$cached_version" ] && [ "$workshop_download_down" -eq 1 ]; then
+    workshop_fetch_log=
+    workshop_fetch_error="An earlier download in this start failed, so this one was not tried."
+  elif fetch_workshop_version "$ws_id" "$fetch_limit"; then
     printf '%s\n' "Workshop item ${ws_id} is Version ${workshop_version}, read from its Config.ini."
     if [ -n "$cached_version" ] && [ "$cached_version" != "$workshop_version" ]; then
       printf '%s\n' "Workshop item ${ws_id} went from Version ${cached_version} to ${workshop_version}."
@@ -678,21 +718,22 @@ check_workshop_pin() {
     return 0
   fi
   read_workshop_cache "$ws_id"
-  steam_time=$(workshop_time_updated "$ws_id")
-  if [ -n "$steam_time" ] && [ "$steam_time" != "$cached_time" ]; then
-    WORKSHOP_FETCH_SECONDS=60
-    if fetch_workshop_version "$ws_id"; then
+  ask_steam_time "$ws_id"
+  if [ -n "$steam_time" ] && [ "$steam_time" != "$cached_time" ] && [ "$workshop_download_down" -eq 0 ]; then
+    if fetch_workshop_version "$ws_id" "$WORKSHOP_REFRESH_SECONDS"; then
       cached_time=$steam_time
       cached_version=$workshop_version
     fi
-    WORKSHOP_FETCH_SECONDS=300
   fi
+  # Nothing better is known, so the typed number is the one to fall back on if
+  # the pin is removed while Steam is away.
   if [ -z "$cached_version" ]; then
-    return 0
+    cached_time=0
+    cached_version=$ws_pin
   fi
   remember_workshop_version "$ws_id" "$cached_time" "$cached_version" pin
   if [ "$cached_version" != "$ws_pin" ]; then
-    printf '%s\n' "warning: Workshop item ${ws_id} is pinned at Version ${ws_pin}, and Steam has Version ${cached_version}. Players with the current mod are refused. To follow updates, use Save and restart in the WebUI, or remove /${ws_pin} from ModList in variables.ini."
+    printf '%s\n' "warning: Workshop item ${ws_id} is pinned at Version ${ws_pin}, and Steam has Version ${cached_version}. Players with the current mod are refused. To follow updates, remove /${ws_pin} from ModList in variables.ini. For a mod in the WebUI's lists, Save and restart there does the same."
   fi
 }
 

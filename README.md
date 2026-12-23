@@ -107,7 +107,7 @@ The WebUI checklist loads the mod that contains the maps. Check the Workshop id 
 | [Galactic Divide](https://steamcommunity.com/sharedfiles/filedetails/?id=3595948209) | `3595948209` | `3595948209/16` | `Gameplay-Interface-Sound-Scenarios-Maps` |
 | [A World in Flames](https://steamcommunity.com/sharedfiles/filedetails/?id=3388575848) | `3388575848` | `3388575848/8` | `Gameplay-Interface`, or `Gameplay-Interface-Maps-Scenarios` with a map pack |
 
-The example pin is that mod's `Version` from `Config.ini` at the time the table was written. A pin holds that number, so players are refused once the author increments `Version`. The WebUI writes the bare id. A pin you typed into `variables.ini` stays until that mod is saved again from the page. The dated reads are in `docs/EVIDENCE.md`.
+The example pin is that mod's `Version` from `Config.ini` at the time the table was written. A pin holds that number, so players are refused once the author increments `Version`. The WebUI writes the bare id. A pin you typed into `variables.ini` stays until that mod is saved again from the page. A number equal to the one WARHOST looked up last is not a pin. The dated reads are in `docs/EVIDENCE.md`.
 
 A mod is made for one WARNO version. On 2026-12-23 the Red Dragon map pack and Galactic Divide were still made for v201602, while the game was at v217301. Eugen keeps that older game on Steam: in WARNO's Properties, under Betas, choose `compat_201602`. Everyone in the lobby needs the same choice. This has not been tried against a WARHOST server yet.
 
@@ -496,7 +496,7 @@ Eugen publishes game updates as `eugensystems/warno:latest`. This repo does not 
 
 Change the entrypoint only if Eugen renames `entrypoint2.sh` or the settings filenames. A normal game patch does not require an edit here.
 
-Workshop mods update apart from the image. Every start asks Steam for the current `Version` of each mod in `variables.ini` and writes `id/Version`. After a mod author publishes, restart the container, or use Save and restart in the WebUI. Until that restart, players who have the update are refused. If Steam cannot be reached, the server starts on the last known number. A number you typed into `variables.ini` yourself is a pin: it stays, and the log warns when Steam has a newer one. Save and restart in the WebUI removes the pin.
+Workshop mods update apart from the image. Every start asks Steam for the current `Version` of each mod in `variables.ini` and writes `id/Version`. After a mod author publishes, restart the container, or use Save and restart in the WebUI. Until that restart, players who have the update are refused. If Steam cannot be reached, the server starts on the last known numbers after about two minutes at most. A number you typed into `variables.ini` yourself is a pin: it stays, and the log warns when Steam has a newer one. To follow updates again, remove the number, or use Save and restart in the WebUI for a mod in its lists.
 
 Versions before v1.21 looked a mod up only once and then kept that number. The first start on v1.21 corrects this by itself when the number came from WARHOST.
 

@@ -116,7 +116,7 @@ WRITTEN = {
     ),
     "v1.21": (
         "- Workshop mods update again. Earlier versions looked up a mod's version once and then kept that number, so players with a newer mod were refused. Every start now checks Steam. Update the container, and each server corrects itself on that start.\n"
-        "- If you typed a mod version into variables.ini yourself, it stays, and the Docker log warns when Steam has a newer one. Save and restart in the WebUI removes it.\n"
+        "- If you typed a mod version into variables.ini yourself, it stays, and the Docker log warns when Steam has a newer one. For a mod in the WebUI's lists, Save and restart removes it.\n"
         "- Save and restart refreshes the mods even when nothing else changed.\n"
         "- A server name with an unusual line-break character no longer locks the WebUI, and a settings file the page cannot read shows an error, not an empty form.\n"
         "- A dropped connection no longer stops the WebUI from saving until the next restart.\n"

@@ -104,7 +104,7 @@ def read_ini(path):
 def _require_text(value, label, limit):
     text = "" if value is None else str(value)
     if not text or len(text) > limit or "=" in text or any(
-        unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in text
+        char != "\t" and unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in text
     ):
         raise LobbyError(f"{label} is empty or contains = or a line break.")
     return text
@@ -164,6 +164,18 @@ def catalog_mods(catalog):
     return mods
 
 
+def versions_are_looked_up():
+    """False when Write Config From Form is off: the start then reads ModList as it is."""
+    return os.environ.get("WRITE_CONFIG", "true").strip().lower() not in ("false", "no", "0")
+
+
+def replace_mod_list(text, mod_list):
+    """The same file with only its ModList line changed."""
+    return "\n".join(
+        f"ModList = {mod_list}" if line.startswith("ModList = ") else line for line in text.split("\n")
+    )
+
+
 def _merge_mods(posted, existing_list, known_ids):
     if not isinstance(posted, list):
         raise LobbyError("The WebUI sent an unreadable save.")
@@ -183,7 +195,7 @@ def _merge_mods(posted, existing_list, known_ids):
         if bare not in posted or bare in seen:
             continue
         seen.add(bare)
-        result.append(bare if bare in known_ids else entry)
+        result.append(bare if bare in known_ids and versions_are_looked_up() else entry)
     for bare in posted:
         if bare in seen:
             continue

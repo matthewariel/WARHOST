@@ -35,15 +35,18 @@ Upkeep = 0
 
 
 class Page:
-    def __init__(self, variables):
+    def __init__(self, variables, params=None, **extra):
         self.folder = tempfile.TemporaryDirectory()
         self.settings = pathlib.Path(self.folder.name)
         self.file = self.settings / "variables.ini"
         self.file.write_text(variables)
+        self.params = self.settings / "params_for_ai.json"
+        if params is not None:
+            self.params.write_text(params)
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self.port = probe.getsockname()[1]
-        env = dict(os.environ, SETTINGS_DIR=str(self.settings), WARHOST_WEB_PORT=str(self.port), EXPOSEDPORT="10400")
+        env = dict(os.environ, SETTINGS_DIR=str(self.settings), WARHOST_WEB_PORT=str(self.port), EXPOSEDPORT="10400", **extra)
         self.log = open(self.settings / "page.log", "w")
         self.process = subprocess.Popen(
             [sys.executable, str(ROOT / "webui/server.py"), "--serve"], env=env, stdout=self.log, stderr=self.log)
@@ -85,8 +88,8 @@ class Page:
 
 
 class Regressions(unittest.TestCase):
-    def open(self, variables):
-        page = Page(variables)
+    def open(self, variables, params=None, **extra):
+        page = Page(variables, params, **extra)
         self.addCleanup(page.close)
         return page
 
@@ -98,6 +101,29 @@ class Regressions(unittest.TestCase):
         status, body = page.call(page.form(action="restart", confirmUnchanged=True))
         self.assertEqual((status, body["changed"]), (200, False))
         self.assertEqual(page.mod_list(), ["ModList = 3705706772"], "the next start would keep the old Version")
+
+    def test_unchanged_restart_touches_only_the_mod_line(self):
+        lobby = LOBBY.format(mods="3705706772/9-9999999001/5").replace("Maps-Scenarios", "Gameplay-Maps") + "\nHandMade = keep me\n"
+        decks = json.dumps({"0": [], "1": [], "mine": 1}, indent=7)
+        page = self.open(lobby, decks)
+        form = page.form(action="restart", confirmUnchanged=True, mods=["3705706772", "9999999001"])
+        status, body = page.call(form)
+        self.assertEqual((status, body["changed"]), (200, False))
+        self.assertEqual(page.file.read_text(), lobby.replace("3705706772/9-", "3705706772-"))
+        self.assertEqual(page.params.read_text(), decks)
+
+    def test_versions_stay_when_nothing_looks_them_up(self):
+        for setting in ("false", "No", "0"):
+            page = self.open(LOBBY.format(mods="3705706772/9"), WRITE_CONFIG=setting)
+            before = page.file.read_bytes()
+            self.assertEqual(page.call(page.form(action="restart", confirmUnchanged=True))[0], 200)
+            self.assertEqual(page.file.read_bytes(), before, setting)
+            self.assertEqual(page.call(page.form(serverName="New name"))[0], 200)
+            self.assertEqual(page.mod_list(), ["ModList = 3705706772/9"], setting)
+
+    def test_a_tab_in_the_server_name_is_still_fine(self):
+        page = self.open(LOBBY.format(mods="3705706772/14"))
+        self.assertEqual(page.call(page.form(serverName="a\tb"))[0], 200)
 
     def test_line_separators_cannot_enter_the_server_name(self):
         page = self.open(LOBBY.format(mods="3705706772/14"))

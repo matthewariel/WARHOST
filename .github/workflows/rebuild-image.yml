@@ -26,6 +26,8 @@ permissions:
 
 jobs:
   rebuild:
+    # A manual run on any other branch would publish that branch as :latest.
+    if: github.event_name == 'schedule' || github.ref_name == 'main' || github.ref_name == 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
