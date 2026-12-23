@@ -1,10 +1,10 @@
 # WARHOST — WARNO Dedicated Server for Unraid
 
-WARHOST runs Eugen Systems' official [WARNO](https://store.steampowered.com/app/1611600/WARNO/) dedicated server on Unraid, one server per container. The install form takes the login and dedicated key Eugen sends you and writes `login.ini`. The WebUI writes the lobby. The container then starts Eugen's server.
+WARHOST runs Eugen Systems' official [WARNO](https://store.steampowered.com/app/1611600/WARNO/) dedicated server on Unraid. The install form takes the login and dedicated key Eugen sends you and writes `login.ini`. The WebUI writes the lobby. The container then starts Eugen's server.
 
 The first start is a 2v2 Conquest lobby on Hesse (`_2x2_Hesse_2vs2_CONQ`), named `WARHOST - Default Server Name`, with no workshop mods. Open the WebUI to change the name, map, player limits, and mods.
 
-If you have hosted game servers before, the field descriptions on the Unraid form and a TCP and UDP port forward are likely all you need. WARHOST is listed in Community Applications: Apps, search WARHOST, Install. The full walkthrough is [docs/INSTALL-UNRAID.md](docs/INSTALL-UNRAID.md). Workshop mods and scenario IDs are further down this page.
+If you have hosted game servers before, the field descriptions on the Unraid form and a TCP and UDP port forward are likely all you need. Its like other game servers. Setup the server setups, and make sure the game port is port forwarded to the host. WARHOST is listed in Unraid Community Applications: Apps, search WARHOST, Install. The full walkthrough is [docs/INSTALL-UNRAID.md](docs/INSTALL-UNRAID.md). Workshop mods and scenario IDs are further down this page (but probably unnecessary with the WebUI).
 
 ## What you need
 
@@ -35,7 +35,7 @@ In a checkout of this repository, `sh scripts/print_template_fetch.sh` prints th
 
 The dropdown label is the flash filename with `my-` removed, so `my-WARHOST.xml` shows **WARHOST**. On Apply, Unraid writes `/boot/config/plugins/dockerMan/templates-user/my-<Name>.xml` from the Name on the form. With Name left as `WARHOST`, that is this download. A different Name leaves this file in the dropdown as a second entry, still labeled **WARHOST**. Delete `warno-dedicated-server.xml` or `my-WARNO-Dedicated-Server.xml` if either is still in that folder. `sh scripts/print_template_fetch.sh --private` saves `warhost.xml` under `/boot/config/plugins/community.applications/private/matthewariel/`. The full command is in the install guide.
 
-The template on `main` installs `ghcr.io/matthewariel/warhost:latest`. The template on `dev` installs `ghcr.io/matthewariel/warhost:dev`. A container whose repository is still `ghcr.io/suchamoneypit/warhost` cannot pull that path. Edit it to `ghcr.io/matthewariel/warhost:latest`, or `:dev` for the dev template, then Apply. If Apply cannot pull the image, use the pull check in the install guide's troubleshooting table. The first server's settings folder is `/mnt/user/appdata/warno/10400/settings`.
+The template on `main` installs `ghcr.io/matthewariel/warhost:latest`. The template on `dev` installs `ghcr.io/matthewariel/warhost:dev`. A container whose repository is still `ghcr.io/suchamoneypit/warhost` gets no more updates. That name has one last image, which prints the fix at the top of the Docker log. Edit it to `ghcr.io/matthewariel/warhost:latest`, or `:dev` for the dev template, then Apply. If Apply cannot pull the image, use the pull check in the install guide's troubleshooting table. The first server's settings folder is `/mnt/user/appdata/warno/10400/settings`.
 
 ### Form fields
 
@@ -99,13 +99,13 @@ The WebUI checklist loads the mod that contains the maps. Check the Workshop id 
 | Mod | Workshop Mod List | Example pin | Workshop Mod Tags |
 | --- | --- | --- | --- |
 | [WARNO: Red Dragon - Map Pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3811913066) | `3811913066` | `3811913066/27` | `Maps-Scenarios` |
-| [WEST FULDA 1.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3363584349) | `3363584349` | `3363584349/1023` | `Maps-Scenarios` |
-| [Highway to Oslo](https://steamcommunity.com/sharedfiles/filedetails/?id=3474588989) | `3474588989` | `3474588989/14` | `Maps-Scenarios` |
-| [Ramstein Air Base](https://steamcommunity.com/sharedfiles/filedetails/?id=3705706772) | `3705706772` | `3705706772/9` | `Maps-Scenarios` |
-| [Arsenal](https://steamcommunity.com/sharedfiles/filedetails/?id=3415339374) | `3415339374` | `3415339374/20` | `Maps-Scenarios` |
-| [Helbe](https://steamcommunity.com/sharedfiles/filedetails/?id=3762638679) | `3762638679` | `3762638679/36` | `Maps-Scenarios` |
+| [WEST FULDA 1.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3363584349) | `3363584349` | `3363584349/1042` | `Maps-Scenarios` |
+| [Highway to Oslo](https://steamcommunity.com/sharedfiles/filedetails/?id=3474588989) | `3474588989` | `3474588989/16` | `Maps-Scenarios` |
+| [Ramstein Air Base](https://steamcommunity.com/sharedfiles/filedetails/?id=3705706772) | `3705706772` | `3705706772/13` | `Maps-Scenarios` |
+| [Arsenal](https://steamcommunity.com/sharedfiles/filedetails/?id=3415339374) | `3415339374` | `3415339374/22` | `Maps-Scenarios` |
+| [Helbe](https://steamcommunity.com/sharedfiles/filedetails/?id=3762638679) | `3762638679` | `3762638679/44` | `Maps-Scenarios` |
 | [Galactic Divide](https://steamcommunity.com/sharedfiles/filedetails/?id=3595948209) | `3595948209` | `3595948209/16` | `Gameplay-Interface-Sound-Scenarios-Maps` |
-| [A World in Flames](https://steamcommunity.com/sharedfiles/filedetails/?id=3388575848) | `3388575848` | `3388575848/7` | `Gameplay-Interface`, or `Gameplay-Interface-Maps-Scenarios` with a map pack |
+| [A World in Flames](https://steamcommunity.com/sharedfiles/filedetails/?id=3388575848) | `3388575848` | `3388575848/8` | `Gameplay-Interface`, or `Gameplay-Interface-Maps-Scenarios` with a map pack |
 
 The example pin is that mod's `Version` from `Config.ini` at the time the table was written. A pin holds that number, so players are refused once the author increments `Version`. The WebUI writes the bare id. A pin already in `variables.ini` stays until that mod is saved again from the page. The dated reads are in `docs/EVIDENCE.md`.
 
@@ -267,58 +267,92 @@ Army General file names:
 </details>
 
 <details>
-<summary>Base game (102 scenario IDs)</summary>
+<summary>Base game (151 scenario IDs)</summary>
 
-Leave the WebUI workshop checklist clear. These are the Map Base Id values from Eugen's [Docker Hub page](https://hub.docker.com/r/eugensystems/warno).
+Leave the WebUI workshop checklist clear. These are the map identifiers in `MAPS.txt`, the file Eugen's [Docker Hub page](https://hub.docker.com/r/eugensystems/warno) says ships with the game installation. Alquizar, Bahia, Cienfuegos, Delsur, Jatibonico, Soroa, Represa, and Rosario are the Tropic Storm maps.
 
 | Map | Scenario ID | Size |
 | --- | --- | --- |
 | Airport (duel) | `_3x3_Airport_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Albion Military Base (duel) | `_2x3_Albion_Military_Base_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Alquizar (duel) | `_3x3_Alquizar_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Bahia (duel) | `_3x3_Bahia_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Black Forest Storm (duel) | `_2x3_BlackForestStorm_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Chemical (duel) | `_4x2_Chemical_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Cienfuegos (duel) | `_3x3_Cienfuegos_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Cliff (duel) | `_4x3_Cliff_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Death Row (duel) | `_2x3_Death_Row_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Death Row (training) | `_2x3_Death_Row_1vs1_CONQ_TRAINING` | 1v1 Conquest |
+| Delsur (duel) | `_3x3_DelSur_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Factory (duel) | `_3x3_Factory_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Geisa (training) | `_4x3_geisa_1vs1_CONQ_TRAINING` | 1v1 Conquest |
 | Hesse (duel) | `_2x2_Hesse_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Isura (duel) | `_4x2_Isura_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Jatibonico (duel) | `_3x3_Jatibonico_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Kreide (duel) | `_3x3_Kreide_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Mount River (duel) | `_3x3_MountRiver_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Mount River (training) | `_3x3_MountRiver_1vs1_CONQ_TRAINING` | 1v1 Conquest |
 | Ohmen (duel) | `_2x3_Ohmen_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Represa (duel) | `_4x2_Represa_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Rosario (duel) | `_4x3_Rosario_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Schondra (duel) | `_2x3_Schondra_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Soroa (duel) | `_3x3_Soroa_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Stoneware (duel) | `_3x3_Stoneware_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Surrounded (duel) | `_3x3_Surrounded_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Taler (duel) | `_4x2_Taler_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Two Lakes (duel) | `_2x3_Two_lakes_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Urban Frontlines (duel) | `_3x3_UrbanFrontlines_1vs1_CONQ_DUEL` | 1v1 Conquest |
+| Valley (duel) | `_3x3_Valley_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Vertigo (duel) | `_2x3_Vertigo_1vs1_CONQ_DUEL` | 1v1 Conquest |
 | Albion Military Base | `_2x3_Albion_Military_Base_2vs2_CONQ` | 2v2 Conquest |
+| Bahia | `_3x3_Bahia_2vs2_CONQ` | 2v2 Conquest |
 | Black Forest Storm | `_2x3_BlackForestStorm_2vs2_CONQ` | 2v2 Conquest |
 | Chemical (training) | `_4x2_Chemical_2vs2_CONQ_TRAINING` | 2v2 Conquest |
+| Cienfuegos | `_3x3_Cienfuegos_2vs2_CONQ` | 2v2 Conquest |
 | Death Row | `_2x3_Death_Row_2vs2_CONQ` | 2v2 Conquest |
+| Eiche | `_3x3_Eiche_2vs2_CONQ` | 2v2 Conquest |
 | Hesse | `_2x2_Hesse_2vs2_CONQ` | 2v2 Conquest |
 | Loop | `_5x2_Loop_2vs2_CONQ` | 2v2 Conquest |
 | Mount River (assault) | `_3x3_MountRiver_2vs2_CONQ_ASSAULT` | 2v2 Conquest |
 | Ripple | `_2x3_Ripple_2vs2_CONQ` | 2v2 Conquest |
+| Schondra | `_2x3_Schondra_2vs2_CONQ` | 2v2 Conquest |
 | Tension | `_2x2_Tension_2vs2_CONQ` | 2v2 Conquest |
 | Teufelsmoor | `_2x2_Teufelsmoor_2vs2_CONQ` | 2v2 Conquest |
 | Two Lakes | `_2x3_Two_lakes_2vs2_CONQ` | 2v2 Conquest |
 | Two Ways | `_2x3_TwoWays_2vs2_CONQ` | 2v2 Conquest |
 | Urban Frontlines | `_3x3_UrbanFrontlines_2vs2_CONQ` | 2v2 Conquest |
 | Vertigo | `_2x3_Vertigo_2vs2_CONQ` | 2v2 Conquest |
+| Albion Military Base | `_2x3_Albion_Military_Base_2vs2_DEST` | 2v2 Destruction |
 | Death Row | `_2x3_Death_Row_2vs2_DEST` | 2v2 Destruction |
+| Hesse | `_2x2_Hesse_2vs2_DEST` | 2v2 Destruction |
 | Ripple | `_2x3_Ripple_2vs2_DEST` | 2v2 Destruction |
+| Tension | `_2x2_Tension_2vs2_DEST` | 2v2 Destruction |
+| Teufelsmoor | `_2x2_Teufelsmoor_2vs2_DEST` | 2v2 Destruction |
 | Two Lakes | `_2x3_Two_lakes_2vs2_DEST` | 2v2 Destruction |
 | Two Ways | `_2x3_TwoWays_2vs2_DEST` | 2v2 Destruction |
 | Vertigo | `_2x3_Vertigo_2vs2_DEST` | 2v2 Destruction |
 | Airport | `_3x3_Airport_3vs3_CONQ` | 3v3 Conquest |
+| Alquizar | `_3x3_Alquizar_3vs3_CONQ` | 3v3 Conquest |
 | Cliff | `_4x3_Cliff_3vs3_CONQ` | 3v3 Conquest |
 | Cyrus | `_3x3_Cyrus_3vs3_CONQ` | 3v3 Conquest |
 | Danger Hills | `_3x3_DangerHills_3vs3_CONQ` | 3v3 Conquest |
+| Delsur | `_3x3_DelSur_3vs3_CONQ` | 3v3 Conquest |
 | Eiche | `_3x3_Eiche_3vs3_CONQ` | 3v3 Conquest |
 | Factory | `_3x3_Factory_3vs3_CONQ` | 3v3 Conquest |
+| Isura | `_4x2_Isura_3vs3_CONQ` | 3v3 Conquest |
+| Jatibonico | `_3x3_Jatibonico_3vs3_CONQ` | 3v3 Conquest |
 | Kreide | `_3x3_Kreide_3vs3_CONQ` | 3v3 Conquest |
 | Mount River | `_3x3_MountRiver_3vs3_CONQ` | 3v3 Conquest |
 | Railway | `_3x3_Railway_3vs3_CONQ` | 3v3 Conquest |
+| Represa | `_4x2_Represa_3vs3_CONQ` | 3v3 Conquest |
 | Rift | `_3x3_Rift_3vs3_CONQ` | 3v3 Conquest |
 | Rocks | `_3x3_Rocks_3vs3_CONQ` | 3v3 Conquest |
 | Rocks (assault) | `_3x3_Rocks_3vs3_CONQ_ASSAULT` | 3v3 Conquest |
+| Rosario | `_4x3_Rosario_3vs3_CONQ` | 3v3 Conquest |
+| Soroa | `_3x3_Soroa_3vs3_CONQ` | 3v3 Conquest |
 | Stoneware | `_3x3_Stoneware_3vs3_CONQ` | 3v3 Conquest |
 | Surrounded | `_3x3_Surrounded_3vs3_CONQ` | 3v3 Conquest |
+| Taler | `_4x2_Taler_3vs3_CONQ` | 3v3 Conquest |
 | Triple Strike | `_3x3_TripleStrike_3vs3_CONQ` | 3v3 Conquest |
 | Twin Cities | `_3x3_TwinCities_3vs3_CONQ` | 3v3 Conquest |
 | Two Ways | `_2x3_TwoWays_3vs3_CONQ` | 3v3 Conquest |
@@ -326,10 +360,12 @@ Leave the WebUI workshop checklist clear. These are the Map Base Id values from 
 | Valley | `_3x3_Valley_3vs3_CONQ` | 3v3 Conquest |
 | Volcano | `_3x3_Volcano_3vs3_CONQ` | 3v3 Conquest |
 | Airport | `_3x3_Airport_3vs3_DEST` | 3v3 Destruction |
+| Cliff | `_4x3_Cliff_3vs3_DEST` | 3v3 Destruction |
 | Cyrus | `_3x3_Cyrus_3vs3_DEST` | 3v3 Destruction |
 | Danger Hills | `_3x3_DangerHills_3vs3_DEST` | 3v3 Destruction |
 | Eiche | `_3x3_Eiche_3vs3_DEST` | 3v3 Destruction |
 | Factory | `_3x3_Factory_3vs3_DEST` | 3v3 Destruction |
+| Isura | `_4x2_Isura_3vs3_DEST` | 3v3 Destruction |
 | Kreide | `_3x3_Kreide_3vs3_DEST` | 3v3 Destruction |
 | Mount River | `_3x3_MountRiver_3vs3_DEST` | 3v3 Destruction |
 | Railway | `_3x3_Railway_3vs3_DEST` | 3v3 Destruction |
@@ -337,29 +373,42 @@ Leave the WebUI workshop checklist clear. These are the Map Base Id values from 
 | Rocks | `_3x3_Rocks_3vs3_DEST` | 3v3 Destruction |
 | Stoneware | `_3x3_Stoneware_3vs3_DEST` | 3v3 Destruction |
 | Surrounded | `_3x3_Surrounded_3vs3_DEST` | 3v3 Destruction |
+| Taler | `_4x2_Taler_3vs3_DEST` | 3v3 Destruction |
 | Triple Strike | `_3x3_TripleStrike_3vs3_DEST` | 3v3 Destruction |
 | Twin Cities | `_3x3_TwinCities_3vs3_DEST` | 3v3 Destruction |
 | Urban Frontlines | `_3x3_UrbanFrontlines_3vs3_DEST` | 3v3 Destruction |
 | Valley | `_3x3_Valley_3vs3_DEST` | 3v3 Destruction |
 | Volcano | `_3x3_Volcano_3vs3_DEST` | 3v3 Destruction |
+| Alquizar | `_3x3_Alquizar_4vs4_CONQ` | 4v4 Conquest |
 | Chemical | `_4x2_Chemical_4vs4_CONQ` | 4v4 Conquest |
 | Dark Stream | `_4x2_DarkStream_4vs4_CONQ` | 4v4 Conquest |
+| Jatibonico | `_3x3_Jatibonico_4vs4_CONQ` | 4v4 Conquest |
+| Represa | `_4x2_Represa_4vs4_CONQ` | 4v4 Conquest |
+| Rosario | `_4x3_Rosario_4vs4_CONQ` | 4v4 Conquest |
+| Taler | `_4x2_Taler_4vs4_CONQ` | 4v4 Conquest |
 | Chemical | `_4x2_Chemical_4vs4_DEST` | 4v4 Destruction |
 | Airport | `_3x3_Airport_10vs10_CONQ` | 10v10 Conquest |
+| Alquizar | `_3x3_Alquizar_10vs10_CONQ` | 10v10 Conquest |
+| Cliff | `_4x3_Cliff_10vs10_CONQ` | 10v10 Conquest |
 | Crown | `_5x2_crown_10vs10_CONQ` | 10v10 Conquest |
 | Cyrus | `_3x3_Cyrus_10vs10_CONQ` | 10v10 Conquest |
 | Danger Hills | `_3x3_DangerHills_10vs10_CONQ` | 10v10 Conquest |
 | Dark Stream | `_4x2_DarkStream_10vs10_CONQ` | 10v10 Conquest |
+| Eiche | `_3x3_Eiche_10vs10_CONQ` | 10v10 Conquest |
 | Factory | `_3x3_Factory_10vs10_CONQ` | 10v10 Conquest |
 | Geisa | `_4x3_geisa_10vs10_CONQ` | 10v10 Conquest |
 | Iron Waters | `_3x3_IronWaters_10vs10_CONQ` | 10v10 Conquest |
+| Isura | `_4x2_Isura_10vs10_CONQ` | 10v10 Conquest |
 | Kreide | `_3x3_Kreide_10vs10_CONQ` | 10v10 Conquest |
 | Loop | `_5x2_Loop_10vs10_CONQ` | 10v10 Conquest |
 | Railway | `_3x3_Railway_10vs10_CONQ` | 10v10 Conquest |
+| Represa | `_4x2_Represa_10vs10_CONQ` | 10v10 Conquest |
 | Rift | `_3x3_Rift_10vs10_CONQ` | 10v10 Conquest |
 | Rocks | `_3x3_Rocks_10vs10_CONQ` | 10v10 Conquest |
+| Rosario | `_4x3_Rosario_10vs10_CONQ` | 10v10 Conquest |
 | Stoneware | `_3x3_Stoneware_10vs10_CONQ` | 10v10 Conquest |
 | Surrounded | `_3x3_Surrounded_10vs10_CONQ` | 10v10 Conquest |
+| Taler | `_4x2_Taler_10vs10_CONQ` | 10v10 Conquest |
 | Triple Strike | `_3x3_TripleStrike_10vs10_CONQ` | 10v10 Conquest |
 | Twin Cities | `_3x3_TwinCities_10vs10_CONQ` | 10v10 Conquest |
 | Urban Frontlines | `_3x3_UrbanFrontlines_10vs10_CONQ` | 10v10 Conquest |

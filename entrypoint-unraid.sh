@@ -51,55 +51,89 @@ require_number_between() {
 }
 
 is_base_game_map() {
-  # README base-game table, 102 scenario IDs. Workshop IDs that also start
+  # README base-game table, 151 scenario IDs. Workshop IDs that also start
   # with "_" are not in this list.
   case $1 in
     _3x3_Airport_1vs1_CONQ_DUEL|\
+    _2x3_Albion_Military_Base_1vs1_CONQ_DUEL|\
+    _3x3_Alquizar_1vs1_CONQ_DUEL|\
+    _3x3_Bahia_1vs1_CONQ_DUEL|\
     _2x3_BlackForestStorm_1vs1_CONQ_DUEL|\
     _4x2_Chemical_1vs1_CONQ_DUEL|\
+    _3x3_Cienfuegos_1vs1_CONQ_DUEL|\
+    _4x3_Cliff_1vs1_CONQ_DUEL|\
+    _2x3_Death_Row_1vs1_CONQ_DUEL|\
     _2x3_Death_Row_1vs1_CONQ_TRAINING|\
+    _3x3_DelSur_1vs1_CONQ_DUEL|\
+    _3x3_Factory_1vs1_CONQ_DUEL|\
     _4x3_geisa_1vs1_CONQ_TRAINING|\
     _2x2_Hesse_1vs1_CONQ_DUEL|\
+    _4x2_Isura_1vs1_CONQ_DUEL|\
+    _3x3_Jatibonico_1vs1_CONQ_DUEL|\
     _3x3_Kreide_1vs1_CONQ_DUEL|\
     _3x3_MountRiver_1vs1_CONQ_DUEL|\
     _3x3_MountRiver_1vs1_CONQ_TRAINING|\
     _2x3_Ohmen_1vs1_CONQ_DUEL|\
+    _4x2_Represa_1vs1_CONQ_DUEL|\
+    _4x3_Rosario_1vs1_CONQ_DUEL|\
+    _2x3_Schondra_1vs1_CONQ_DUEL|\
+    _3x3_Soroa_1vs1_CONQ_DUEL|\
+    _3x3_Stoneware_1vs1_CONQ_DUEL|\
+    _3x3_Surrounded_1vs1_CONQ_DUEL|\
+    _4x2_Taler_1vs1_CONQ_DUEL|\
     _2x3_Two_lakes_1vs1_CONQ_DUEL|\
     _3x3_UrbanFrontlines_1vs1_CONQ_DUEL|\
+    _3x3_Valley_1vs1_CONQ_DUEL|\
     _2x3_Vertigo_1vs1_CONQ_DUEL|\
     _2x3_Albion_Military_Base_2vs2_CONQ|\
+    _3x3_Bahia_2vs2_CONQ|\
     _2x3_BlackForestStorm_2vs2_CONQ|\
     _4x2_Chemical_2vs2_CONQ_TRAINING|\
+    _3x3_Cienfuegos_2vs2_CONQ|\
     _2x3_Death_Row_2vs2_CONQ|\
+    _3x3_Eiche_2vs2_CONQ|\
     _2x2_Hesse_2vs2_CONQ|\
     _5x2_Loop_2vs2_CONQ|\
     _3x3_MountRiver_2vs2_CONQ_ASSAULT|\
     _2x3_Ripple_2vs2_CONQ|\
+    _2x3_Schondra_2vs2_CONQ|\
     _2x2_Tension_2vs2_CONQ|\
     _2x2_Teufelsmoor_2vs2_CONQ|\
     _2x3_Two_lakes_2vs2_CONQ|\
     _2x3_TwoWays_2vs2_CONQ|\
     _3x3_UrbanFrontlines_2vs2_CONQ|\
     _2x3_Vertigo_2vs2_CONQ|\
+    _2x3_Albion_Military_Base_2vs2_DEST|\
     _2x3_Death_Row_2vs2_DEST|\
+    _2x2_Hesse_2vs2_DEST|\
     _2x3_Ripple_2vs2_DEST|\
+    _2x2_Tension_2vs2_DEST|\
+    _2x2_Teufelsmoor_2vs2_DEST|\
     _2x3_Two_lakes_2vs2_DEST|\
     _2x3_TwoWays_2vs2_DEST|\
     _2x3_Vertigo_2vs2_DEST|\
     _3x3_Airport_3vs3_CONQ|\
+    _3x3_Alquizar_3vs3_CONQ|\
     _4x3_Cliff_3vs3_CONQ|\
     _3x3_Cyrus_3vs3_CONQ|\
     _3x3_DangerHills_3vs3_CONQ|\
+    _3x3_DelSur_3vs3_CONQ|\
     _3x3_Eiche_3vs3_CONQ|\
     _3x3_Factory_3vs3_CONQ|\
+    _4x2_Isura_3vs3_CONQ|\
+    _3x3_Jatibonico_3vs3_CONQ|\
     _3x3_Kreide_3vs3_CONQ|\
     _3x3_MountRiver_3vs3_CONQ|\
     _3x3_Railway_3vs3_CONQ|\
+    _4x2_Represa_3vs3_CONQ|\
     _3x3_Rift_3vs3_CONQ|\
     _3x3_Rocks_3vs3_CONQ|\
     _3x3_Rocks_3vs3_CONQ_ASSAULT|\
+    _4x3_Rosario_3vs3_CONQ|\
+    _3x3_Soroa_3vs3_CONQ|\
     _3x3_Stoneware_3vs3_CONQ|\
     _3x3_Surrounded_3vs3_CONQ|\
+    _4x2_Taler_3vs3_CONQ|\
     _3x3_TripleStrike_3vs3_CONQ|\
     _3x3_TwinCities_3vs3_CONQ|\
     _2x3_TwoWays_3vs3_CONQ|\
@@ -107,10 +141,12 @@ is_base_game_map() {
     _3x3_Valley_3vs3_CONQ|\
     _3x3_Volcano_3vs3_CONQ|\
     _3x3_Airport_3vs3_DEST|\
+    _4x3_Cliff_3vs3_DEST|\
     _3x3_Cyrus_3vs3_DEST|\
     _3x3_DangerHills_3vs3_DEST|\
     _3x3_Eiche_3vs3_DEST|\
     _3x3_Factory_3vs3_DEST|\
+    _4x2_Isura_3vs3_DEST|\
     _3x3_Kreide_3vs3_DEST|\
     _3x3_MountRiver_3vs3_DEST|\
     _3x3_Railway_3vs3_DEST|\
@@ -118,29 +154,42 @@ is_base_game_map() {
     _3x3_Rocks_3vs3_DEST|\
     _3x3_Stoneware_3vs3_DEST|\
     _3x3_Surrounded_3vs3_DEST|\
+    _4x2_Taler_3vs3_DEST|\
     _3x3_TripleStrike_3vs3_DEST|\
     _3x3_TwinCities_3vs3_DEST|\
     _3x3_UrbanFrontlines_3vs3_DEST|\
     _3x3_Valley_3vs3_DEST|\
     _3x3_Volcano_3vs3_DEST|\
+    _3x3_Alquizar_4vs4_CONQ|\
     _4x2_Chemical_4vs4_CONQ|\
     _4x2_DarkStream_4vs4_CONQ|\
+    _3x3_Jatibonico_4vs4_CONQ|\
+    _4x2_Represa_4vs4_CONQ|\
+    _4x3_Rosario_4vs4_CONQ|\
+    _4x2_Taler_4vs4_CONQ|\
     _4x2_Chemical_4vs4_DEST|\
     _3x3_Airport_10vs10_CONQ|\
+    _3x3_Alquizar_10vs10_CONQ|\
+    _4x3_Cliff_10vs10_CONQ|\
     _5x2_crown_10vs10_CONQ|\
     _3x3_Cyrus_10vs10_CONQ|\
     _3x3_DangerHills_10vs10_CONQ|\
     _4x2_DarkStream_10vs10_CONQ|\
+    _3x3_Eiche_10vs10_CONQ|\
     _3x3_Factory_10vs10_CONQ|\
     _4x3_geisa_10vs10_CONQ|\
     _3x3_IronWaters_10vs10_CONQ|\
+    _4x2_Isura_10vs10_CONQ|\
     _3x3_Kreide_10vs10_CONQ|\
     _5x2_Loop_10vs10_CONQ|\
     _3x3_Railway_10vs10_CONQ|\
+    _4x2_Represa_10vs10_CONQ|\
     _3x3_Rift_10vs10_CONQ|\
     _3x3_Rocks_10vs10_CONQ|\
+    _4x3_Rosario_10vs10_CONQ|\
     _3x3_Stoneware_10vs10_CONQ|\
     _3x3_Surrounded_10vs10_CONQ|\
+    _4x2_Taler_10vs10_CONQ|\
     _3x3_TripleStrike_10vs10_CONQ|\
     _3x3_TwinCities_10vs10_CONQ|\
     _3x3_UrbanFrontlines_10vs10_CONQ|\

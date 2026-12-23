@@ -1,4 +1,9 @@
 {
+  "game": {
+    "update": "Tropic Storm",
+    "version": "212400",
+    "checked": "2026-12-14"
+  },
   "groups": [
     {
       "name": "Red Dragon map pack",
@@ -235,7 +240,7 @@
     {
       "name": "WEST FULDA 1.0",
       "author": "Silver",
-      "modList": "3363584349/1023",
+      "modList": "3363584349/1042",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -371,7 +376,7 @@
     {
       "name": "Highway to Oslo",
       "author": "Kel",
-      "modList": "3474588989/14",
+      "modList": "3474588989/16",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -411,7 +416,7 @@
     {
       "name": "Ramstein Air Base",
       "author": "Kel",
-      "modList": "3705706772/9",
+      "modList": "3705706772/13",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -435,7 +440,7 @@
     {
       "name": "Arsenal",
       "author": "Kel",
-      "modList": "3415339374/20",
+      "modList": "3415339374/22",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -475,7 +480,7 @@
     {
       "name": "Helbe",
       "author": "Silver",
-      "modList": "3762638679/36",
+      "modList": "3762638679/44",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -591,6 +596,30 @@
           "rule": 2
         },
         {
+          "name": "Albion Military Base (duel)",
+          "id": "_2x3_Albion_Military_Base_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Alquizar (duel)",
+          "id": "_3x3_Alquizar_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Bahia (duel)",
+          "id": "_3x3_Bahia_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
           "name": "Black Forest Storm (duel)",
           "id": "_2x3_BlackForestStorm_1vs1_CONQ_DUEL",
           "size": "1v1 Conquest",
@@ -607,8 +636,48 @@
           "rule": 2
         },
         {
+          "name": "Cienfuegos (duel)",
+          "id": "_3x3_Cienfuegos_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Cliff (duel)",
+          "id": "_4x3_Cliff_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Death Row (duel)",
+          "id": "_2x3_Death_Row_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
           "name": "Death Row (training)",
           "id": "_2x3_Death_Row_1vs1_CONQ_TRAINING",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Delsur (duel)",
+          "id": "_3x3_DelSur_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Factory (duel)",
+          "id": "_3x3_Factory_1vs1_CONQ_DUEL",
           "size": "1v1 Conquest",
           "players": 2,
           "team": 1,
@@ -625,6 +694,22 @@
         {
           "name": "Hesse (duel)",
           "id": "_2x2_Hesse_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Isura (duel)",
+          "id": "_4x2_Isura_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Jatibonico (duel)",
+          "id": "_3x3_Jatibonico_1vs1_CONQ_DUEL",
           "size": "1v1 Conquest",
           "players": 2,
           "team": 1,
@@ -663,6 +748,62 @@
           "rule": 2
         },
         {
+          "name": "Represa (duel)",
+          "id": "_4x2_Represa_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Rosario (duel)",
+          "id": "_4x3_Rosario_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Schondra (duel)",
+          "id": "_2x3_Schondra_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Soroa (duel)",
+          "id": "_3x3_Soroa_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Stoneware (duel)",
+          "id": "_3x3_Stoneware_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Surrounded (duel)",
+          "id": "_3x3_Surrounded_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Taler (duel)",
+          "id": "_4x2_Taler_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
           "name": "Two Lakes (duel)",
           "id": "_2x3_Two_lakes_1vs1_CONQ_DUEL",
           "size": "1v1 Conquest",
@@ -673,6 +814,14 @@
         {
           "name": "Urban Frontlines (duel)",
           "id": "_3x3_UrbanFrontlines_1vs1_CONQ_DUEL",
+          "size": "1v1 Conquest",
+          "players": 2,
+          "team": 1,
+          "rule": 2
+        },
+        {
+          "name": "Valley (duel)",
+          "id": "_3x3_Valley_1vs1_CONQ_DUEL",
           "size": "1v1 Conquest",
           "players": 2,
           "team": 1,
@@ -695,6 +844,14 @@
           "rule": 2
         },
         {
+          "name": "Bahia",
+          "id": "_3x3_Bahia_2vs2_CONQ",
+          "size": "2v2 Conquest",
+          "players": 4,
+          "team": 2,
+          "rule": 2
+        },
+        {
           "name": "Black Forest Storm",
           "id": "_2x3_BlackForestStorm_2vs2_CONQ",
           "size": "2v2 Conquest",
@@ -711,8 +868,24 @@
           "rule": 2
         },
         {
+          "name": "Cienfuegos",
+          "id": "_3x3_Cienfuegos_2vs2_CONQ",
+          "size": "2v2 Conquest",
+          "players": 4,
+          "team": 2,
+          "rule": 2
+        },
+        {
           "name": "Death Row",
           "id": "_2x3_Death_Row_2vs2_CONQ",
+          "size": "2v2 Conquest",
+          "players": 4,
+          "team": 2,
+          "rule": 2
+        },
+        {
+          "name": "Eiche",
+          "id": "_3x3_Eiche_2vs2_CONQ",
           "size": "2v2 Conquest",
           "players": 4,
           "team": 2,
@@ -745,6 +918,14 @@
         {
           "name": "Ripple",
           "id": "_2x3_Ripple_2vs2_CONQ",
+          "size": "2v2 Conquest",
+          "players": 4,
+          "team": 2,
+          "rule": 2
+        },
+        {
+          "name": "Schondra",
+          "id": "_2x3_Schondra_2vs2_CONQ",
           "size": "2v2 Conquest",
           "players": 4,
           "team": 2,
@@ -799,6 +980,14 @@
           "rule": 2
         },
         {
+          "name": "Albion Military Base",
+          "id": "_2x3_Albion_Military_Base_2vs2_DEST",
+          "size": "2v2 Destruction",
+          "players": 4,
+          "team": 2,
+          "rule": 1
+        },
+        {
           "name": "Death Row",
           "id": "_2x3_Death_Row_2vs2_DEST",
           "size": "2v2 Destruction",
@@ -807,8 +996,32 @@
           "rule": 1
         },
         {
+          "name": "Hesse",
+          "id": "_2x2_Hesse_2vs2_DEST",
+          "size": "2v2 Destruction",
+          "players": 4,
+          "team": 2,
+          "rule": 1
+        },
+        {
           "name": "Ripple",
           "id": "_2x3_Ripple_2vs2_DEST",
+          "size": "2v2 Destruction",
+          "players": 4,
+          "team": 2,
+          "rule": 1
+        },
+        {
+          "name": "Tension",
+          "id": "_2x2_Tension_2vs2_DEST",
+          "size": "2v2 Destruction",
+          "players": 4,
+          "team": 2,
+          "rule": 1
+        },
+        {
+          "name": "Teufelsmoor",
+          "id": "_2x2_Teufelsmoor_2vs2_DEST",
           "size": "2v2 Destruction",
           "players": 4,
           "team": 2,
@@ -847,6 +1060,14 @@
           "rule": 2
         },
         {
+          "name": "Alquizar",
+          "id": "_3x3_Alquizar_3vs3_CONQ",
+          "size": "3v3 Conquest",
+          "players": 6,
+          "team": 3,
+          "rule": 2
+        },
+        {
           "name": "Cliff",
           "id": "_4x3_Cliff_3vs3_CONQ",
           "size": "3v3 Conquest",
@@ -871,6 +1092,14 @@
           "rule": 2
         },
         {
+          "name": "Delsur",
+          "id": "_3x3_DelSur_3vs3_CONQ",
+          "size": "3v3 Conquest",
+          "players": 6,
+          "team": 3,
+          "rule": 2
+        },
+        {
           "name": "Eiche",
           "id": "_3x3_Eiche_3vs3_CONQ",
           "size": "3v3 Conquest",
@@ -881,6 +1110,22 @@
         {
           "name": "Factory",
           "id": "_3x3_Factory_3vs3_CONQ",
+          "size": "3v3 Conquest",
+          "players": 6,
+          "team": 3,
+          "rule": 2
+        },
+        {
+          "name": "Isura",
+          "id": "_4x2_Isura_3vs3_CONQ",
+          "size": "3v3 Conquest",
+          "players": 6,
+          "team": 3,
+          "rule": 2
+        },
+        {
+          "name": "Jatibonico",
+          "id": "_3x3_Jatibonico_3vs3_CONQ",
           "size": "3v3 Conquest",
           "players": 6,
           "team": 3,
@@ -911,6 +1156,14 @@
           "rule": 2
         },
         {
+          "name": "Represa",
+          "id": "_4x2_Represa_3vs3_CONQ",
+          "size": "3v3 Conquest",
+          "players": 6,
+          "team": 3,
+          "rule": 2
+        },
+        {
           "name": "Rift",
           "id": "_3x3_Rift_3vs3_CONQ",
           "size": "3v3 Conquest",
@@ -935,6 +1188,22 @@
           "rule": 2
         },
         {
+          "name": "Rosario",
+          "id": "_4x3_Rosario_3vs3_CONQ",
+          "size": "3v3 Conquest",
+          "players": 6,
+          "team": 3,
+          "rule": 2
+        },
+        {
+          "name": "Soroa",
+          "id": "_3x3_Soroa_3vs3_CONQ",
+          "size": "3v3 Conquest",
+          "players": 6,
+          "team": 3,
+          "rule": 2
+        },
+        {
           "name": "Stoneware",
           "id": "_3x3_Stoneware_3vs3_CONQ",
           "size": "3v3 Conquest",
@@ -945,6 +1214,14 @@
         {
           "name": "Surrounded",
           "id": "_3x3_Surrounded_3vs3_CONQ",
+          "size": "3v3 Conquest",
+          "players": 6,
+          "team": 3,
+          "rule": 2
+        },
+        {
+          "name": "Taler",
+          "id": "_4x2_Taler_3vs3_CONQ",
           "size": "3v3 Conquest",
           "players": 6,
           "team": 3,
@@ -1007,6 +1284,14 @@
           "rule": 1
         },
         {
+          "name": "Cliff",
+          "id": "_4x3_Cliff_3vs3_DEST",
+          "size": "3v3 Destruction",
+          "players": 6,
+          "team": 3,
+          "rule": 1
+        },
+        {
           "name": "Cyrus",
           "id": "_3x3_Cyrus_3vs3_DEST",
           "size": "3v3 Destruction",
@@ -1033,6 +1318,14 @@
         {
           "name": "Factory",
           "id": "_3x3_Factory_3vs3_DEST",
+          "size": "3v3 Destruction",
+          "players": 6,
+          "team": 3,
+          "rule": 1
+        },
+        {
+          "name": "Isura",
+          "id": "_4x2_Isura_3vs3_DEST",
           "size": "3v3 Destruction",
           "players": 6,
           "team": 3,
@@ -1095,6 +1388,14 @@
           "rule": 1
         },
         {
+          "name": "Taler",
+          "id": "_4x2_Taler_3vs3_DEST",
+          "size": "3v3 Destruction",
+          "players": 6,
+          "team": 3,
+          "rule": 1
+        },
+        {
           "name": "Triple Strike",
           "id": "_3x3_TripleStrike_3vs3_DEST",
           "size": "3v3 Destruction",
@@ -1135,6 +1436,14 @@
           "rule": 1
         },
         {
+          "name": "Alquizar",
+          "id": "_3x3_Alquizar_4vs4_CONQ",
+          "size": "4v4 Conquest",
+          "players": 8,
+          "team": 4,
+          "rule": 2
+        },
+        {
           "name": "Chemical",
           "id": "_4x2_Chemical_4vs4_CONQ",
           "size": "4v4 Conquest",
@@ -1151,6 +1460,38 @@
           "rule": 2
         },
         {
+          "name": "Jatibonico",
+          "id": "_3x3_Jatibonico_4vs4_CONQ",
+          "size": "4v4 Conquest",
+          "players": 8,
+          "team": 4,
+          "rule": 2
+        },
+        {
+          "name": "Represa",
+          "id": "_4x2_Represa_4vs4_CONQ",
+          "size": "4v4 Conquest",
+          "players": 8,
+          "team": 4,
+          "rule": 2
+        },
+        {
+          "name": "Rosario",
+          "id": "_4x3_Rosario_4vs4_CONQ",
+          "size": "4v4 Conquest",
+          "players": 8,
+          "team": 4,
+          "rule": 2
+        },
+        {
+          "name": "Taler",
+          "id": "_4x2_Taler_4vs4_CONQ",
+          "size": "4v4 Conquest",
+          "players": 8,
+          "team": 4,
+          "rule": 2
+        },
+        {
           "name": "Chemical",
           "id": "_4x2_Chemical_4vs4_DEST",
           "size": "4v4 Destruction",
@@ -1161,6 +1502,22 @@
         {
           "name": "Airport",
           "id": "_3x3_Airport_10vs10_CONQ",
+          "size": "10v10 Conquest",
+          "players": 20,
+          "team": 10,
+          "rule": 2
+        },
+        {
+          "name": "Alquizar",
+          "id": "_3x3_Alquizar_10vs10_CONQ",
+          "size": "10v10 Conquest",
+          "players": 20,
+          "team": 10,
+          "rule": 2
+        },
+        {
+          "name": "Cliff",
+          "id": "_4x3_Cliff_10vs10_CONQ",
           "size": "10v10 Conquest",
           "players": 20,
           "team": 10,
@@ -1199,6 +1556,14 @@
           "rule": 2
         },
         {
+          "name": "Eiche",
+          "id": "_3x3_Eiche_10vs10_CONQ",
+          "size": "10v10 Conquest",
+          "players": 20,
+          "team": 10,
+          "rule": 2
+        },
+        {
           "name": "Factory",
           "id": "_3x3_Factory_10vs10_CONQ",
           "size": "10v10 Conquest",
@@ -1217,6 +1582,14 @@
         {
           "name": "Iron Waters",
           "id": "_3x3_IronWaters_10vs10_CONQ",
+          "size": "10v10 Conquest",
+          "players": 20,
+          "team": 10,
+          "rule": 2
+        },
+        {
+          "name": "Isura",
+          "id": "_4x2_Isura_10vs10_CONQ",
           "size": "10v10 Conquest",
           "players": 20,
           "team": 10,
@@ -1247,6 +1620,14 @@
           "rule": 2
         },
         {
+          "name": "Represa",
+          "id": "_4x2_Represa_10vs10_CONQ",
+          "size": "10v10 Conquest",
+          "players": 20,
+          "team": 10,
+          "rule": 2
+        },
+        {
           "name": "Rift",
           "id": "_3x3_Rift_10vs10_CONQ",
           "size": "10v10 Conquest",
@@ -1263,6 +1644,14 @@
           "rule": 2
         },
         {
+          "name": "Rosario",
+          "id": "_4x3_Rosario_10vs10_CONQ",
+          "size": "10v10 Conquest",
+          "players": 20,
+          "team": 10,
+          "rule": 2
+        },
+        {
           "name": "Stoneware",
           "id": "_3x3_Stoneware_10vs10_CONQ",
           "size": "10v10 Conquest",
@@ -1273,6 +1662,14 @@
         {
           "name": "Surrounded",
           "id": "_3x3_Surrounded_10vs10_CONQ",
+          "size": "10v10 Conquest",
+          "players": 20,
+          "team": 10,
+          "rule": 2
+        },
+        {
+          "name": "Taler",
+          "id": "_4x2_Taler_10vs10_CONQ",
           "size": "10v10 Conquest",
           "players": 20,
           "team": 10,
@@ -1414,7 +1811,7 @@
       "name": "A World in Flames",
       "author": "etouf fement",
       "id": "3388575848",
-      "modList": "3388575848/7",
+      "modList": "3388575848/8",
       "modTags": "Gameplay-Interface",
       "tagsWithMapPack": "Gameplay-Interface-Maps-Scenarios"
     }

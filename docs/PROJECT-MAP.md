@@ -29,6 +29,7 @@ Unraid form (templates/warhost.xml)
 | `webui/index.html` | The page |
 | `webui/launch.sh` | Starts the page, drops to `warhost-web`, prints the listening line |
 | `webui/scenarios.json`, `webui/make_catalog.py` | Map and mod catalog, built from the README tables |
+| `moved/Dockerfile`, `moved/moved.sh` | One-time image for the old name `ghcr.io/suchamoneypit/warhost:latest`: today's image plus a move notice at the top of the log. Pushed by hand, not by a workflow |
 | `samples/` | Placeholder shapes of the three settings files |
 | `tests/entrypoint_test.sh`, `webui/test_page.sh` | Wrapper and page tests against fakes; never start the real server |
 | `scripts/check_repo.sh` | The one check to run: XML, invariants, syntax, both test suites |

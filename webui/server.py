@@ -146,11 +146,22 @@ def apply_text(text, settings, params=None):
     if params is not None:
         message["params"] = params
     if not sock_path.exists():
-        lobby.publish(settings, text)
-        if params is not None:
-            lobby.publish_params(settings, params)
+        try:
+            lobby.publish(settings, text)
+            if params is not None:
+                lobby.publish_params(settings, params)
+        except OSError:
+            raise lobby.LobbyError(
+                "The lobby file was not replaced. Check that the settings folder is writable."
+            )
         return
-    line = helper_exchange(message)
+    try:
+        line = helper_exchange(message)
+    except OSError:
+        # The helper is gone or did not answer. Report it as a rejected save.
+        raise lobby.LobbyError(
+            "The lobby file was not replaced. Restart the container in Unraid, then save again."
+        )
     if line != "OK":
         detail = line[4:] if line.startswith("ERR ") else "The lobby file was not replaced."
         raise lobby.LobbyError(detail)
@@ -315,6 +326,9 @@ class Handler(BaseHTTPRequestHandler):
         except (UnicodeError, json.JSONDecodeError):
             self._json(400, {"error": "The WebUI sent an unreadable save."})
             return
+        if not isinstance(payload, dict):
+            self._json(400, {"error": "The WebUI sent an unreadable save."})
+            return
         dest = self.settings / "variables.ini"
         params_path = self.settings / "params_for_ai.json"
         before = dest.read_bytes() if dest.is_file() and not dest.is_symlink() else None
@@ -413,46 +427,62 @@ def run_helper():
     server.listen(4)
     while True:
         conn, _addr = server.accept()
-        data = b""
-        while b"\n" not in data and len(data) < LIMIT:
-            chunk = conn.recv(4096)
-            if not chunk:
-                break
-            data += chunk
+        # A stalled or closed page connection, or a failed write, must not end the helper.
+        conn.settimeout(10)
         try:
-            message = json.loads(data.split(b"\n", 1)[0].decode())
-            if not isinstance(message, dict):
-                raise lobby.LobbyError("The lobby file was not replaced.")
-            if message.get("action") == "restart":
-                if signal_supervisor(settings):
-                    conn.sendall(b"OK\n")
-                else:
-                    conn.sendall(b"ERR The dedicated server was not restarted.\n")
-                conn.close()
-                continue
-            text = message["text"]
-            if not isinstance(text, str) or "dedicated_key" in text or "login=" in text:
-                raise lobby.LobbyError("The lobby file was not replaced.")
-            params = message.get("params")
-            if params is not None and (
-                not isinstance(params, str) or "dedicated_key" in params or "login=" in params
-            ):
-                raise lobby.LobbyError("The lobby file was not replaced.")
-            lobby.publish(settings, text if text.endswith("\n") else text + "\n")
-            if params is not None:
-                lobby.publish_params(settings, params if params.endswith("\n") else params + "\n")
-            variables = settings / "variables.ini"
-            if variables.is_file() and not variables.is_symlink():
-                os.chmod(variables, 0o644)
-            deck_file = settings / "params_for_ai.json"
-            if params is not None and deck_file.is_file() and not deck_file.is_symlink():
-                os.chmod(deck_file, 0o644)
-        except (UnicodeError, json.JSONDecodeError, KeyError, TypeError, lobby.LobbyError) as exc:
-            message = str(exc) if isinstance(exc, lobby.LobbyError) else "The lobby file was not replaced."
-            conn.sendall(f"ERR {message}\n".encode())
-        else:
-            conn.sendall(b"OK\n")
-        conn.close()
+            _helper_serve(conn, settings)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+
+def _helper_reply(conn, line):
+    try:
+        conn.sendall(line)
+    except OSError:
+        pass
+
+
+def _helper_serve(conn, settings):
+    data = b""
+    while b"\n" not in data and len(data) < LIMIT:
+        chunk = conn.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    try:
+        message = json.loads(data.split(b"\n", 1)[0].decode())
+        if not isinstance(message, dict):
+            raise lobby.LobbyError("The lobby file was not replaced.")
+        if message.get("action") == "restart":
+            if signal_supervisor(settings):
+                _helper_reply(conn, b"OK\n")
+            else:
+                _helper_reply(conn, b"ERR The dedicated server was not restarted.\n")
+            return
+        text = message["text"]
+        if not isinstance(text, str) or "dedicated_key" in text or "login=" in text:
+            raise lobby.LobbyError("The lobby file was not replaced.")
+        params = message.get("params")
+        if params is not None and (
+            not isinstance(params, str) or "dedicated_key" in params or "login=" in params
+        ):
+            raise lobby.LobbyError("The lobby file was not replaced.")
+        lobby.publish(settings, text if text.endswith("\n") else text + "\n")
+        if params is not None:
+            lobby.publish_params(settings, params if params.endswith("\n") else params + "\n")
+        variables = settings / "variables.ini"
+        if variables.is_file() and not variables.is_symlink():
+            os.chmod(variables, 0o644)
+        deck_file = settings / "params_for_ai.json"
+        if params is not None and deck_file.is_file() and not deck_file.is_symlink():
+            os.chmod(deck_file, 0o644)
+    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError, lobby.LobbyError) as exc:
+        detail = str(exc) if isinstance(exc, lobby.LobbyError) else "The lobby file was not replaced."
+        _helper_reply(conn, f"ERR {detail}\n".encode())
+    else:
+        _helper_reply(conn, b"OK\n")
 
 
 def drop_to_web_user():

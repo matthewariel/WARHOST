@@ -33,6 +33,9 @@
   header, main { box-sizing: border-box; padding: 16px; }
   header { flex: none; background: var(--header); color: var(--text); border-bottom: 3px solid var(--accent-strong); }
   h1 { font-size: 1.25rem; margin: 0 0 8px; }
+  .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+  .game { font-size: 0.85rem; opacity: 0.8; }
+  .game:empty { display: none; }
   .ports { display: flex; flex-wrap: wrap; gap: 6px 52px; margin: 0; }
   .ports:empty { display: none; }
   .port { display: inline-flex; align-items: baseline; gap: 8px; }
@@ -256,7 +259,10 @@
 </head>
 <body>
 <header>
-  <h1>WARHOST WebUI</h1>
+  <div class="title">
+    <h1>WARHOST WebUI</h1>
+    <span id="game" class="game"></span>
+  </div>
   <p id="ports" class="ports"></p>
 </header>
 <main>
@@ -1147,10 +1153,18 @@ document.getElementById("confirm-no").addEventListener("click", () => {
   document.getElementById("status").textContent = "Restart cancelled.";
 });
 
+function showGame(game) {
+  const label = document.getElementById("game");
+  if (!game || typeof game.update !== "string" || !game.update) return;
+  label.textContent = "Updated for " + game.update + (game.version ? " (WARNO v" + game.version + ")" : "");
+  if (game.checked) label.title = "Map and mod lists checked on " + game.checked + ".";
+}
+
 const previewList = fetch("/previews/index.json").then((response) => response.ok ? response.json() : {}).catch(() => ({}));
 Promise.all([fetch("/scenarios.json").then((response) => response.json()), fetch("/api/lobby").then((response) => response.json()), previewList])
   .then(([data, state, pictures]) => {
     catalog = data.groups;
+    showGame(data.game);
     extraMods = data.mods || [];
     previews = pictures && typeof pictures === "object" ? pictures : {};
     applyState(state);
