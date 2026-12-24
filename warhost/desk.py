@@ -61,7 +61,8 @@ class Desk:
                 request.answer(self.picture())
             else:
                 kept = "Your settings are saved. " if saved else ""
-                request.answer({"ok": False, "error": f"{kept}The restart was not made, and the server goes on as it is. {problem}", "error_code": problem.code})
+                goes_on = "" if problem.code == "called_off" else "The restart was not made, and the server goes on as it is. "
+                request.answer({"ok": False, "error": f"{kept}{goes_on}{problem}", "error_code": problem.code})
         self.engine.restart(answer)
         return LATER
 
@@ -70,14 +71,14 @@ class Desk:
         on = dict(mods.split(ini.read(text or "")[0].get("ModList", "")))
         if id not in self.memory.mods and len(self.memory.mods) >= MOST_MODS:
             raise Refused("WARHOST remembers too many mods already.")
+        if id in on and mode == "follow" and not self.form.write_config:
+            raise Refused("Write Config From Form is off, so WARHOST never changes the Version of a mod. Change it in variables.ini, or pin it here.")
         about = self.memory.about(id)
         if mode == "pin":
             about["pin"] = version
         else:
             about.pop("pin", None)
         if id in on:
-            if mode == "follow" and not self.form.write_config:
-                raise Refused("Write Config From Form is off, so WARHOST never changes the Version of a mod. Change it in variables.ini, or pin it here.")
             saved = mods.read_saved(self.form.settings).get(id, mods.Saved())
             # A bare id is looked up at the next start. A number WARHOST wrote itself follows already.
             number = version if mode == "pin" else on[id] if on[id] == saved.version and saved.mark != "pin" else ""

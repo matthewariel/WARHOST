@@ -46,7 +46,7 @@ class Game:
     """Runs until it is told otherwise. `stubborn` is how many seconds it takes to end."""
 
     def __init__(self):
-        self.lives, self.runs, self.stubborn, self.asked = False, 0, 0, []
+        self.lives, self.runs, self.stubborn, self.asked, self.fatal = False, 0, 0, [], ""
 
     def start(self, arguments):
         self.lives, self.asked = True, []
@@ -429,7 +429,7 @@ class Failures(Test):
 
     def test_what_the_server_said_last_is_in_the_sentence(self):
         self.boot()
-        self.engine.server_said(self.game.runs, "fatal", "Fatal error: Line 1: .INI parsing error")
+        self.game.fatal = "Fatal error: Line 1: .INI parsing error"
         self.game.die()
         self.engine.tick()
         self.assertIn("It said: Fatal error: Line 1: .INI parsing error.", self.answer("state")["problem"])
@@ -549,7 +549,8 @@ class SaveAndRestart(Test):
         first = self.restart(serverName="First")
         self.assertEqual(self.restart(serverName="Second")._answer["error_code"], "busy")
         self.answer("stop", when="now")
-        self.assertEqual(first._answer["error_code"], "called_off")
+        self.assertEqual((first._answer["error_code"], first._answer["error"]),
+                         ("called_off", "Your settings are saved. The restart was called off, because the server was stopped."))
         self.engine.tick()
         self.work()
         self.assertEqual((self.engine.state, self.game.runs), ("stopped", 1))

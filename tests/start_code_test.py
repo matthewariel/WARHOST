@@ -226,6 +226,12 @@ class StartCode(unittest.TestCase):
         self.runs(2)
         self.assertEqual(self.ask("state")["state"], "lobby")
 
+    def test_the_last_line_of_a_server_that_dies_at_once_is_not_lost(self):
+        self.script("server/entrypoint2.sh", "#!/bin/sh\necho $$ >> \"$PIDS\"\necho 'Fatal error: Line 2: Invalid key name'\nexit 1\n")
+        self.with_page()
+        self.until(lambda: self.ask("state")["state"] == "failed")
+        self.assertIn("ended by itself with exit code 1. It said: Fatal error: Line 2: Invalid key name. WARHOST starts it again in", self.ask("state")["problem"])
+
     def test_the_page_is_started_again_when_it_ends_and_the_server_is_not_touched(self):
         self.with_page()
         server, page = self.runs(), self.page()

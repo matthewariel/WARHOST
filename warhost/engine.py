@@ -57,7 +57,7 @@ class Engine:
 
     def _forget_server(self):
         self.running = self.reporter = self.report = None
-        self.matchmaking, self.failing_since, self.fatal = "unknown", None, ""
+        self.matchmaking, self.failing_since = "unknown", None
         self.empty.forget()
 
     def _turn(self, state, problem="", code=""):
@@ -244,8 +244,6 @@ class Engine:
             return
         if kind == "open" and self.state == STARTING:
             self._turn(RUNNING)
-        elif kind == "fatal":
-            self.fatal = text
         elif kind == "matchmaking":
             if text == "failing":
                 self.failing_since = self.failing_since or self.clock.steady()
@@ -289,7 +287,7 @@ class Engine:
 
     def _ended(self):
         """The server is gone and nobody asked for it."""
-        words, fatal = self.game.last_words(), self.fatal
+        words, fatal = self.game.last_words(), self.game.fatal
         ran = self.clock.steady() - self.started
         self.up = False
         self._forget_server()

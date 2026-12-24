@@ -29,14 +29,21 @@ class Game:
     def __init__(self, form, environment, lock, notice):
         """`notice(run, kind, text)` is called from another thread for the lines of warhost/output.py. `run` counts the starts."""
         self.form, self.environment, self.lock, self.notice = form, environment, lock, notice
-        self.process, self.readers, self.runs = None, [], 0
+        self.process, self.readers, self.runs, self.fatal = None, [], 0, ""
 
     def start(self, arguments):
         """Starts it in a session of its own, so a signal to its group reaches all it started. It holds the folder's lock too."""
         form = self.form
         given = {**self.environment, "OLDPWD": os.getcwd(), "PWD": form.server_root}
-        self.runs += 1
+        self.runs, self.fatal = self.runs + 1, ""
         run = self.runs
+
+        def notice(kind, text):
+            if kind == "fatal":
+                # Kept here, because alive() waits for the last line before it says that the server is gone.
+                self.fatal = text
+            else:
+                self.notice(run, kind, text)
         try:
             with ignored(signal.SIGINT, signal.SIGQUIT):
                 self.process = programs.start([form.upstream, *arguments], env=given, cwd=form.server_root, pass_fds=(self.lock,),
@@ -44,7 +51,7 @@ class Game:
         except OSError as problem:
             raise Refused(f"Eugen's start script at {form.upstream} could not be started: {problem.strerror}. Update the container. "
                           "If it still stops, open a GitHub issue.") from None
-        self.readers = output.start(self.process, lambda kind, text: self.notice(run, kind, text))
+        self.readers = output.start(self.process, notice)
 
     def alive(self):
         """Whether there is a server. Once it has ended, everything it started is ended too."""
