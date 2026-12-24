@@ -1,7 +1,7 @@
 """From an old release to this image, and back again."""
 from checks import BOTH, check
 from checks.mods import OSLO, loads, lobby
-from common import expect
+from common import expect, wait_for
 
 
 @check("upgrade-stuck-mod", "A folder from the old release, whose mod number stopped moving, is followed again after the update", BOTH, needs_old=True)
@@ -43,3 +43,14 @@ def rollback(rig):
     server.replace(rig.image)
     server.ready()
     expect(server.loaded().get("ServerName") == "Back again", "the way forward again lost the name")
+
+
+@check("stopped-then-old-release", "A server that was stopped here and has run on the old release since is not switched off by the next update", needs_old=True)
+def stopped_then_old(rig):
+    server = rig.server().start().ready()
+    server.told("stop", when="now")
+    server.becomes("stopped")
+    server.replace(rig.upgrade_from).ready()
+    wait_for(lambda: server.status_text(), 30, "the old release writing its status")
+    server.replace(rig.image).ready()
+    expect(server.told("state")["state"] == "lobby", "the server is off")

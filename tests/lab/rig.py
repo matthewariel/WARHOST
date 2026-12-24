@@ -51,6 +51,11 @@ def ids(text):
     return text.split()
 
 
+def moment(text):
+    """One of Docker's times as a number. It has more digits than Python reads."""
+    return datetime.datetime.fromisoformat(text[:19] + "+00:00").timestamp() + float("0" + text[19:-1])
+
+
 class Rig:
     def __init__(self, image, upgrade_from, run, out):
         self.image, self.upgrade_from, self.run, self.out = image, upgrade_from, run, pathlib.Path(out)
@@ -181,7 +186,9 @@ print(" ".join(out))
 class Server:
     """One WARHOST container with its own settings folder. A new container can take over the same folder."""
 
-    def __init__(self, rig, name, image=None, stub=False, env=None, folder=None, game_port=None, web_port=None):
+    def __init__(self, rig, name, image=None, stub=False, env=None, folder=None, game_port=None, web_port=None, settings=None, user=None):
+        """`settings` are docker's words for another settings folder than the one in the lab's volume. read() and write() do not know that one."""
+        self.settings_mount, self.user = settings, ["--user", user] if user else []
         self.rig, self.name, self.stub, self.extra = rig, name, stub, env or {}
         self.image = image or rig.image
         self.key = f"{rig.turn}-{folder or name}"
@@ -196,7 +203,7 @@ class Server:
         env = {"EXPOSEDIP": PUBLIC_IP, "EXPOSEDPORT": self.game_port, "WEB_PORT": self.web_port, "WEB_UI": "true",
                "WRITE_CONFIG": "true", "EUGEN_LOGIN": LOGIN, "EUGEN_DEDICATED_KEY": KEY, **self.extra}
         fakes = HERE / "fakes"
-        mounts = ["--mount", f"type=volume,src={self.rig.name},dst={SETTINGS},volume-subpath={self.key}/settings,volume-nocopy",
+        mounts = ["--mount", self.settings_mount or f"type=volume,src={self.rig.name},dst={SETTINGS},volume-subpath={self.key}/settings,volume-nocopy",
                   "--mount", f"type=volume,src={self.rig.name},dst=/lab-steam,volume-subpath={self.key}/steam,volume-nocopy"]
         for tool in ("wget", "DepotDownloader"):
             mounts += ["-v", f"{fakes / tool}:/usr/local/bin/{tool}:ro"]
@@ -205,7 +212,7 @@ class Server:
                        "-v", f"{fakes}:/lab-stub:ro", "-v", f"{fakes / 'entrypoint2.sh'}:/server/entrypoint2.sh:ro"]
         docker("run", "-d", "--pull", "never", "--name", self.container, *self.rig.labels, "--label", f"warhost-lab.server={self.name}",
                "--network", f"container:{self.rig.name}", "--cpus", "1", "--cpu-shares", "256", "--memory", "512m",
-               "--memory-swap", "512m", "--pids-limit", "512", "--log-opt", "max-size=20m", *mounts,
+               "--memory-swap", "512m", "--pids-limit", "512", "--log-opt", "max-size=20m", *self.user, *mounts,
                *[part for key, value in env.items() for part in ("-e", f"{key}={value}")], self.image)
         self.lobbies = 0
         client = page.Page if self.image == self.rig.image else page.OldPage
@@ -238,8 +245,7 @@ class Server:
         begin = time.time()
         docker("stop", "-t", seconds, self.container)
         state = self.state()
-        ended = datetime.datetime.fromisoformat(state["FinishedAt"][:19] + "+00:00").timestamp() + float("0" + state["FinishedAt"][19:-1])
-        return state["ExitCode"], max(0.0, ended - begin)
+        return state["ExitCode"], max(0.0, moment(state["FinishedAt"]) - begin)
 
     def stopped_cleanly(self):
         """Stops the server and fails unless it ended by itself in time."""

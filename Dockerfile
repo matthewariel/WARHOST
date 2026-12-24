@@ -34,8 +34,12 @@ COPY webui /server/webui
 ARG WARHOST_VERSION=
 # Eugen's own sample decks. An owner's settings folder hides the file they come in. Without them a lobby against
 # AI needs a deck of the owner's on both sides, so an image of his without that file must not stop the build.
+# Then his examples go: Docker copies what is in this folder into a new named volume, and WARHOST would take them for the owner's.
+# /run/warhost is there for a container that runs as another user. PID 1 closes it when it is root.
 RUN printf '%s\n' "$WARHOST_VERSION" > /server/warhost/version.txt \
  && { cp /server/settings/params_for_ai.json /server/warhost/sample_decks.json || echo 'No sample decks in this image.'; } \
+ && rm -f /server/settings/params_for_ai.json /server/settings/variables.ini \
+ && install -d -m 1777 /run/warhost \
  && chmod -R go-w,a+rX /server/warhost /server/webui /server/entrypoint-unraid.sh \
  && chmod 755 /server/entrypoint-unraid.sh
 

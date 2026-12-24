@@ -9,6 +9,7 @@ from checks import BOTH, check
 from checks.mods import OSLO, loads, lobby
 from checks.restarting import leftovers, one_of_each
 from common import expect, wait_for
+from rig import REPO
 
 UNKNOWN = "3999999998"
 
@@ -88,10 +89,26 @@ def stop_when_empty(rig):
     expect(server.told("state")["state"] == "stopped", "it came back after a reboot")
 
 
+@check("stop-when-empty-and-someone-comes", "When everyone has left: people who came in just before the button was pressed are not thrown out")
+def someone_comes(rig):
+    server = rig.server(stub=True).start().ready()
+    time.sleep(25)
+    server.play(4, state=1)
+    # Asked in the moment the game server has written it, before the first process has looked.
+    code = ("import time\nend = time.monotonic() + 30\n"
+            "while 'NbPlayersAndIA=4' not in open('/run/warhost/status').read() and time.monotonic() < end: time.sleep(0.01)\n")
+    server.exec("python3", "-I", "-", "--json", '{"command": "stop", "when": "empty"}', user="warhost-web",
+                stdin=code.encode() + (REPO / "tests/control_client.py").read_bytes())
+    time.sleep(15)
+    state = server.told("state")
+    expect(server.game() and state["state"] == "match" and state["stops_when_empty"], f"the match was ended: {state['state']}")
+
+
 @check("ai-server-cannot-be-empty", "On a server with computer players 'when everyone has left' is refused with the reason, because Eugen's server counts them too")
 def ai_server(rig):
     server = rig.server(stub=True)
     server.write("variables.ini", lobby("").replace("ModList = \n", "CoopVsAI = 1\n"))
+    server.write("params_for_ai.json", rig.sh("cat /server/warhost/sample_decks.json"))
     server.start().ready()
     answer = server.ask("stop", when="empty")
     expect(not answer["ok"] and "cannot tell when everyone has left" in answer["error"], f"the answer is {answer}")
@@ -131,6 +148,30 @@ def restart_checks_first(rig):
     server.told("restart")
     server.ready()
     loads(server, f"{UNKNOWN}/5", "once Steam answers")
+
+
+@check("save-during-restart", "A mod turned on from a second browser while the old server goes down gets its number too, or players could not join")
+def save_during_restart(rig):
+    server = rig.server().start().ready()
+    server.steam.publish(OSLO, 14, 1000)
+    now = server.told("state")
+    # Both in one go, because the old server needs less than a second.
+    text = server.exec("python3", "-I", "-", user="warhost-web", stdin=f"""
+import json, socket
+sock = socket.socket(socket.AF_UNIX)
+sock.connect("/run/warhost/control.sock")
+answers = sock.makefile()
+def ask(**question):
+    sock.sendall(json.dumps(question).encode() + b"\\n")
+    return json.loads(answers.readline())
+first = ask(command="restart")
+second = ask(command="save", lobby={{**first["saved"], "mods": ["{OSLO}"]}}, revision=first["revision"])
+print(first["state"], second["ok"], second["state"])
+""".encode())
+    expect(text.split() == ["stopping", "True", "stopping"], f"the save did not come while the old server went down: {text}")
+    server.ready()
+    loads(server, f"{OSLO}/14", "saved while the old server went down")
+    expect(now["running"]["mods"] == [], "the lab began with a mod")
 
 
 @check("mod-update-while-running", "A mod that is updated while the server runs is noticed. The server restarts for it once nobody is in, and never with players in it", BOTH)
