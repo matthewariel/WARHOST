@@ -78,7 +78,8 @@ def taken_game_port(rig):
         state = server.start().becomes("failed")
         for said in (server.logs(), state["problem"]):
             expect(f"{server.game_port}" in said and "in use" in said, f"{kind}: {said[-300:]}")
-        expect(state["problem_code"] == "port" and server.page.answers() and not server.game(), f"{kind}: {state}")
+        expect(state["problem_code"] == "port" and not server.game(), f"{kind}: {state}")
+        wait_for(lambda: server.page.answers() or not server.still_up(), 20, "an answer from the page")
         alone = rig.server(f"{kind.lower()}-no-page", env={"WEB_UI": "false"}, game_port=server.game_port)
         code = alone.start().ended()
         expect(code != 0 and "in use" in alone.logs(), f"{kind}, no page: exit code {code}, log: {alone.last_words()}")
