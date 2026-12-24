@@ -36,6 +36,16 @@ class PageFiles(unittest.TestCase):
         self.assertEqual(named - set(served), set())
         self.assertGreater(len(named), 20)
 
+    def test_an_iphone_makes_no_phone_link_out_of_a_workshop_id(self):
+        self.assertIn('<meta name="format-detection" content="telephone=no">', HTML)
+
+    def test_the_oldest_browsers_are_the_same_everywhere(self):
+        oldest = set(re.findall(r"(?:Safari|Firefox|Chrome|Edge) [0-9.]+[0-9]", re.search(r'id="too-old".*', HTML)[0]))
+        self.assertEqual(len(oldest), 4)
+        for name in ("INSTALL-UNRAID.md", "TESTING.md"):
+            text = (REPO / "docs" / name).read_text()
+            self.assertEqual({one for one in oldest if one not in text}, set(), name)
+
     def test_every_module_is_asked_for_at_once(self):
         ahead = set(re.findall(r'rel="modulepreload" href="/js/([^"]+)"', HTML))
         self.assertEqual(ahead | {"main.js"}, set(SCRIPTS) - {"look.js"})

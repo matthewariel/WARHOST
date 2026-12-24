@@ -84,22 +84,33 @@ jobs:
           retention-days: 30
           overwrite: true
 
-  # The page alone in the browser: every state, trouble with the network, the keyboard, and all ten looks.
+  # The page alone in the three engines people use: every state, trouble with the network, the keyboard. Chromium also does all ten looks and
+  # the demo. The script brings the browser and what the system needs for it.
   page:
+    name: page in ${{ matrix.browser }}
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            groups: all
+          - browser: firefox
+            groups: flows
+          - browser: webkit
+            groups: flows
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.commit || github.sha }}
-      - name: Install the pinned browser
-        run: |
-          npm ci --prefix tests/ui --ignore-scripts --no-audit --no-fund
-          cd tests/ui
-          npx --no-install playwright install --with-deps --only-shell chromium
       - name: Drive the page against made-up servers
-        run: sh scripts/check_page.sh all
+        env:
+          PAGE_BROWSER: ${{ matrix.browser }}
+          WHAT: ${{ matrix.groups }}
+        run: sh scripts/check_page.sh "$WHAT"
       - name: Click through the demo
+        if: matrix.browser == 'chromium'
         run: node tests/demo_page_test.mjs

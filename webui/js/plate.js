@@ -76,6 +76,7 @@ async function giveSteps(button, text) {
   const memo = button.closest(".memo");
   if (!memo.querySelector("textarea")) memo.append(h("textarea", { readOnly: true, value: text, "aria-label": "Join instructions" }));
   memo.querySelector("textarea").select();
+  memo.querySelector("textarea").setSelectionRange(0, text.length); // for an iPhone, as in copyText
   say("Copy the selected text.");
 }
 

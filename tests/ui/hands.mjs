@@ -1,4 +1,4 @@
-// Ways to reach something that is out of sight, as a person has them: the wheel, a finger, and the keyboard. Never by script.
+// Ways to reach something that is out of sight, as a person has them: the wheel, a finger, and the keyboard. By script only where nothing else is there.
 // `list` has: last (the entry to reach), box (its list), area (what the list lies in), and for the keyboard jump, a key that leads to the end.
 
 export const byWheel = (page) => async (place, distance) => {
@@ -17,8 +17,11 @@ export async function byFinger(page) {
     await touch("touchEnd");
   };
 }
+// Playwright can swipe only in Chromium, and an iPhone's browser has no wheel. This moves the page as a finger beside every inner list
+// would, so whatever lies in a list that is cut off, or under the bars, is still missed.
+export const byPage = (page) => (_, distance) => page.evaluate((by) => scrollBy({ top: by, behavior: "instant" }), distance);
 
-// Turns the wheel or swipes until the target is really under the pointer, as a hand would. Never scrolls by script.
+// Turns the wheel or swipes until the target is really under the pointer, as a hand would.
 export async function handTo(page, list, move) {
   const look = (element) => {
     const box = element.getBoundingClientRect();

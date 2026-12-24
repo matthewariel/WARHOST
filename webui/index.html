@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Without it an iPhone makes links to call out of ports and Workshop ids. -->
+<meta name="format-detection" content="telephone=no">
 <title>WARHOST</title>
 <link rel="icon" id="icon" type="image/svg+xml" href="/icons/default.svg">
 <script src="/look.js"></script>
@@ -39,6 +41,7 @@
 </head>
 <body>
 <noscript><p class="waiting">This page needs JavaScript.</p></noscript>
+<p class="waiting" id="too-old" hidden>This browser is too old for this page, so parts of it are missing or do not work. It needs Safari 16.2, Firefox 121, Chrome 111 or Edge 111, or a newer one.</p>
 <!-- Symbols, used by name everywhere. -->
 <svg class="defs" aria-hidden="true" focusable="false">
   <defs>

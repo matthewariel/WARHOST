@@ -3,7 +3,7 @@
 | Command | What it uses | Time |
 | --- | --- | --- |
 | `sh scripts/check_repo.sh` | the files, PID 1, the page's backend, and the pipeline against fakes. No Docker, no browser | 1.5 minutes, about 2 on a busy machine |
-| `sh scripts/check_page.sh` | the page in a real browser against made-up servers. No Docker | 2 minutes, with `all` about 7 more |
+| `sh scripts/check_page.sh` | the page in a real browser against made-up servers. No Docker, except for WebKit on some machines | 2 to 4 minutes, with `all` about 7 more |
 | `node tests/demo_page_test.mjs` | the demo for GitHub Pages, in a real browser | 3 minutes |
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
 
@@ -65,9 +65,27 @@ sh scripts/check_page.sh save,rules  # some groups
 sh scripts/check_page.sh all         # the ten looks too
 ```
 
-This runs `tests/ui/page_test.mjs`. The first run installs the pinned Playwright and its browser. It drives one to five made-up servers through every state, slow and wrong answers, two people who save at once, sign-in, keyboard, five screen sizes, and the last entry of every list. The looks add contrast (text 4.5 to 1, edges, symbols, and zones 3 to 1) and axe-core. There is no list of known failures.
+This runs `tests/ui/page_test.mjs`. The first run installs the pinned Playwright and the browser. It drives one to five made-up servers through every state, slow and wrong answers, two people who save at once, sign-in, keyboard, five screen sizes, and the last entry of every list. The looks add contrast (text 4.5 to 1, edges, symbols, and zones 3 to 1) and axe-core. There is no list of known failures.
 
 Four groups run at the same time. `PAGE_JOBS=1` runs them one after the other, for a busy machine. Do not run it beside the lab: each network that Docker makes or removes cuts what the browser is loading (`ERR_NETWORK_CHANGED`).
+
+### Firefox, Safari, and newer or older browsers
+
+```sh
+PAGE_BROWSER=firefox sh scripts/check_page.sh
+PAGE_BROWSER=webkit sh scripts/check_page.sh
+PAGE_BROWSER=webkit PAGE_NEWEST=1 sh scripts/check_page.sh   # what people use in half a year
+PAGE_BROWSER=firefox PAGE_VERSION=1.41.0 sh scripts/check_page.sh   # an old one
+```
+
+- WebKit is the engine of Safari and of every browser on an iPhone. Here it pretends to be an iPhone 14 and an iPad. Playwright's WebKit runs on Debian, Ubuntu, and macOS. On any other Linux the script runs it in Playwright's own container with 4 CPUs and the host's network, and removes the container afterwards.
+- `PAGE_NEWEST=1` takes the newest Playwright and its browsers, `PAGE_VERSION` any other, whose browser always runs in the container. Both go into `build/`. The pinned version stays as it is.
+- GitHub runs all three, each in a job of its own, and only Chromium with the ten looks.
+- Only Chromium can swipe, measure the CPU time of scrolling, and pretend to have a camera in its screen, so these three are not checked in the others. `tests/ui/browsers.mjs` holds what else differs.
+- The tests open the page at this machine's own address and not at `127.0.0.1`. Over plain http in a home network a browser keeps some functions from a page, such as the clipboard, and on `127.0.0.1` it does not.
+- What no test shows: a real iPhone. Its zoom into small fields, its links on numbers, and its way to mark text are checked by the rules they follow, not by seeing them.
+
+The page needs Safari 16.2 (iOS 16.2), Firefox 121, Chrome 111, Edge 111, or a newer one, for `color-mix()` and `:has()` in its stylesheet. `webui/look.js` asks for these two, and an older browser gets a sentence at the top of the page. Whoever adds something younger to the page changes the check, the sentence in `index.html`, this line, and the one in [INSTALL-UNRAID.md](INSTALL-UNRAID.md#the-page-does-not-open).
 
 To look at the page yourself: `python3 tests/fake_engine.py --servers 5 --password secret --states lobby,match,failed`. Its head lists the states, and it takes changes on its standard input.
 

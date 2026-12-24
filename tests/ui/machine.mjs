@@ -1,14 +1,19 @@
 // Made-up servers for the browser tests: tests/fake_engine.py with its real pages, driven over its standard input.
 import { spawn } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 
 const engine = path.join(import.meta.dirname, "..", "fake_engine.py");
+// People open the page over plain http in their home network. There a browser hides some functions from it, the clipboard for one.
+// On 127.0.0.1 it hides nothing, so the tests take this machine's own address.
+const own = Object.values(os.networkInterfaces()).flat().find(({ family, internal }) => family === "IPv4" && !internal);
+export const address = own ? own.address : "127.0.0.1";
 
 // { base, port, tell(wish), end() }. `wish` is one line for the fake engine, see its head.
 export async function machine({ port = 21400, states = ["lobby"], players = 2, password = "", step = 0.35 } = {}) {
   const args = ["-B", engine, "--port", port, "--servers", states.length, "--states", states.join(), "--players", players, "--step", step, ...(password ? ["--password", password] : [])];
-  const isUp = () => fetch(`http://127.0.0.1:${port}/api/hello`).then((reply) => reply.ok, () => false);
+  const isUp = () => fetch(`http://${address}:${port}/api/hello`).then((reply) => reply.ok, () => false);
   if (await isUp()) throw new Error(`something else answers on port ${port}, perhaps another run of these tests`);
   const child = spawn("python3", args.map(String), { stdio: ["pipe", "pipe", "inherit"] });
   const kill = () => child.kill();
@@ -23,7 +28,7 @@ export async function machine({ port = 21400, states = ["lobby"], players = 2, p
   while (!await isUp()) await new Promise((resolve) => { setTimeout(resolve, 100); });
   const one = {
     port,
-    base: `http://127.0.0.1:${port}/`,
+    base: `http://${address}:${port}/`,
     async tell(...wishes) {
       for (const wish of wishes) {
         child.stdin.write(JSON.stringify(wish) + "\n");

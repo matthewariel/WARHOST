@@ -9,35 +9,33 @@
 // Prints one line per check. Exit code 1 when one failed. `npm ci` in tests/ui installs what it needs, see docs/TESTING.md.
 import fs from "node:fs";
 import { createRequire } from "node:module";
-import { chromium } from "playwright";
-import { byFinger, byWheel, handTo, tabTo } from "./hands.mjs";
-import { machine as madeUp } from "./machine.mjs";
+import { SCREENS, deviceFor, isChromium, isTouch, launch, name as browserName } from "./browsers.mjs";
+import { byFinger, byPage, byWheel, handTo, tabTo } from "./hands.mjs";
+import { address, machine as madeUp } from "./machine.mjs";
 import { ServerPage } from "./page-object.mjs";
 import { contrast, tooSmall, tooWide } from "./measure.mjs";
 
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const asked = process.argv[2] || "all";
-const SCREENS = { desk: [1440, 900], laptop: [1366, 768], tablet: [1024, 768], upright: [820, 1180], phone: [390, 844] };
-const isTouch = (screen) => ["phone", "upright"].includes(screen);
-const browser = await chromium.launch();
+const browser = await launch();
 const errors = [], strangers = [], pictures = [], groups = {};
 let failed = 0, checked = 0;
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 // Opens the page of the first made-up server and waits until it knows everything about it.
-async function open(host, screen = "desk", { look, device = "dark", hash = "", motion = false, sheets = true, ready = "body:not(.unread) #strip" } = {}) {
-  const [width, height] = SCREENS[screen];
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: isTouch(screen), isMobile: isTouch(screen), reducedMotion: motion ? "no-preference" : "reduce", colorScheme: device });
+async function open(host, screen = "desk", { look, device = "dark", hash = "", motion = false, sheets = true, before, with: given, ready = "body:not(.unread) #strip" } = {}) {
+  const context = await browser.newContext({ ...deviceFor(screen), reducedMotion: motion ? "no-preference" : "reduce", colorScheme: device });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error" && !/Failed to load resource/.test(message.text())) errors.push(message.text()); });
   page.on("request", (request) => {
-    if (!request.url().startsWith("http://127.0.0.1:")) strangers.push(request.url());
+    if (!request.url().startsWith(`http://${address}:`)) strangers.push(request.url());
     if (/\.(jpe?g|png|webp|gif|avif|dds)(\?|$)/i.test(request.url())) pictures.push(request.url());
   });
   if (look) await page.addInitScript((chosen) => { if (!localStorage.getItem("warhost-look")) localStorage.setItem("warhost-look", JSON.stringify(chosen)); }, look);
+  if (before) await page.addInitScript(before, given);
   if (!sheets) await page.route("**/maps/**", (route) => route.fulfill({ status: 404, body: "" }));
   await page.goto(host.base + hash);
   if (ready) await page.waitForSelector(ready);
@@ -63,6 +61,24 @@ const pick = (page, id) => page.evaluate((map) => {
 const isRead = (page) => page.waitForSelector("body:not(.unread) #strip"); // the settings of the open server are there
 const middle = (page, selector) => page.evaluate((where) => { const box = document.querySelector(where).getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; }, selector);
 const tap = (page, screen, at) => isTouch(screen) ? page.touchscreen.tap(...at) : page.mouse.click(...at);
+// Two taps on one place, a tenth of a second apart. A busy machine can deliver the second one so late that it is a tap of its own. Then
+// there is another try. The page's own clock decides. `ready` prepares each try and returns the place.
+async function doubleTap(page, screen, ready) {
+  for (let turn = 0; turn < 8; turn += 1) {
+    const at = await ready(turn > 0);
+    await page.evaluate(() => {
+      if (!window.taps) addEventListener("click", (e) => { if (e.isTrusted) window.taps.push(e.timeStamp); }, true);
+      window.taps = [];
+    });
+    await tap(page, screen, at);
+    await page.waitForTimeout(120);
+    await tap(page, screen, at);
+    await page.waitForTimeout(700);
+    const [first, second = first] = await page.evaluate(() => window.taps);
+    if (second - first < 500) return;
+  }
+  throw new Error("this machine is too busy for a double tap");
+}
 const fetchState = (page, port) => page.evaluate((one) => fetch(`/api/s/${one}/state`).then((reply) => reply.json()), port); // with the sign-in of the page
 const state = (host, number) => fetch(`${host.base}api/s/${host.port + number}/state`).then((reply) => reply.json());
 const accessibility = async (page, colours = true) => {
@@ -329,15 +345,33 @@ groups.start = async ({ own, machine, ok, part: screen }) => {
   await until(calmer, `#ts-${own + 4}`, /^Stopped/);
   ok(named("All 5 stopped is said when it is so"), await until(calmer, "#wh-count", /^All 5 stopped$/), await text(calmer, "#wh-count"));
   const undone = [];
+  // The page presses the second time itself, because the way from here can take a second on a busy machine. Returns how much later that was.
+  const pressTwice = async (id, pause) => {
+    const second = calmer.evaluate(([one, after]) => new Promise((resolve) => {
+      const button = document.getElementById(one);
+      button.addEventListener("click", ({ timeStamp }) => setTimeout(() => { button.click(); resolve(Math.round(performance.now() - timeStamp)); }, after), { once: true });
+    }), [id, pause]);
+    await calmer.click("#" + id);
+    return second;
+  };
   for (const [n, pause] of [[1, 150], [2, 700], [3, 1200], [4, 1900]]) {
-    await calmer.click(`#go-${own + n}`);
-    await calmer.waitForTimeout(pause);
-    await click(calmer, `#go-${own + n}`);
+    let took = await pressTwice(`go-${own + n}`, pause);
+    for (let turn = 0; turn < 6 && took > 2300; turn += 1) { // too late to be impatient, so once more
+      await rest.tell({ server: n, state: "stopped" });
+      await until(calmer, `#go-${own + n}`, /^Start$/);
+      await calm(calmer);
+      took = await pressTwice(`go-${own + n}`, pause);
+    }
     await calmer.waitForTimeout(60);
-    if (!/^Starting/.test(await tile(n))) undone.push(`${pause} ms: ${await tile(n)}`);
+    if (took > 2300 || !/^Starting/.test(await tile(n))) undone.push(`${took} ms: ${await tile(n)}`);
   }
   ok(named("an impatient second press within two seconds does not undo Start"), !undone.length, undone.join("; "));
-  ok(named("the count names what is going on"), /^4 starting$/.test(await text(calmer, "#wh-count")), await text(calmer, "#wh-count"));
+  // How far the four are by now depends on the machine.
+  const count = await calmer.evaluate(() => {
+    const words = [...document.querySelectorAll(".t-state")].map((el) => el.innerText), of = (word) => words.filter((one) => one.startsWith(word)).length, [up, starting] = [of("In lobby"), of("Starting")];
+    return { said: document.getElementById("wh-count").innerText, right: [up && `${up} running`, starting && `${starting} starting`].filter(Boolean).join(", "), starting };
+  });
+  ok(named("the count names what is going on"), count.starting && (screen === "phone" ? count.right.startsWith(count.said) : count.said === count.right), JSON.stringify(count));
   await calmer.waitForTimeout(1300);
   await calmer.click(`#go-${own + 4}`);
   ok(named("a later press stops it, in the middle of its start"), await until(calmer, `#ts-${own + 4}`, /^Stop/, 3000), await tile(4));
@@ -348,6 +382,7 @@ groups.start = async ({ own, machine, ok, part: screen }) => {
   await pick(calmer, PADDY);
   await click(calmer, `#srv-${own + 4}`);
   ok(named("a tile with unsaved changes says so, and its button says Save and start"), await until(calmer, `#go-${own}`, /^Save and start$/) && /Not saved/.test(await text(calmer, `#srv-${own}`)));
+  await calmer.evaluate(() => scrollTo(0, 0)); // on a phone the tiles are out of sight at the wall
   await calmer.click(`#go-${own}`);
   const where = () => calmer.evaluate(() => document.getElementById("dock-save").getBoundingClientRect().left);
   await until(calmer, `#ts-${own}`, /^Starting/);
@@ -370,12 +405,12 @@ groups.states = async ({ own, machine, ok }) => {
   await page.keyboard.press("Enter");
   await isRead(page);
   ok("another page whose server was never seen is not made up", !(await page.locator(`#srv-${own + 1}`).count()));
-  ok("an older WARHOST: says so and links to its own page", await until(page, `#ts-${own + 2}`, /Older WARHOST.*Update it in Unraid/) && await page.locator(`.tile:has(#srv-${own + 2}) a`).getAttribute("href") === `http://127.0.0.1:${own + 2}/` && await page.locator(`#go-${own + 2}`).isHidden());
+  ok("an older WARHOST: says so and links to its own page", await until(page, `#ts-${own + 2}`, /Older WARHOST.*Update it in Unraid/) && await page.locator(`.tile:has(#srv-${own + 2}) a`).getAttribute("href") === `http://${address}:${own + 2}/` && await page.locator(`#go-${own + 2}`).isHidden());
   await page.click(`#srv-${own + 2}`);
   ok("opened, it says what to do, and offers nothing that cannot work", /has an older WARHOST/.test(await text(page, "#shut")) && await page.locator("#table").isHidden() && await page.locator("#go-big").count() === 0);
   ok("a server with its own password: says so", await until(page, `#ts-${own + 3}`, /Locked.*Has its own password/, 20000), await foot(3));
   await page.click(`#srv-${own + 3}`);
-  ok("opened, it links to its own page", /password of its own/.test(await text(page, "#shut")) && await page.locator("#shut a").getAttribute("href") === `http://127.0.0.1:${own + 3}/`);
+  ok("opened, it links to its own page", /password of its own/.test(await text(page, "#shut")) && await page.locator("#shut a").getAttribute("href") === `http://${address}:${own + 3}/`);
   ok("one whose PID 1 is silent: No answer, and no button", await until(page, `#ts-${own + 4}`, /No answer/, 25000) && await page.locator(`#go-${own + 4}`).isHidden(), await foot(4));
 
   await click(page, `#srv-${own}`);
@@ -524,7 +559,7 @@ groups.trouble = async ({ own, machine, ok }) => {
 
 groups.save = async ({ own, machine, ok }) => {
   const host = await machine({ states: ["lobby", "stopped"], step: 0.4 }), page = await open(host), buttons = async () => (await page.locator("#dock .acts button").allInnerTexts()).join("|");
-  await page.click(`#srv-${own + 1}`);
+  await click(page, `#srv-${own + 1}`);
   await isRead(page);
   await pick(page, HESSE);
   ok("a stopped server: Save, and Save and start", await buttons() === "Undo|Save|Save and start" && await text(page, "#go-big") === "Save and start" && /Not saved/.test(await text(page, `#srv-${own + 1}`)));
@@ -536,7 +571,7 @@ groups.save = async ({ own, machine, ok }) => {
   await page.click("#dock-go");
   ok("Save and start starts it, with the pack switched on", await until(page, `#ts-${own + 1}`, /^In lobby/) && (await state(host, 1)).running.map === PADDY && (await state(host, 1)).running.mods.join() === "3811913066" && await text(page, "#srv-name") === "Quick 2v2 | Paddy Field");
 
-  await page.click(`#srv-${own}`);
+  await click(page, `#srv-${own}`);
   await isRead(page);
   await pick(page, AIRPORT);
   ok("a running server: Save, and Save and restart", await buttons() === "Undo|Save|Save and restart");
@@ -577,10 +612,18 @@ groups.save = async ({ own, machine, ok }) => {
   ok("a pack for an older WARNO: the steps for friends", await (async () => {
     await click(page, `#srv-${own + 1}`);
     await until(page, "#plate-memos", /Red Dragon is made for an older WARNO.*v201602 in Steam/);
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.click("#copy");
     return until(page, "#copy", /Copied/);
   })());
+  const pasted = await page.evaluate(() => {
+    const paper = document.createElement("textarea");
+    paper.id = "paper";
+    paper.style.position = "fixed";
+    document.body.append(paper);
+    paper.focus();
+  }).then(() => page.keyboard.press(process.platform === "darwin" ? "Meta+V" : "Control+V")).then(() => page.inputValue("#paper"));
+  await page.evaluate(() => document.getElementById("paper").remove());
+  ok("which can be pasted, although the page is no https", /^How to join Quick 2v2[\s\S]*Betas[\s\S]*compat_201602[\s\S]*Betas to None\.$/.test(pasted) && !await page.evaluate(() => isSecureContext), JSON.stringify(pasted));
 
   // Somebody else saves while this page has changes of its own.
   await calm(page);
@@ -753,25 +796,28 @@ groups.taps = async ({ own, machine, ok, part: screen }) => {
   await calm(page);
   await click(page, "#dock-undo");
   await calm(page);
-  // A double tap, 120 ms apart, with the maps right under the button.
+  const tidy = async () => {
+    if (!await page.locator("#dock").isHidden()) await click(page, "#dock-undo");
+    await calm(page);
+  };
+  // With the maps right under the button.
   for (const button of ["#dock-save", "#dock-undo", "#ask-later", "#ask-no"]) {
     const question = button.startsWith("#ask");
-    await host.tell({ server: 0, state: "lobby", players: 2 }, { server: 1, state: "stopped" });
-    await click(page, `#srv-${own + (question ? 0 : 1)}`);
-    await isRead(page);
-    await until(page, "#srv-state", question ? /In lobby/ : /Stopped/);
-    await page.evaluate(() => scrollTo(0, document.querySelector("#wall").getBoundingClientRect().top + scrollY + 200));
-    if (question) await click(page, "#go-big");
-    else await pick(page, (await state(host, 1)).saved.map === PADDY ? "RDPort_JungleLaw_2v2_CONQ" : PADDY);
-    await page.waitForTimeout(150);
-    const at = await middle(page, button);
-    await tap(page, screen, at);
-    await page.waitForTimeout(120);
-    await tap(page, screen, at);
-    await page.waitForTimeout(700);
+    await doubleTap(page, screen, async (again) => {
+      if (again) await tidy();
+      await host.tell({ server: 0, state: "lobby", players: 2 }, { server: 1, state: "stopped" });
+      await click(page, `#srv-${own + (question ? 0 : 1)}`);
+      await isRead(page);
+      await until(page, "#srv-state", question ? /In lobby/ : /Stopped/);
+      await page.evaluate(() => scrollTo(0, document.querySelector("#wall").getBoundingClientRect().top + scrollY + 200));
+      if (question) await click(page, "#go-big");
+      else await pick(page, (await state(host, 1)).saved.map === PADDY ? "RDPort_JungleLaw_2v2_CONQ" : PADDY);
+      await page.waitForTimeout(150);
+      return middle(page, button);
+    });
     if (!await page.locator("#dock").isHidden()) slipped.push(button + " " + await text(page, "#dock-title"));
     if (button === "#ask-later") await click(page, "#go-big");
-    await calm(page);
+    await tidy();
   }
   ok(`${screen}: a double tap in the save bar or on an answer picks no other map`, !slipped.length, slipped.join("; "));
   await close(page);
@@ -871,6 +917,10 @@ groups.keyboard = async ({ own, machine, ok }) => {
   await page.focus(`#go-${own + 2}`);
   await page.keyboard.press("Space");
   ok("Enter opens a server, Space starts it", /Big Team/.test(await text(page, "#srv-name")) && /^(Starting|In lobby)/.test(await text(page, `#ts-${own + 2}`)));
+  await page.evaluate(() => scrollTo(0, 2500));
+  await page.focus("#go-big");
+  for (let i = 0; i < 6 && !/^go-\d/.test(await at()); i += 1) await page.keyboard.press("Shift+Tab");
+  ok("going back with Tab from far down the page brings the servers into view", await page.waitForFunction(() => /^go-\d/.test(document.activeElement.id) && document.activeElement.getBoundingClientRect().top >= 0, null, { timeout: 3000 }).then(() => true, () => false), await at());
   await page.focus("#tab-maps");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
@@ -1018,7 +1068,7 @@ groups.reach = async ({ machine, ok }) => {
   const host = await machine({ states: ["lobby"] });
   for (const [screen, hand] of [["laptop", "wheel"], ["phone", "finger"], ["laptop", "keyboard"]]) {
     const page = await open(host, screen), seen = new ServerPage(page), missed = [];
-    const move = hand === "finger" ? await byFinger(page) : byWheel(page);
+    const move = hand !== "finger" ? byWheel(page) : isChromium ? await byFinger(page) : byPage(page);
     for (let number = 0; number < seen.lists().length; number += 1) {
       const list = seen.lists()[number];
       await seen.tab(list.tab);
@@ -1038,6 +1088,7 @@ groups.reach = async ({ machine, ok }) => {
 };
 
 // ---------- scrolling ----------
+// Only in Chromium: no other browser tells how much CPU time a task of the page took.
 
 groups.scroll = async ({ machine, ok, note }) => {
   const host = await machine({ states: ["lobby"] }), found = [];
@@ -1449,11 +1500,13 @@ groups.later = async ({ own, machine, ok, part: screen }) => {
   await click(page, "#slip-keep").catch(() => {});
   ok(named("it can be called off"), await until(page, "#slip-later", /when everyone has left/, 4000) && !(await state(host, 0)).restart_asked, await text(page, "#slips"));
   await calm(page);
-  await page.locator("#slip-later").scrollIntoViewIfNeeded();
-  const at = await middle(page, "#slip-later");
-  await tap(page, screen, at);
-  await page.waitForTimeout(200);
-  await tap(page, screen, at);
+  await doubleTap(page, screen, async () => {
+    if (await page.locator("#slip-keep").count()) await click(page, "#slip-keep"); // the second tap of the try before came too late
+    await until(page, "#slip-later", /./, 4000);
+    await calm(page);
+    await page.locator("#slip-later").scrollIntoViewIfNeeded();
+    return middle(page, "#slip-later");
+  });
   await calm(page);
   ok(named("a double tap on it does not call it off again"), (await state(host, 0)).restart_asked === true, await text(page, "#slips"));
   await click(page, "#slip-later").catch(() => {});
@@ -1465,6 +1518,104 @@ groups.later = async ({ own, machine, ok, part: screen }) => {
   await click(page, "#restart");
   ok(named("with computer players nobody knows when, so it is not offered"), (await page.locator("#ask button").allInnerTexts()).join("|") === "Restart now|Cancel");
   await close(page);
+  await host.end();
+};
+
+// ---------- where browsers differ ----------
+
+groups.engines = async ({ own, machine, ok }) => {
+  const host = await machine({ states: ["lobby", "stopped"], password: "secret" }), enter = async (page) => {
+    await page.fill("#pw", "secret");
+    await page.keyboard.press("Enter");
+    await isRead(page);
+  };
+  const gate = { ready: "#gate:not([hidden])" };
+
+  let page = await open(host, "desk", gate);
+  ok("a browser of today is not called too old", await page.locator("#too-old").isHidden());
+  await page.route("**/api/sign-in", () => {}); // an answer that never comes
+  await page.fill("#pw", "secret");
+  await page.keyboard.press("Enter");
+  await until(page, "#gate-form button", /Checking/);
+  await page.unroute("**/api/sign-in");
+  await page.reload();
+  await page.waitForSelector(gate.ready);
+  await page.fill("#pw", "secret");
+  await page.keyboard.press("Enter"); // Firefox puts back what a form was like, a button that is off included
+  ok("a reload while the password is being checked: the next try signs in", await page.waitForSelector("body:not(.unread) #strip", { timeout: 8000 }).then(() => true, () => false));
+  await close(page);
+
+  // What a browser older than the ones in docs/TESTING.md says about itself.
+  for (const [who, missing] of [["Firefox 120", ":has("], ["Safari 16.1", "color-mix("]]) {
+    const old = await open(host, "phone", { ...gate, before: (lacks) => { const ask = CSS.supports.bind(CSS); CSS.supports = (...words) => !words.join().includes(lacks) && ask(...words); }, with: missing });
+    ok(`${who}: a sentence says that it is too old, and which one to get`, /too old for this page[\s\S]*Safari 16.2, Firefox 121, Chrome 111/.test(await text(old, "#too-old")));
+    await close(old);
+  }
+
+  const fresh = await open(host, "desk", gate), files = [];
+  fresh.on("request", (request) => { if (!/\/api\//.test(request.url())) files.push(new URL(request.url()).pathname); });
+  await fresh.reload();
+  await enter(fresh);
+  await fresh.waitForSelector("#wall[data-complete]", { state: "attached" });
+  // WebKit never uses a list that index.html asks for ahead, whatever the attributes say. That costs two small files.
+  const ahead = browserName === "webkit" ? ["/scenarios.json", "/maps/index.json"] : [], twice = files.filter((one, place) => files.indexOf(one) !== place && !ahead.includes(one));
+  ok("the page asks for each of its files once", files.length > 25 && !twice.length, `${files.length} files, twice: ${twice.join()}`);
+  await close(fresh);
+
+  // A phone.
+  page = await open(host, "phone", gate);
+  await enter(page);
+  await click(page, `#srv-${own + 1}`);
+  await isRead(page);
+  await until(page, "#copy", /Copy/);
+  await page.evaluate(() => { document.execCommand = () => false; });
+  await page.click("#copy");
+  await page.waitForSelector(".memo textarea");
+  const marked = await page.evaluate(() => { const box = document.querySelector(".memo textarea"); return [box.selectionStart, box.selectionEnd, box.value.length]; });
+  ok("where nothing can be copied the text is there, marked from its beginning to its end", marked[0] === 0 && marked[2] > 100 && marked[1] === marked[2], marked.join());
+  await click(page, "#tab-rules");
+  await click(page, "[name=r-setup][value=pve]");
+  await click(page, "#add-deck");
+  const fields = await page.evaluate(() => [...document.querySelectorAll("input:not([type=radio]):not([type=checkbox]):not([type=range]), select, textarea")].map((el) => [el.id || el.className || el.tagName, parseFloat(getComputedStyle(el).fontSize)]));
+  ok("no field has letters below 16 px, because an iPhone zooms into those", fields.length > 9 && fields.every(([, size]) => size >= 16), JSON.stringify(fields));
+  const zooms = [];
+  for (const tab of ["maps", "mods", "rules"]) {
+    await click(page, "#tab-" + tab);
+    zooms.push(...await page.evaluate(() => [...document.querySelectorAll("button, a, label, summary, select, input")].filter((el) => getComputedStyle(el).touchAction !== "manipulation").map((el) => el.id || el.className || el.tagName)));
+  }
+  ok("two quick taps on a control never zoom the page", !zooms.length, [...new Set(zooms)].join());
+  await close(page);
+
+  // A phone on its side, with the camera in the screen on one side and round corners on the other. Only Chromium can pretend to have that.
+  if (isChromium) {
+    const inset = { left: 59, right: 59, bottom: 21 }, size = { width: 852, height: 393 }, hidden = [];
+    const side = await open(host, "phone", gate), screen = await side.context().newCDPSession(side);
+    await side.setViewportSize(size);
+    await screen.send("Emulation.setSafeAreaInsetsOverride", { insets: inset });
+    const look = async (view, within = "body") => hidden.push(...(await side.evaluate(([{ left, right, bottom }, where]) => {
+      const reaches = (el) => { const box = el.getBoundingClientRect(); return box.width && (box.left < left - 1 || box.right > innerWidth - right + 1 || (el.closest(".dock, .ask") && box.bottom > innerHeight - bottom + 1)); };
+      return [...document.querySelectorAll(where + " :is(h1, h2, h3, p, small, strong, a, input, select, .btn, .go, .big, .link, .seg, .switch, .enlarge, .map)")]
+        .filter((el) => el.checkVisibility() && !el.closest(".sr, .cover, .t-lines") && reaches(el)).map((el) => el.id || el.getAttribute("class") || el.tagName);
+    }, [inset, within])).map((one) => `${view}: ${one}`));
+    await look("sign-in");
+    await enter(side);
+    for (const tab of ["maps", "mods", "rules"]) {
+      await click(side, "#tab-" + tab);
+      await look(tab);
+    }
+    await pick(side, AIRPORT);
+    await look("save bar");
+    await click(side, "#go-big");
+    await look("question");
+    await click(side, "#ask-no");
+    await click(side, "#look-open");
+    await look("appearance", "#look");
+    await side.keyboard.press("Escape");
+    await click(side, "#enlarge");
+    await look("large map", "#large");
+    ok("a phone on its side: nothing lies under the camera or the bar at the bottom", !hidden.length, [...new Set(hidden)].join("; "));
+    await close(side);
+  }
   await host.end();
 };
 
@@ -1495,7 +1646,7 @@ async function lane(number) {
     console.log(`\n${name}${part ? ", " + part : ""} (${Math.round((Date.now() - began) / 1000)} s)\n${lines.join("\n")}`);
   }
 }
-const last = jobs.filter(({ name }) => name === "scroll"); // it measures, so nothing else may run beside it
+const last = jobs.filter(({ name }) => name === "scroll" && isChromium); // it measures, so nothing else may run beside it
 jobs.splice(0, jobs.length, ...jobs.filter(({ name }) => name !== "scroll"));
 await Promise.all(Array.from({ length: Number(process.env.PAGE_JOBS || 4) }, (_, number) => lane(number)));
 jobs.push(...last);

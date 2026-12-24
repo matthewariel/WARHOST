@@ -156,6 +156,7 @@ The page stays up and says why.
 
 | What you see | What to do |
 | --- | --- |
+| `This browser is too old for this page...` | Update the browser. The page needs Safari 16.2 (iOS 16.2), Firefox 121, Chrome 111, Edge 111, or a newer one. |
 | The browser cannot connect | The log has to say `WebUI listening on ...` with the address. If it says `WebUI is off...`, set **WebUI** to `true`. |
 | `WebUI port ... is already in use...` | Another program or container has that port. Choose another WebUI Port. The game server runs without the page. |
 | The Docker button opens the page of another server | Edit the container, turn on **Advanced View**, and put this container's WebUI Port into the **WebUI** box. |

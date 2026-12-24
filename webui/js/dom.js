@@ -61,6 +61,7 @@ export async function copyText(text) {
   const box = h("textarea", { class: "sr", value: text, readOnly: true }), before = document.activeElement;
   document.body.append(box);
   box.select();
+  box.setSelectionRange(0, text.length); // an iPhone does not select a read-only field any other way
   let done = false;
   try { done = document.execCommand("copy"); } catch (e) { done = false; }
   box.remove();
