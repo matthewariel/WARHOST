@@ -72,7 +72,7 @@ async function wheelTo(page, list) {
     const middle = { x: page.viewportSize().width / 2, y: page.viewportSize().height / 2 };
     const rest = await list.box.evaluate(seen) || await list.area.evaluate(seen) || middle;
     await page.mouse.move(rest.x, rest.y);
-    await page.mouse.wheel(0, now.up ? -150 : 150);
+    await page.mouse.wheel(0, now.up ? -150 : 350);
     await page.waitForTimeout(40);
   }
   return null;

@@ -38,10 +38,10 @@ export class ServerPage {
     await this.page.locator("#srv-" + port).click();
     await this.page.waitForSelector("body:not(.unread) #strip");
   }
-  async state(port) { return port ? this.text("#ts-" + port) : this.text(".c-state"); }
+  async state(port) { return port ? this.text("#ts-" + port) : this.text("#strip"); }
   async waitForState(pattern, port) {
-    const where = port ? "#ts-" + port : ".c-state";
-    await this.page.waitForFunction(([selector, source]) => new RegExp(source).test(document.querySelector(selector).innerText), [where, pattern], { timeout: 60000 }).catch(async () => {
+    const where = port ? "#ts-" + port : "#strip";
+    await this.page.waitForFunction(([selector, source]) => new RegExp(source).test(document.querySelector(selector)?.innerText), [where, pattern], { timeout: 60000 }).catch(async () => {
       throw new Error(`the state never was "${pattern}", the page says ${JSON.stringify(await this.state(port))}`);
     });
   }
@@ -61,7 +61,10 @@ export class ServerPage {
 
   // The match rules
 
-  async name() { return this.page.locator("#r-serverName").inputValue(); }
+  async name() {
+    await this.tab("rules");
+    return this.page.locator("#r-serverName").inputValue();
+  }
   async setName(text) {
     await this.tab("rules");
     await this.page.locator("#r-serverName").fill(text);
@@ -145,14 +148,14 @@ export class ServerPage {
 
   // Workshop mods
 
-  mod(name) { return this.page.locator(".mod", { hasText: name }).locator("[role=switch]"); }
+  mod(name) { return this.page.locator(".mod", { hasText: name }).locator(".switch"); }
   async turnOn(name) {
     await this.tab("mods");
     if (!await this.isOn(name)) await this.mod(name).click();
   }
   async isOn(name) {
     await this.tab("mods");
-    return this.mod(name).isChecked();
+    return this.mod(name).locator("input").isChecked();
   }
 
   // The last thing of every tab, which must be reachable with the mouse wheel. `chosen` tells whether a click worked.
@@ -161,7 +164,7 @@ export class ServerPage {
     const sheet = this.page.locator("#wall li:not([hidden])").last().locator("[data-id]:not([hidden])").last();
     return [
       { name: "the maps", tab: "maps", area, box: this.page.locator("#wall"), last: sheet, key: () => sheet.getAttribute("data-id"), chosen: async (id) => await this.chosenMap() === id },
-      { name: "the mods", tab: "mods", area, box: this.page.locator("#view-mods"), last: this.page.locator(".mod:visible").last().locator("[role=switch]"), key: nothing,
+      { name: "the mods", tab: "mods", area, box: this.page.locator("#view-mods"), last: this.page.locator(".mod:visible").last().locator(".switch"), key: nothing,
         chosen: () => this.page.locator(".mod:visible").last().locator("[role=switch]").isChecked() },
       { name: "the match rules", tab: "rules", area, box: this.page.locator("#rules"), last: this.page.locator("[aria-label='Fewer: Min players']"), key: nothing,
         chosen: async () => await this.page.locator("#r-minPlayers").inputValue() === "1" },
@@ -182,11 +185,19 @@ export class ServerPage {
   async saveAndRestart() { await this.page.locator("#dock-go").click(); }
   async undo() {
     if (await this.page.locator("#dock-undo").isVisible()) await this.page.locator("#dock-undo").click();
-    await this.page.waitForTimeout(660); // the page takes no presses for a moment, so that a double tap does no harm
+    await this.pause();
   }
+  // After a press in the save bar or on an answer the page takes no other for a moment, so that a double tap does no harm.
+  async pause() { await this.page.waitForTimeout(660); }
 
   // The question before people are sent out, or "" when none is open.
   async question() { return await this.page.locator("#ask").isVisible() ? this.text("#ask") : ""; }
-  async confirm() { await this.page.locator("#ask-now").click(); }
-  async cancel() { await this.page.locator("#ask-no").click(); }
+  async confirm() {
+    await this.pause();
+    await this.page.locator("#ask-now").click();
+  }
+  async cancel() {
+    await this.pause();
+    await this.page.locator("#ask-no").click();
+  }
 }
