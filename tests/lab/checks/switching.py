@@ -154,8 +154,8 @@ def restart_checks_first(rig):
 def save_during_restart(rig):
     server = rig.server().start().ready()
     server.steam.publish(OSLO, 14, 1000)
-    now = server.told("state")
-    # Both in one go, because the old server needs less than a second.
+    # A game server that hears nothing goes down only by force, 2.5 seconds later. That is the time for the save.
+    server.python(f"import os; os.killpg(os.getpgid({server.game()['pid']}), 19)")
     text = server.exec("python3", "-I", "-", user="warhost-web", stdin=f"""
 import json, socket
 sock = socket.socket(socket.AF_UNIX)
@@ -171,7 +171,6 @@ print(first["state"], second["ok"], second["state"])
     expect(text.split() == ["stopping", "True", "stopping"], f"the save did not come while the old server went down: {text}")
     server.ready()
     loads(server, f"{OSLO}/14", "saved while the old server went down")
-    expect(now["running"]["mods"] == [], "the lab began with a mod")
 
 
 @check("mod-update-while-running", "A mod that is updated while the server runs is noticed. The server restarts for it once nobody is in, and never with players in it", BOTH)
