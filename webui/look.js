@@ -8,3 +8,6 @@
   root.dataset.theme = root.dataset.light === "device" ? (night.matches ? "dark" : "light") : root.dataset.light;
   if (root.dataset.palette === "chart") document.getElementById("icon").href = "/icons/chart.svg";
 })();
+
+// One script or stylesheet that is lost on the way, as on a phone that changes its network, would leave the page empty or bare. So it loads itself again.
+addEventListener("error", (e) => { if (e.target.tagName === "SCRIPT" || e.target.rel === "stylesheet") setTimeout(() => location.reload(), 2000); }, true);
