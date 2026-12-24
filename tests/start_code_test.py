@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -20,7 +21,7 @@ from control_client import ask
 from differential import KEY, LOGIN, OSLO, REPO, free_port, lobby
 
 sys.path.append(str(REPO))
-from warhost import sign_in  # noqa: E402
+from warhost import programs, sign_in  # noqa: E402
 
 LISTED = re.findall(r'"modList": "([0-9]+)/', (REPO / "webui/scenarios.json").read_text())
 HANGS = "#!/bin/sh\nsleep 1000 &\necho $$ $! >> \"$(dirname \"$0\")/pids\"\nwait\n"
@@ -425,6 +426,18 @@ class StartCode(unittest.TestCase):
         after = used()
         self.assertLessEqual(after[0] - before[0], 1)
         self.assertLessEqual(after[1] - before[1], 5)
+
+
+class CollectingTheDead(unittest.TestCase):
+    def test_programs_that_end_while_the_main_thread_collects_are_nobody_s_problem(self):
+        def busy():
+            for _ in range(200):
+                self.assertEqual(programs.run(["true"], threading.Event(), 5)[0], 0)
+        threads = [threading.Thread(target=busy) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        while any(thread.is_alive() for thread in threads):
+            programs.collect_orphans()
 
 
 if __name__ == "__main__":

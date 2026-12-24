@@ -102,4 +102,6 @@ def collect_orphans():
                 return
             if ended is None or ended.si_pid in ours:
                 return
-            os.waitpid(ended.si_pid, 0)
+            # One of ours that its own thread has collected since the look is gone already.
+            with contextlib.suppress(ChildProcessError):
+                os.waitpid(ended.si_pid, 0)
