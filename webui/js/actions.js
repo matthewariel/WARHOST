@@ -2,7 +2,7 @@
 import { byId, calmMotion, phone, say } from "./dom.js";
 import * as servers from "./servers.js";
 import { page } from "./servers.js";
-import { betterName } from "./settings.js";
+import { betterName, setMod } from "./settings.js";
 import { focusStrip } from "./strip.js";
 import { mainAct, wordsOf } from "./words.js";
 
@@ -13,10 +13,28 @@ export const onChange = (listener) => { render = listener; };
 // The save bar and the question go away when they are used, and the second tap of a double tap would land on whatever lies
 // under them. So the page takes no presses for a moment.
 let quietUntil = 0; // by the clock of the events, because a busy phone delivers a tap late
-export const hush = () => { quietUntil = performance.now() + 600; };
+let last = null, quietPlace = null; // where the last press was, and where alone the page takes none
+const NEAR = 40; // pixels between the two taps of a thumb
+export const hush = () => {
+  quietUntil = performance.now() + 600;
+  quietPlace = null;
+};
 export const unhush = () => { quietUntil = 0; };
+// After Start or Stop only the same place is quiet, because somebody may start three servers in a second.
+function hushHere() {
+  if (!last) return;
+  hush();
+  quietPlace = last;
+}
+// A press of a key has no place, only a button.
+const isThere = (e, place) => e.detail ? Math.hypot(e.clientX - place.clientX, e.clientY - place.clientY) < NEAR : e.target === place.target;
+const isQuiet = (e) => e.timeStamp < quietUntil && (!quietPlace || isThere(e, quietPlace));
 document.addEventListener("click", (e) => {
-  if (!e.isTrusted || e.timeStamp >= quietUntil) return;
+  if (!e.isTrusted) return;
+  if (!isQuiet(e)) {
+    last = e;
+    return;
+  }
   e.preventDefault();
   e.stopPropagation();
 }, true);
@@ -24,6 +42,8 @@ document.addEventListener("click", (e) => {
 // ---------- which server is on show ----------
 
 function show(server) {
+  // What was said about the server before has been read by now, unless its answer is still to come.
+  if (page.current !== server && !page.current.uncertain) page.current.told = null;
   page.current = server;
   servers.lookAt(server);
 }
@@ -46,6 +66,7 @@ export function press(server, button) {
   const act = mainAct(server);
   if (!act || act.off || act.soon || Date.now() - server.pressedAt < 600) return; // a double tap must not start and stop at once
   server.pressedAt = Date.now();
+  hushHere();
   page.question = null;
   // The server you press is the one the strip shows, unless the open one has unsaved changes.
   if (server !== page.current && !(servers.reachable(page.current) && unsaved(page.current))) show(server);
@@ -79,6 +100,18 @@ export function restartNow(server, kind) {
   focusStrip();
 }
 
+export function restartWhenEmpty(server, kind) {
+  if (kind === "save") saveAnd(server, "restartWhenEmpty");
+  else servers.restartWhenEmpty(server);
+  focusStrip();
+}
+
+// For a mod that keeps a server from starting.
+export function startWithout(server, mod) {
+  setMod(server.draft, server.base, mod, false);
+  saveAnd(server, "start");
+}
+
 // ---------- the question before people are sent out ----------
 
 let askedFrom = null;
@@ -109,7 +142,7 @@ function showMistake(server) {
   if (field) field.focus();
 }
 
-// then: null, "start" or "restart".
+// then: null, "start", "restart" or "restartWhenEmpty".
 export async function saveAnd(server, then) {
   if (!servers.check(server)) {
     showMistake(server);
@@ -123,7 +156,7 @@ export async function saveAnd(server, then) {
   focusStrip();
   const well = await done;
   hush(); // the bar goes away only now, with the server's answer
-  if (well && then === "restart") servers.restart(server);
+  if (well && (then === "restart" || then === "restartWhenEmpty")) servers[then](server);
   if (well && !then) say(servers.isUp(server) ? "Saved. Used at the next start." : "Saved.");
 }
 

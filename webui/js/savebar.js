@@ -36,8 +36,10 @@ function changeParts(server, changes) {
   const newPack = map.mod && isOn(draft, map.mod) && !isOn(base, map.mod) ? "The " + map.from + " is now on for this map." : "";
   const off = Boolean(server.doing || server.uncertain) || !reachable(server);
   const when = !reachable(server) ? "Your changes stay here until the server answers again." : isResting(server) ? "" : isMoving(server) ? "Used at the next start." : "With Save, this waits for the next start.";
+  // Without contact the button stays the one it was.
+  const rests = reachable(server) ? isResting(server) : ["stopped", "failed"].includes(server.now.state);
   // While a server starts the button keeps its place, so nothing moves under the thumb.
-  const go = isResting(server) ? button("dock-go", "Save and start", "solid", () => saveAnd(server, "start"), off)
+  const go = rests ? button("dock-go", "Save and start", "solid", () => saveAnd(server, "start"), off)
     : button("dock-go", "Save and restart", "solid", (from) => wantRestart(server, "save", from), off || !isUp(server) || isRestarting(server));
   return h("div", { class: "dock-in" }, h("div", { class: "words" },
     h("h2", { id: "dock-title" }, changes[0].text + (changes.length > 1 ? ", " + (changes.length - 1) + " more" : "")),

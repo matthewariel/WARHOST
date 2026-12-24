@@ -131,7 +131,7 @@ WRITTEN = {
     "v1.30": (
         "**The page**\n"
         "- The page is new. It shows up to five servers on one machine, each with its own Start and Stop. The address stays the same.\n"
-        "- A server you stop there stays stopped, also after an update or a reboot of Unraid. If people are in, the page asks first and can wait until everyone has left.\n"
+        "- A server you stop there stays stopped, also after an update or a reboot of Unraid. If people are in, the page asks first and can wait until everyone has left. A restart for the next map can wait for that, too.\n"
         "- Maps are drawn, and you can search them or narrow them by size, rule, and map pack. The drawings are WARHOST's own, not pictures from the game. The six map packs show their zones and starting sides. For most base-game maps the zones are still missing.\n"
         "- A password is optional: the new field WebUI Password. The same password on all servers means one sign-in for 30 days. Without one, anybody in your home network can open the page, as before. An existing container does not get the field by itself. The install guide shows how to add it.\n"
         "\n**Mods**\n"

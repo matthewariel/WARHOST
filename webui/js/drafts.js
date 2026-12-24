@@ -2,7 +2,7 @@
 const STORE = "warhost-not-saved";
 let written = "";
 
-// { port: { base, revision, draft, rename } }
+// { port: { base, draft, rename } }
 export function keep(drafts) {
   const text = Object.keys(drafts).length ? JSON.stringify(drafts) : "";
   if (text === written) return;

@@ -1,14 +1,14 @@
 // The open server's own sheet on the left: its map, what is worth knowing, and the facts. And what stands there instead of the
 // tabs when this page cannot change a server.
 import { byId, copyText, h, joinNames, say, setText } from "./dom.js";
-import { MODS, fromWords, mapLine, mapOf, modName, packs, packName, shortPack } from "./catalog.js";
+import { MODS, aboutMod, fromWords, mapLine, mapOf, modName, packs, packName, ruleName, shortPack } from "./catalog.js";
 import { wantRestart } from "./actions.js";
 import { draft as draftOf, forget, isResting, isUp, nameOf, page, saved, stateOf } from "./servers.js";
-import { betterName, isOn, setMod } from "./settings.js";
+import { betterName, hasWrongRule, isOn, setMod } from "./settings.js";
 import { drawMap, isComplete, zoneWords, zonesOf } from "./sheet.js";
 import { focusStrip, mapCaption } from "./strip.js";
 import { addressOf } from "./tiles.js";
-import { dockerPage, place } from "./words.js";
+import { place } from "./words.js";
 
 let sheetKey = "", memoKey = "", factKey = "", shutKey = "", render = () => {};
 const row = (term, value, more) => h("div", {}, h("dt", {}, term), h("dd", {}, value, more ? h("small", {}, more) : null));
@@ -59,7 +59,8 @@ function renderSheet(server, draft, map) {
 // Mods that are on and made for an older WARNO. Friends have to choose that WARNO in Steam before they can join.
 function olderMods(server, draft) {
   const { full } = server;
-  return full && full.versions.game ? full.mods.filter((mod) => isOn(draft, mod.id) && mod.built_for && mod.built_for < full.versions.game) : [];
+  if (!full || !full.versions.game) return [];
+  return draft.mods.map((id) => ({ ...aboutMod(full.mods, id), id })).filter((mod) => mod.built_for && mod.built_for < full.versions.game);
 }
 
 const joinSteps = (name, build) => "How to join " + name + "\n1. In Steam, right-click WARNO and open Properties, then Betas.\n2. Choose compat_" + build
@@ -104,6 +105,9 @@ function memosFor(server, draft, map) {
     const build = Math.min(...older.map((mod) => mod.built_for)), names = older.map((mod) => MODS.has(mod.id) ? shortPack(MODS.get(mod.id)) : modName(mod.id));
     add("older" + names + build + nameOf(server), "", h("p", {}, joinNames(names) + (older.length > 1 ? " are" : " is") + " made for an older WARNO. To join, friends switch WARNO to v" + build + " in Steam."),
       h("button", { class: "link", type: "button", id: "copy", on: { click(e) { giveSteps(e.currentTarget, joinSteps(nameOf(server), build)); } } }, "Copy the steps for them"));
+  }
+  if (usable && !picked && hasWrongRule(old)) {
+    add("rule" + old.map, "", h("p", {}, "The settings file says " + ruleName(old.combatRule) + ", but " + map.name + " is " + map.rule + " only. The next save puts that right."));
   }
   if (server.full && server.full.unsaved_note) add("note" + server.full.unsaved_note, "calm", h("p", {}, server.full.unsaved_note));
   if (stateOf(server) === "stopped") add("calm", "calm", h("p", {}, "It stays stopped after an update or a reboot, and costs next to nothing."));

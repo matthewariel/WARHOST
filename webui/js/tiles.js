@@ -4,7 +4,7 @@ import { MODS, fromWords, groundOf, mapOf, sheetOf, shortPack } from "./catalog.
 import { blankSheet, drawMap } from "./sheet.js";
 import { facing, isDirty, page, playersIn, servers, stateOf } from "./servers.js";
 import { againstAi } from "./settings.js";
-import { mainAct, wordsOf } from "./words.js";
+import { mainAct, stillIn, wordsOf } from "./words.js";
 
 const tiles = new Map(); // port -> the parts of a tile that change
 let onOpen = () => {}, onPress = () => {};
@@ -67,7 +67,9 @@ function render(tile, server) {
   setText(tile.short, draining || !known ? "" : map.name + (map.size ? ", " + map.size : "") + (ai ? " vs AI" : "") + (pack && pack !== map.name ? ", " + pack : ""));
 
   const inside = playersIn(server), certain = words.seats && inside !== null;
-  const small = draining ? inside + " still in" : words.seats ? words.sub ? words.seats + ", " + words.sub.toLowerCase() : [words.seats, certain ? h("span", { class: "only-l" }, " players") : ""] : words.sub;
+  // On a phone the row has no room for both, and the seats say less.
+  const seats = words.seats && words.sub ? words.look === "bad" ? h("span", { class: "only-l" }, words.seats + ", ") : words.seats + ", " : "";
+  const small = draining ? stillIn(server).replace(/ (person|people) /, " ").toLowerCase() : words.seats ? words.sub ? [seats, words.sub.toLowerCase()] : [words.seats, certain ? h("span", { class: "only-l" }, " players") : ""] : words.sub;
   tile.state.replaceChildren(glyph(words.glyph), h("span", {},
     draining ? "Stops when empty, " : words.word,
     small && !draining ? h("span", { class: "sr" }, ", ") : null,
@@ -97,6 +99,14 @@ function countWords() {
   return parts.length === 1 && up ? up + " of " + all + " running" : parts.map((part) => part.join(" ")).join(", ");
 }
 
+// The tiles say the rest, so a phone gets the first part only.
+function renderCount(words) {
+  const box = byId("wh-count"), [first, ...rest] = words.split(", ");
+  if (box.dataset.words === words) return;
+  box.dataset.words = words;
+  box.replaceChildren(first, ...(rest.length ? [h("span", { class: "only-l" }, ", " + rest.join(", "))] : []));
+}
+
 export function renderTiles() {
   const list = byId("tiles"), several = servers.length > 1;
   for (const [port, tile] of tiles) {
@@ -115,6 +125,6 @@ export function renderTiles() {
   byId("servers").hidden = byId("all-five").hidden = !several;
   document.body.classList.toggle("single", !several);
   list.dataset.count = servers.length;
-  setText(byId("wh-count"), several ? countWords() : "");
+  renderCount(several ? countWords() : "");
   setText(byId("all-word"), servers.length === 2 ? "Both" : "All " + servers.length);
 }

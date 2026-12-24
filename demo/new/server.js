@@ -24,7 +24,7 @@ export function newServer(number, lobby, now = { state: "stopped" }, time) {
 }
 
 function turn(server, state, at) {
-  Object.assign(server, { state, since: at, step: "", problem: "", code: "", leaving: false, restarting: false, next: null, nextAt: null, visitAt: null });
+  Object.assign(server, { state, since: at, step: "", problem: "", code: "", leaving: false, waiting: false, restarting: false, next: null, nextAt: null, visitAt: null });
 }
 const plan = (server, next, at) => Object.assign(server, { next, nextAt: at });
 
@@ -99,13 +99,20 @@ export function stopWhenEmpty(server, time) {
     stop(server, time);
     return;
   }
-  server.leaving = true;
-  server.visitAt = time + between(3, 5);
+  Object.assign(server, { leaving: true, waiting: false, visitAt: time + between(3, 5) });
+}
+
+export function restartWhenEmpty(server, time) {
+  if (!isUp(server) || !server.players) {
+    restart(server, time);
+    return;
+  }
+  Object.assign(server, { leaving: false, waiting: true, visitAt: time + between(3, 5) });
 }
 
 export function keepRunning(server, time) {
-  if (!server.leaving) return;
-  server.leaving = false;
+  if (!server.leaving && !server.waiting) return;
+  server.leaving = server.waiting = false;
   server.visitAt = server.state === "match" ? Math.max(endOfMatch(server), time + MINUTE) : time + between(8, 15);
 }
 
@@ -115,11 +122,15 @@ const endOfMatch = (server) => server.since + (server.running.timeLimit * SECOND
 
 function somebodyMoves(server, at) {
   const most = server.running.players;
-  if (server.leaving) {
+  if (server.leaving || server.waiting) {
     // Quicker than in real life, so that somebody who only looks around sees the server stop.
     server.players -= Math.min(server.players, Math.ceil(most / 6));
     if (server.players) server.visitAt = at + between(2, 4);
-    else stop(server, at);
+    else if (server.leaving) stop(server, at);
+    else {
+      Object.assign(server, { waiting: false, visitAt: null });
+      restart(server, at);
+    }
   } else if (server.state === "match") {
     const stay = Math.ceil(server.players / 2);
     turn(server, "lobby", at);

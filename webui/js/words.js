@@ -1,8 +1,9 @@
 // The words, the symbol and the button for every state a server can be in. The tiles and the strip use the same ones.
 import { serverTime } from "./api.js";
+import { people } from "./dom.js";
 import { cannotGetOnline, facing, isDirty, isRestarting, isUp, page, playersIn, stateOf } from "./servers.js";
 
-export const STEPS = ["mods", "starting", "opening"];
+const STEPS = ["mods", "starting", "opening"];
 export const STEP_WORDS = ["Checking mods", "Starting the game", "Opening the lobby"];
 // After Start the same button does nothing for this long, so an impatient second tap does not stop the server again.
 export const CALM = 2500;
@@ -11,14 +12,27 @@ export const CALM = 2500;
 export const place = () => page.host === "docker" ? "Docker" : "Unraid";
 export const dockerPage = () => page.host === "docker" ? "in Docker" : "on Unraid's Docker page";
 
-export const timeOf = (seconds) => new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-export const matchMinutes = (server) => Math.max(0, Math.floor((serverTime() / 1000 - server.now.since) / 60));
+// "at 12:39 PM", and with its day when that was not today: servers are off for days.
+export function momentOf(seconds) {
+  const then = new Date(seconds * 1000), time = "at " + then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return then.toDateString() === new Date(serverTime()).toDateString() ? time : "on " + then.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + time;
+}
+// For what happens within a minute or so.
+export const secondOf = (seconds) => new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+
+const matchMinutes = (server) => Math.max(0, Math.floor((serverTime() / 1000 - server.now.since) / 60));
 export const stepOf = (server) => Math.max(0, STEPS.indexOf(server.doing === "start" ? "mods" : server.now.step));
 
 // "2 of 6", or with computer players in the count only what is certain.
 function seatWords(server, most) {
   const inside = playersIn(server);
   return inside === null ? server.now.counts_ai ? "Up to " + most + " with AI" : "Up to " + most : inside + " of " + most;
+}
+
+// Who is still in on a server that stops when everyone has left.
+export function stillIn(server) {
+  const inside = playersIn(server);
+  return inside === null ? "Not counted right now" : people(inside) + " still in";
 }
 
 // { word, sub, long, tail, glyph, look, seats }
@@ -33,7 +47,7 @@ export function wordsOf(server) {
     case "stopping": return words("Stopping", "g-stopping", "busy", "", isRestarting(server) ? "Then it starts again" : "Takes a second or two");
     case "failed": {
       const crashed = now.problem_code === "ended";
-      if (now.starts_again_at) return crashed ? words("Problem", "g-problem", "bad", "Starts again soon", "It ended, and starts again by itself soon")
+      if (now.starts_again_at) return crashed ? words("Problem", "g-problem", "bad", "Starts again soon", "Starts again at " + secondOf(now.starts_again_at))
         : words("Problem", "g-problem", "bad", "Waits to start", "It starts by itself once it can");
       return crashed ? words("Problem", "g-problem", "bad", "Ended by itself", "The game server ended by itself") : words("Problem", "g-problem", "bad", "Did not start", "It could not start");
     }
@@ -60,6 +74,8 @@ export function mainAct(server) {
   if (server.uncertain) return { key: "wait", word: "Checking", glyph: "g-play", off: true };
   if (state === "stopping") return { key: "wait", word: isRestarting(server) ? "Restarting" : "Stopping", glyph: "g-stop", off: true };
   if (!isUp(server) && state !== "starting") {
+    // After a reload the changes that are not saved come with the first full state.
+    if (server.kept && !server.base) return { key: "wait", word: "Start", glyph: "g-play", off: true };
     // Never start an old setup in silence while a new one waits to be saved.
     return { key: "start", word: server.base && isDirty(server) ? "Save and start" : "Start", glyph: "g-play", off: Boolean(server.doing || server.conflict) };
   }

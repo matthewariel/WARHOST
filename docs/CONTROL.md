@@ -14,9 +14,10 @@ Every answer has `ok`. When it is `false`, `error` is a sentence for the owner a
 | `save` | `lobby`, `revision` | writes the settings. The next start uses them |
 | `start` | | answers at once with `starting` |
 | `stop` | `when`: `now` or `empty` | `empty` waits until everyone has left |
-| `keep_running` | | calls that off |
-| `restart` | `lobby` and `revision` to save first, or neither | answers once the new settings are ready and the old server goes down, or with a refusal while it runs on. With new mods that can take minutes. On a stopped server it is a start |
+| `keep_running` | | calls that off, and a restart that waits |
+| `restart` | `lobby` and `revision` to save first, or neither, and `when`: `now` (without it, too) or `empty` | `empty` answers at once, waits until everyone has left, and looks at the settings then. `now` answers once the new settings are ready and the old server goes down, or with a refusal while it runs on. With new mods that can take minutes. On a stopped server it is a start |
 | `mod` | `id`, `mode` (`follow` or `pin`), `version` when pinned | used at the next start |
+| `check_mods` | | asks Steam about every mod in `mods`, also while the server is stopped. At most once in 30 minutes, or 5 after a Steam that did not answer. What it says comes with a later state |
 | `neighbours` | `servers`, or nothing | keeps the other servers on this machine in `warhost.json` for the page, and answers `{"ok": true, "servers": [...]}`. At most 20, each with `port`, `game_port`, `container`, and `lobby`. Only the page itself asks this, no visitor can |
 
 Any other field is refused.
@@ -40,8 +41,9 @@ Any other field is refused.
  "step": "mods|starting|opening",  while starting
  "restarting": false,
  "problem": "", "problem_code": "ended|mod|settings|eugen|port|",
+ "problem_mod": "",                the id, with the code mod
  "starts_again_at": 1766555575 or null,
- "stops_when_empty": false, "restarts_when_empty": false,
+ "stops_when_empty": false, "restarts_when_empty": false, "restart_asked": false,
  "players": 2, "players_known": true, "counts_ai": false,
  "matchmaking": "connected|connecting|failing|unknown",
  "running": a lobby or null, "saved": a lobby, "revision": "...", "unsaved_note": "",
@@ -54,6 +56,7 @@ Any other field is refused.
 
 - `failed` with a time in `starts_again_at` goes on by itself: after a crash, and every 30 seconds while the game port is taken or the disk is full. Without a time it waits for `start`.
 - `restarting` is true from the wish for a restart until the old server is down. With `state` `lobby` or `match` the new settings are being looked at, and the server goes on if they would not start.
+- `restarts_when_empty` is true for a newer mod and for a `restart` with `empty`. `restart_asked` only for the second. When the settings would not start, that restart is given up, the server goes on, and `problem` says why until the next save.
 - `container` is the name Unraid gave the container (`HOST_CONTAINERNAME`), empty elsewhere.
 - `problem` can be set in every state. `eugen` while the server runs and could not reach Eugen's matchmaking for a minute. `settings` in any state while `warhost.json` cannot be written, so that a stop may be forgotten at a reboot, and with `stopped` when that file could not be read at the start.
 - `players` is what Eugen's server counts. With `counts_ai` computer players are in that number, so `players_known` is false. A lobby set against AI with a deck on one side only has none, because Eugen's server turns the AI off. Then `running.ai` is 0 and `unsaved_note` says so.

@@ -447,6 +447,162 @@ class WhenEveryoneHasLeft(Test):
                 self.assertEqual((self.engine.state, self.answer("state")["stops_when_empty"], self.saved()["wanted"]), ("running", False, "running"))
 
 
+class RestartWhenEveryoneHasLeft(Test):
+    """The next map waits for the last player, and nobody has to watch for that moment."""
+
+    def asked(self, **new):
+        state = self.answer("state")
+        return self.answer("restart", when="empty", lobby={**state["saved"], **new}, revision=state["revision"])
+
+    def test_it_waits_for_the_last_player_and_comes_back_with_the_new_settings(self):
+        self.lobby()
+        self.boot()
+        self.go(60, report=MATCH)
+        state = self.asked(serverName="Next")
+        self.assertEqual((state["state"], state["restart_asked"], state["restarts_when_empty"], state["saved"]["serverName"], state["running"]["serverName"]),
+                         ("match", True, True, "Next", "Test"))
+        self.go(3600, report=MATCH)
+        self.go(5, report=EMPTY)
+        self.assertEqual(self.game.runs, 1, "one report is not enough")
+        self.go(15, report=EMPTY)
+        self.work()
+        self.opened()
+        state = self.answer("state")
+        self.assertEqual((self.game.runs, state["running"]["serverName"], state["restart_asked"], state["restarts_when_empty"]), (2, "Next", False, False))
+        self.go(600, report=EMPTY)
+        self.assertEqual(self.game.runs, 2, "once is enough")
+
+    def test_somebody_who_comes_in_while_the_mods_are_looked_up_keeps_playing(self):
+        self.boot()
+        self.asked(serverName="Next")
+        while not self.engine.job:
+            self.go(5, report=EMPTY)
+        self.world.report = Report(int(self.clock.now()), False, 1, True)
+        self.work()
+        self.assertEqual((self.game.runs, self.answer("state")["restart_asked"]), (1, True))
+        self.go(60, report=EMPTY)
+        self.work()
+        self.assertEqual(self.game.runs, 2)
+
+    def test_it_can_be_called_off_also_while_the_mods_are_looked_up(self):
+        self.boot()
+        self.asked(serverName="Next")
+        self.assertFalse(self.answer("keep_running")["restarts_when_empty"])
+        self.go(60, report=EMPTY)
+        self.assertEqual((self.engine.job, self.game.runs), (None, 1))
+        self.answer("restart", when="empty")
+        while not self.engine.job:
+            self.go(5, report=EMPTY)
+        self.answer("keep_running")
+        self.work()
+        self.go(60, report=EMPTY)
+        self.assertEqual((self.engine.job, self.game.runs, self.engine.state), (None, 1, "running"))
+
+    def test_stop_and_restart_when_empty_replace_each_other(self):
+        self.boot()
+        self.go(10, report=TWO_IN)
+        self.answer("stop", when="empty")
+        state = self.answer("restart", when="empty")
+        self.assertEqual((state["stops_when_empty"], state["restart_asked"], self.saved()["wanted"]), (False, True, "running"))
+        state = self.answer("stop", when="empty")
+        self.assertEqual((state["stops_when_empty"], state["restart_asked"]), (True, False))
+        self.go(60, report=EMPTY)
+        self.assertEqual((self.engine.state, self.game.runs), ("stopped", 1))
+
+    def test_a_restart_now_does_not_wait_and_is_the_only_one(self):
+        self.boot()
+        self.answer("restart", when="empty")
+        self.ask("restart", when="now")
+        self.work()
+        self.opened()
+        self.go(600, report=EMPTY)
+        self.work()
+        self.assertEqual((self.game.runs, self.answer("state")["restart_asked"]), (2, False))
+
+    def test_settings_that_would_not_start_are_said_and_the_server_goes_on(self):
+        self.boot()
+        self.asked(mods=[UNLISTED])
+        self.go(60, report=EMPTY)
+        self.work()
+        state = self.answer("state")
+        self.assertEqual((self.game.runs, state["state"], state["problem_code"], state["problem_mod"], state["restart_asked"]), (1, "lobby", "mod", UNLISTED, False))
+        self.assertIn("goes on as it is", state["problem"])
+        self.assertEqual(self.answer("save", lobby={**state["saved"], "mods": []}, revision=state["revision"])["problem"], "", "a save may have repaired it")
+
+    def test_with_computer_players_it_is_refused_and_on_a_stopped_server_it_is_a_start(self):
+        self.lobby(CoopVsAI=1)
+        (self.folder / "settings/params_for_ai.json").write_text(SAMPLE)
+        self.boot()
+        refused = self.answer("restart", when="empty")
+        self.assertEqual((refused["ok"], refused["error_code"]), (False, "counts_ai"))
+        self.answer("stop", when="now")
+        self.go(5)
+        self.assertEqual(self.answer("restart", when="empty")["state"], "starting")
+
+
+class WhatIsKnownOfMods(Test):
+    """The page shows every mod of the lists, also on a server that never had it."""
+
+    def look(self):
+        answer = self.answer("check_mods")
+        self.work()
+        return answer
+
+    def mods(self):
+        return {mod["id"]: mod for mod in self.answer("state")["mods"]}
+
+    def test_a_stopped_server_learns_the_newest_versions_when_the_page_asks(self):
+        self.lobby()
+        self.memory.wanted = "stopped"
+        self.engine.boot()
+        for number, mod in enumerate(CATALOG.mods):
+            self.steam.mods[mod] = (1000 + number, 50 + number)
+        self.assertEqual(self.mods()[OSLO]["latest"], None)
+        self.assertEqual(self.look()["state"], "stopped")
+        self.assertEqual([(mod["latest"], mod["built_for"]) for mod in self.mods().values()], [(50 + number, 217301) for number in range(len(CATALOG.mods))])
+        self.assertEqual((self.steam.asked, self.engine.state), (1, "stopped"))
+
+    def test_once_in_half_an_hour_is_enough_and_what_has_not_changed_is_not_downloaded_again(self):
+        self.boot()
+        for mod in CATALOG.mods:
+            self.steam.mods[mod] = (1000, 50)
+        self.look()
+        asked, downloads = self.steam.asked, self.steam.downloads
+        self.look()
+        self.assertEqual(self.steam.asked, asked)
+        self.clock.pass_(1801)
+        self.look()
+        self.assertEqual((self.steam.asked, self.steam.downloads), (asked + 1, downloads))
+
+    def test_a_running_mod_that_is_newer_waits_for_a_restart_as_with_the_usual_check(self):
+        self.lobby(OSLO)
+        self.steam.mods[OSLO] = (1000, 14)
+        self.boot()
+        self.steam.mods[OSLO] = (2000, 17)
+        self.go(5, report=TWO_IN)
+        self.look()
+        self.assertEqual((self.mods()[OSLO]["pending"], self.answer("state")["restarts_when_empty"]), (True, True))
+
+    def test_steam_away_changes_nothing_and_a_stop_of_the_container_ends_the_look(self):
+        self.boot()
+        self.steam.away = True
+        self.look()
+        self.assertEqual((self.mods()[OSLO]["checked"], self.steam.asked), (None, 1))
+        self.clock.pass_(301)
+        self.answer("check_mods")
+        self.engine.shut_down()
+        self.assertTrue(self.world.jobs[-1].off)
+
+    def test_a_refused_start_names_the_mod(self):
+        self.lobby(UNLISTED)
+        self.engine.boot()
+        self.work()
+        state = self.answer("state")
+        self.assertEqual((state["state"], state["problem_code"], state["problem_mod"]), ("failed", "mod", UNLISTED))
+        self.answer("stop", when="now")
+        self.assertEqual(self.answer("state")["problem_mod"], "")
+
+
 class Failures(Test):
     def test_a_server_that_ends_is_started_again_after_5_and_20_seconds_and_then_not(self):
         self.boot()

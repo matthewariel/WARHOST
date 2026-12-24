@@ -58,6 +58,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-24 Nothing gets a name before it is tested: build once, run the lab on that image, then move `:dev` or `:latest`.
 - 2026-12-24 The guides say what a host does, and nothing else: the flash-drive commands are only in the install guide; the page's password is an optional, masked field.
 - 2026-12-24 One page for all servers, drawn by us: up to five servers, our own map drawings, five looks, and nothing saved over somebody else's changes.
+- 2026-12-24 What can wait for the last player does, and every mod is looked up when somebody looks: a restart can wait for an empty server; the lists carry the game build of each mod.
 
 ## 2026-10-09 — Wrap Eugen's image
 
@@ -377,3 +378,9 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** `README.md` and `docs/INSTALL-UNRAID.md` are for people who run a server. They say each fact once and leave out internals and what older versions did. The flash-drive commands are only in the install guide. The form has **WebUI Password** (`WEB_PASSWORD`) right after WebUI Port: optional, empty, and masked.
 
 **Reason:** The same port rules stood in the form, the README, and the guide several times. The password is masked although the Eugen key is not, because nobody has to compare it between servers. A default would be the same on every new server.
+
+## 2026-12-24 — What can wait for the last player does, and every mod is looked up when somebody looks
+
+**Decision:** A restart, with or without a save, can wait until everyone has left, like a stop. PID 1 looks at the settings only then, and a restart that cannot be made leaves the server running and says why. PID 1 also asks Steam about all mods of the lists when the page needs them, at most once in 30 minutes, also for a stopped server. `scenarios.json` has the game build of each mod (`BUILT_FOR` in `webui/make_catalog.py`), so the page can say at once that a pack needs an older WARNO.
+
+**Reason:** Without it an owner had to come back and catch the empty moment himself to change the map. A pack for an older WARNO was only named after the server had started with it, when friends were already failing to join, and seven of eight mods said "Not known yet". A stopped server still asks nobody by itself.

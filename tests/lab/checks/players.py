@@ -91,7 +91,7 @@ def old_ai_lobby(rig):
     state = server.told("state")
     expect((state["counts_ai"], state["running"]["ai"]) == (False, 0), f"the state speaks of computer players: {state['running']}")
     for said in (state["unsaved_note"], server.logs()):
-        expect("turns the AI off" in said and "Save and restart" in said, f"the owner is not told: {said[-300:]}")
+        expect("turns the AI off" in said and "repairs it" in said, f"the owner is not told: {said[-300:]}")
     reply = server.page.save_and_restart()
     expect(reply.ok, f"the restart was refused: {reply.error}")
     server.ready()

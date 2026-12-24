@@ -66,6 +66,13 @@ export class ServerPage {
   // Messages
 
   async notices() { return (await this.page.locator(".slip").allInnerTexts()).join("\n"); }
+  // For a mod that keeps the server from starting, and for a restart that waits.
+  async switchItOffAndStart() { await this.page.locator("#slip-fix").click(); }
+  async callOffRestart() {
+    await this.page.locator("#slip-keep").click();
+    await this.page.locator("#slip-later").waitFor();
+  }
+  async restartLaterFromNotice() { await this.page.locator("#slip-later").click(); }
   async restartFromNotice() { await this.page.locator("#slip-restart").click(); }
   async memos() { return this.text("#plate-memos"); }
   // What is not saved yet, or "".
@@ -250,6 +257,7 @@ export class ServerPage {
   async question() { return await this.page.locator("#ask").isVisible() ? this.text("#ask") : ""; }
   async answers() { return this.page.locator("#ask button").allInnerTexts(); }
   async confirm() { await this.answer("#ask-now"); }
+  async restartWhenEveryoneHasLeft() { await this.answer("#ask-later"); }
   async stopWhenEveryoneHasLeft() { await this.answer("#ask-later"); }
   async cancel() { await this.answer("#ask-no"); }
   async answer(button) {

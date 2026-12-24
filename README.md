@@ -75,7 +75,7 @@ To update: `docker compose pull && docker compose up -d`. This ends a running ma
 
 The Docker button opens it, or `http://<your Unraid server>:11400/`.
 
-- **Start and Stop.** A stopped server stays stopped after an update or a reboot. If people are in, the page asks first and can wait until everyone has left.
+- **Start and Stop.** A stopped server stays stopped after an update or a reboot. If people are in, the page asks first and can wait until everyone has left. A restart for the next map can wait, too.
 - **Maps.** The base game and six map packs. The maps are WARHOST's own drawings. The map packs show their zones and starting sides. For most base-game maps the zones are still missing.
 - **Mods.** Switch them on and off, and keep each one up to date or pinned to one version.
 - **Match rules.** Server name, sides, income, points, limits, and lobby size, for players against each other or against the AI.

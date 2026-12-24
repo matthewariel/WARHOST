@@ -1,6 +1,6 @@
 // The wall of map sheets, its search and its filters.
 import { byId, glyph, h, plural, radios, ruleMark, s, say, setText, sideMark } from "./dom.js";
-import { MAPS, MODS, SIZES, fromWords, groundOf, hasSheets, mapOf, mapsLikeIt, onGround, packClass, packs, sheetOf, shortPack } from "./catalog.js";
+import { MAPS, MODS, SIZES, fromWords, hasSheets, mapOf, mapsLikeIt, onGround, packClass, packs, sheetOf, shortPack } from "./catalog.js";
 import { mapCaption } from "./strip.js";
 import { draft, isResting, page, saved, stateOf } from "./servers.js";
 import { blankSheet, drawMap, isComplete, zoneCount } from "./sheet.js";
@@ -110,7 +110,7 @@ export function buildWall(pick, first) {
   }
   const starts = [["nato", "NATO starts"], ["pact", "PACT starts"]].map(([side, text]) => h("span", {}, h("span", { class: "chip on-sheet" }, sideMark(side)), text));
   const anySketch = MAPS.some((map) => !sheetOf(map));
-  byId("wall-key").replaceChildren(...(hasSheets() ? [...starts, anySketch ? h("span", {}, "Sketches come last: drawn from the name, no zones") : ""] : ["Sketches drawn from each map's name. No zones yet."]));
+  byId("wall-key").replaceChildren(...(hasSheets() ? [...starts, anySketch ? h("span", { class: "of-sketches" }, "Sketches come last: drawn from the name, no zones") : ""] : ["Sketches drawn from each map's name. No zones yet."]));
   byId("wall").addEventListener("keydown", moveByKey);
   byId("wall").addEventListener("focusin", (e) => {
     const button = e.target.closest("[data-id]");

@@ -14,11 +14,8 @@ const SETUPS = [
     decks: { 0: [], 1: [{ name: "PACT starter armour", deckContent: "FBKxYRAHgqTQxNpEXicHUD", iaLevel: 2 }] } },
 ];
 
-// What is known of the mods beyond scenarios.json: the game each was built for, and how many versions newer than in the lists its latest one is.
-export const MODS = {
-  [RED_DRAGON]: { builtFor: 201602 }, 3363584349: { builtFor: 217301 }, 3474588989: { builtFor: 217301 }, [RAMSTEIN]: { builtFor: 217301, newer: 1 },
-  3415339374: { builtFor: 217301 }, 3762638679: { builtFor: 217301 }, 3595948209: { builtFor: 201602 }, 3388575848: { builtFor: 217301 },
-};
+// How many versions newer than in the lists a mod is, so that an update waits.
+export const NEWER = { [RAMSTEIN]: 1 };
 
 // One entry per server that is not simply stopped. `minutes` is how long it has been like that, and `behind` how old its mods are.
 export const EVENINGS = [

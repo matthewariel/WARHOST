@@ -1,7 +1,7 @@
 // The settings of one server as plain values: reading them, saying in words what changed, checking them. Nothing here touches the page.
 //
 // Settings are a lobby of docs/CONTROL.md without `ai` and `other`, plus `pins`: { mod id: the Version it stays on }.
-import { MAPS, MODS, mapOf, modName, placeNames } from "./catalog.js";
+import { MAPS, MODS, mapOf, modName, placeNames, ruleName } from "./catalog.js";
 
 const FIELDS = ["serverName", "map", "gameType", "combatRule", "initMoney", "timeLimit", "scoreLimit", "incomeRate", "upkeep",
   "players", "team", "minPlayers", "mods", "setup", "humanSide", "decks"];
@@ -85,15 +85,19 @@ function mapWords(a, b) {
   return words(x) + " to " + words(y);
 }
 
+const bothIn = (a, b) => a.mods.filter((id) => isOn(b, id)); // in the order of `a`
+
 // [{ key, tab, text }], one for every setting that differs. `key` is what merged() can take over one by one.
 export function differences(a, b) {
   const found = [], add = (key, tab, text) => found.push({ key, tab, text });
   if (a.map !== b.map) add("map", "maps", "Map: " + mapWords(a, b));
+  else if (a.combatRule !== b.combatRule) add("combatRule", "rules", "Combat rule: " + ruleName(a.combatRule) + " to " + ruleName(b.combatRule));
   for (const id of new Set([...MODS.keys(), ...a.mods, ...b.mods])) {
     const [was, is] = [isOn(a, id), isOn(b, id)], pin = b.pins[id] || null;
     if (was !== is) add("mod-" + id, "mods", modName(id) + ": " + (is ? "on" + (pin ? ", stays on version " + pin : "") : "off"));
     else if (is && (a.pins[id] || null) !== pin) add("mod-" + id, "mods", modName(id) + ": " + (pin ? "stays on version " + pin : "kept up to date"));
   }
+  if (bothIn(a, b).join() !== bothIn(b, a).join()) add("modOrder", "mods", "Order of the mods changed");
   if (a.serverName !== b.serverName) add("serverName", "rules", "Server name: " + (b.serverName.trim() || "empty"));
   if (a.setup !== b.setup) add("setup", "rules", "Who plays: " + SETUPS[b.setup]);
   for (const rule of Object.keys(RULES)) {
@@ -120,7 +124,10 @@ export function merged(base, mine, theirs) {
       if (isOn(mine, id)) result.mods.push(id);
       if (mine.pins[id]) result.pins[id] = mine.pins[id];
       else delete result.pins[id];
-    } else {
+    } else if (key === "modOrder") {
+      const wanted = bothIn(mine, result);
+      result.mods = result.mods.map((id) => isOn(mine, id) ? wanted.shift() : id);
+    } else if (key !== "combatRule" || result.map === mine.map) {
       result[key] = clone(mine[key]);
       if (key === "map") result.combatRule = mine.combatRule;
     }
@@ -128,14 +135,30 @@ export function merged(base, mine, theirs) {
   return result;
 }
 
+// Whether `found` has everything that was changed from `base` to `sent`: then that save has arrived, whatever became of its answer.
+export function hasArrived(base, sent, found) {
+  // Against AI WARHOST itself adds a deck on the side of the people.
+  const decks = (settings) => JSON.stringify(deckValues(settings.decks)[computerSide(sent)]);
+  return differences(merged(base, sent, found), found).every(({ key }) => key === "decks" && decks(sent) === decks(found));
+}
+
 // ---------- changing the map or a mod ----------
 
 const sizesOf = (settings) => ({ players: settings.players, team: settings.team, minPlayers: settings.minPlayers });
 
+const ruleOf = (map) => map.rule === "Destruction" ? 1 : 2;
+
 function takeMap(draft, map) {
   draft.map = map.id;
-  if (map.rule) draft.combatRule = map.rule === "Destruction" ? 1 : 2;
+  if (map.rule) draft.combatRule = ruleOf(map);
 }
+
+// Each map of the lists has one rule, and no save with the other is taken. Only a file by hand can have them mixed up.
+export const hasWrongRule = (settings) => {
+  const map = mapOf(settings.map, settings.combatRule);
+  return !map.unknown && settings.combatRule !== ruleOf(map);
+};
+export const mendRule = (draft) => takeMap(draft, mapOf(draft.map, draft.combatRule));
 
 // Picks a map in `draft`. Returns the pack that had to be switched on for it, or null.
 // draft.auto has the packs that are only on for a map that was picked and not saved.
@@ -148,7 +171,7 @@ export function pickMap(draft, saved, map) {
   draft.auto = (draft.auto || []).filter((id) => id === map.mod);
   takeMap(draft, map);
   if (map.id === saved.map) {
-    Object.assign(draft, sizesOf(saved), { combatRule: saved.combatRule });
+    Object.assign(draft, sizesOf(saved));
     if (map.mod && isOn(saved, map.mod) && !isOn(draft, map.mod)) switchMod(draft, saved, map.mod, true);
   } else {
     draft.players = map.players;

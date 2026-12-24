@@ -11,6 +11,10 @@ SET_A_PASSWORD = "Set a WebUI password to use this address."
 UNREADABLE = "The page sent something this server cannot read. Reload the page, then try again."
 
 
+# The other servers' tiles wait for this one's own state, and the browser takes a page that says nothing for 6 seconds for gone.
+TILE_SECONDS = 2.5
+
+
 class Site:
     def __init__(self, port, version, files, sign_in, engine, neighbours):
         self.port, self.version, self.files = port, version, files
@@ -70,7 +74,7 @@ class Site:
 
     def servers(self, _request, cookies):
         try:
-            state = self.engine.ask("state")
+            state = self.engine.ask("state", seconds=TILE_SECONDS)
             if not state["ok"]:
                 raise control.Trouble(state["error"], "no_engine", 503)
             self.last_tile = short(state)

@@ -135,6 +135,17 @@ def ui_stop_with_people(rig):
     expect(server.told("state")["state"] == "stopped" and server.game() is None, "a game process still runs")
 
 
+@check("ui-next-map", "During a match the next map is picked, waits until everyone has left, and then plays. Nobody has to watch for that moment", BOTH, limit=300)
+def ui_next_map(rig):
+    server = rig.server(stub=True)
+    server.play(4, state=1)
+    server.start().ready()
+    before = server.game()["pid"]
+    browse(rig, server, "next-map", {"everyone leaves": lambda: server.play(0)}, map="_2x3_Ripple_2vs2_DEST")
+    server.becomes("lobby")
+    expect(server.game()["pid"] != before and server.settings()["Map"] == "_2x3_Ripple_2vs2_DEST", f"variables.ini has {server.settings()}")
+
+
 @check("ui-prepared", "A stopped server gets another map and starts with it, in one press", BOTH)
 def ui_prepared(rig):
     server = rig.server().start().ready()

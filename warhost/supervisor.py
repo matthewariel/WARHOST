@@ -128,6 +128,10 @@ class Parts:
     def versions(self, new):
         return dict(mods.split(new.mods))
 
+    def shown_mods(self):
+        """Every mod the page has a row for."""
+        return [*self.catalog.mods, *(mod for mod, _ in mods.split(ini.read(self._variables())[0].get("ModList", "")))]
+
     def look_again(self, wanted):
         about = {mod: dict(self.memory.mods.get(mod, {})) for mod in wanted}
         return self.job(lambda called_off: mods.look_again(self.steam(called_off), wanted, about), "checked")

@@ -1,10 +1,10 @@
 // The bar that never leaves the screen: the open server, how it is, and one large Start or Stop.
-import { byId, glyph, h, people, setText } from "./dom.js";
+import { byId, calmMotion, glyph, h, setText } from "./dom.js";
 import { mapOf } from "./catalog.js";
 import { facing, isDirty, isResting, isRestarting, isUp, nameOf, page, playersIn, stateOf } from "./servers.js";
 import { nameSaysMap, sizeWords } from "./settings.js";
 import { fillButton } from "./tiles.js";
-import { STEP_WORDS, dockerPage, mainAct, stepOf, wordsOf } from "./words.js";
+import { STEP_WORDS, dockerPage, mainAct, stepOf, stillIn, wordsOf } from "./words.js";
 
 let key = "", acts = {};
 const bigButton = h("button", { class: "big", id: "go-big", type: "button", on: { click() { acts.press(page.current, bigButton); } } });
@@ -13,6 +13,10 @@ const bigButton = h("button", { class: "big", id: "go-big", type: "button", on: 
 export function buildStrip(actions) {
   acts = actions;
   byId("stop-now-s").addEventListener("click", () => acts.stopNow(page.current));
+  byId("to-slips").addEventListener("click", () => {
+    const top = byId("slips").getBoundingClientRect().top + scrollY - byId("strip").offsetHeight;
+    scrollTo({ top, behavior: calmMotion.matches ? "instant" : "smooth" });
+  });
 }
 
 export function focusStrip() {
@@ -25,7 +29,7 @@ export function mapCaption(server) {
   if (state === "starting") return "Map loading";
   if (state === "stopping") return "Map";
   if (isUp(server)) return "Map now playing";
-  if (isResting(server)) return "Ready to start with";
+  if (state === "stopped") return "Ready to start with"; // one that could not start is anything but ready
   return "Set up with";
 }
 
@@ -70,6 +74,7 @@ export function renderStrip() {
   stateBox.className = "state " + (words.look === "live" ? "is-up" : words.look === "bad" ? "is-down" : "");
   stateBox.replaceChildren(glyph(words.glyph), h("span", { class: "word" }, words.word));
   cell.classList.toggle("drain", draining);
+  byId("to-slips").hidden = words.look !== "bad";
   sub.classList.toggle("bare", !words.long && !words.seats);
   sub.replaceChildren(
     ...(words.seats ? [h("span", { class: "only-s" }, draining ? "" : words.seats + (state === "match" ? ", " : ""))] : []),
@@ -85,7 +90,7 @@ export function renderStrip() {
   byId("srv-map").parentElement.classList.toggle("mute", !settings.map || nameSaysMap(name, map)); // the name already says it
 
   byId("drain-row").hidden = !draining;
-  setText(byId("drain-n"), people(inside || 0) + " still in. New people can still join.");
+  setText(byId("drain-n"), stillIn(server) + ". New people can still join.");
   byId("stop-now-s").disabled = Boolean(server.doing);
 
   const box = byId("acts-main"), hadFocus = box.contains(document.activeElement);

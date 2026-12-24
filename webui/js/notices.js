@@ -1,10 +1,10 @@
 // The slips above the maps: what is wrong, what waits for the next start, and what somebody should know.
 import { byId, glyph, h, joinNames, people } from "./dom.js";
-import { modName } from "./catalog.js";
-import { press, stopNow, wantRestart } from "./actions.js";
-import { cannotGetOnline, isDirty, isRestarting, isUp, page, playersIn, stateOf } from "./servers.js";
+import { mapOf, modName } from "./catalog.js";
+import { openServer, press, restartWhenEmpty, startWithout, stopNow, wantRestart } from "./actions.js";
+import { cannotGetOnline, draft, isDirty, isRestarting, isUp, keepRunning, nameOf, page, playersIn, servers, stateOf } from "./servers.js";
 import { differences, isOn, settingsFrom } from "./settings.js";
-import { dockerPage, place, timeOf } from "./words.js";
+import { dockerPage, momentOf, place, secondOf } from "./words.js";
 
 let key = "";
 
@@ -12,23 +12,51 @@ const list = (...items) => h("ul", {}, items.filter(Boolean).map((text) => h("li
 const button = (id, text, solid, action, off) => h("button", { class: "btn" + (solid ? " solid" : ""), type: "button", id, disabled: Boolean(off), on: { click: action } }, text);
 const restartButton = (server, id, solid) => button(id, "Restart now", solid, (e) => wantRestart(server, "plain", e.currentTarget), server.doing || server.uncertain || isRestarting(server));
 
+const details = (text) => h("details", {}, h("summary", {}, "Details"), h("p", {}, text));
+
 function contactLost() {
   return { key: "lost", bad: true, title: "This page has lost contact with WARHOST.",
-    body: () => h("p", {}, "Your game servers run on without this page. What you see may be old, so nothing can be changed until WARHOST answers. The page keeps trying by itself.") };
+    body: () => h("p", {}, "Your game servers run on without this page. What you see may be old, and nothing can be saved until WARHOST answers. The page keeps trying by itself.") };
+}
+
+function whereToLook(server) {
+  const container = server.container || "this container";
+  return "To see more: in " + place() + (page.host === "docker" ? " look at the log of " + container + "." : " open Docker, click " + container + " and choose Logs.");
+}
+
+// The mod that WARHOST could not look up, by its name.
+const faulty = (server) => server.full && server.full.problem_mod ? modName(server.full.problem_mod) : "one of the mods";
+
+// [what happened in one sentence, what to do]. Without a sentence, the one of the server says it best.
+function whyItIsDown(server) {
+  const { problem_code: code, starts_again_at: again } = server.now;
+  if (code === "ended" && again) return ["It starts again at " + secondOf(again) + ". You do not have to do anything.", ["If it keeps ending, it stays off after the third time."]];
+  if (code === "ended") return ["That was the third time within 10 minutes, so it stays off now.", ["Undo what you changed last, such as a new mod or another map, and press Start.", whereToLook(server)]];
+  if (code === "mod") {
+    return ["WARHOST could not read " + faulty(server) + " on Steam, so it does not know which version your players need.",
+      [mapOf(draft(server).map).unknown ? "Switch it off on the Mods tab and pick another map, because this one may come from that mod." : "If only Steam is away for a moment, press Start to try again."]];
+  }
+  return [null, code === "port" || !code ? [whereToLook(server)] : []];
 }
 
 function cannotStart(server) {
-  const { problem, problem_code: code, starts_again_at: again, since } = server.now, ended = code === "ended", unsaved = Boolean(server.base) && isDirty(server);
-  const container = server.container || "this container";
-  return { key: ["failed", problem, code, again, unsaved, Boolean(server.doing)].join(), bad: true,
-    title: ended ? "The game server ended by itself at " + timeOf(since) + "." : "This server could not start.",
-    body: () => [h("p", {}, problem), list(
-      again && !ended ? "WARHOST looks again every 30 seconds and starts the server by itself once that is over."
-        : again ? "You do not have to do anything. If it keeps ending, it stays off after the third time." : ended ? "Start it again. Most of the time that is all it needs." : null,
-      ended ? "If it ends again, switch off the mod you added last and try once more." : code === "mod" ? "Switch that mod off on the Mods tab, or pick another map." : null,
-      ended || code === "port" || !code ? "To see more: in " + place() + (page.host === "docker" ? " look at the log of " + container + "." : " open Docker, click " + container + " and choose Logs.") : null)],
+  const { problem, problem_code: code, starts_again_at: again, since } = server.now, unsaved = Boolean(server.base) && isDirty(server), off = server.doing || server.conflict;
+  const [text, lines] = whyItIsDown(server), mod = code === "mod" && server.full && server.full.problem_mod;
+  const start = button("slip-start", unsaved ? "Save and start" : again ? "Start it now" : "Start again", true, (e) => press(server, e.currentTarget), off);
+  // Its map may be in the mod, and then the server would start without a map.
+  const canGoWithout = mod && server.base && isOn(server.draft, mod) && !mapOf(server.draft.map).unknown;
+  return { key: ["failed", problem, code, momentOf(since), again, unsaved, Boolean(off), canGoWithout, mod].join(), bad: true,
+    title: code === "ended" ? "The game server ended by itself " + momentOf(since) + "." : "This server could not start.",
+    body: () => [h("p", {}, text || problem), list(...lines), text ? details(problem) : null],
     // On a phone the strip has no room for the second button.
-    acts: () => [again ? button("slip-off", "Leave it off", false, () => stopNow(server), server.doing) : "", button("slip-start", unsaved ? "Save and start" : again ? "Start it now" : "Start again", true, (e) => press(server, e.currentTarget), server.doing || server.conflict)] };
+    acts: () => [again ? button("slip-off", "Leave it off", false, () => stopNow(server), server.doing) : "",
+      canGoWithout ? button("slip-fix", unsaved ? "Switch it off, save and start" : "Switch it off and start", true, () => startWithout(server, mod), off) : mod ? "" : start].filter(Boolean) };
+}
+
+// The server runs, and a restart it was asked for could not be made.
+function notRestarted(server) {
+  const { problem, problem_code: code } = server.now, text = code === "mod" ? "WARHOST could not read " + faulty(server) + " on Steam, so the server goes on as it is." : problem;
+  return { key: "refused" + text + problem, bad: true, title: "The restart was not made.", body: () => [h("p", {}, text), text === problem ? null : details(problem)] };
 }
 
 function cannotBeFound(server) {
@@ -51,22 +79,32 @@ function silent(server) {
     body: () => h("p", {}, "Its game server may well be running. If this stays for more than a minute, restart " + (server.container || "its container") + " " + dockerPage() + ".") };
 }
 
-// One notice and one button for everything that waits for a restart.
+// One notice for everything that waits for a restart.
 function waitingFor(server) {
   const { full } = server;
   if (!full || !isUp(server) || !full.running || server.now.stops_when_empty) return null;
   const waiting = differences(settingsFrom(full.running), settingsFrom(full.saved)).map(({ text }) => text);
   for (const mod of full.mods) if (mod.on && mod.mode === "pin" && mod.running && mod.pinned && mod.running !== mod.pinned) waiting.push(modName(mod.id) + ": version " + mod.running + " to " + mod.pinned);
-  const news = full.mods.filter((mod) => mod.pending && isOn(server.draft, mod.id)).map((mod) => modName(mod.id) + " " + mod.latest);
-  if (!waiting.length && !news.length) return null;
-  const inside = playersIn(server), match = stateOf(server) === "match";
+  const news = full.mods.filter((mod) => mod.pending && isOn(server.draft, mod.id)).map((mod) => modName(mod.id) + " " + mod.latest), asked = full.restart_asked;
+  if (!waiting.length && !news.length && !asked) return null;
+  const inside = playersIn(server), match = stateOf(server) === "match", byItself = server.now.restarts_when_empty;
   const now = inside ? " " + people(inside) + (inside === 1 ? " is" : " are") + (match ? " in the match now." : " in the lobby now.") : "";
-  const itself = server.now.restarts_when_empty ? "It restarts once everyone has left."
+  const itself = byItself ? "It restarts once everyone has left."
     : server.now.counts_ai ? "Restart it when it suits you. WARNO counts the AI like people, so WARHOST cannot tell when nobody is in." : "The next start brings it.";
-  const title = waiting.length ? "Waiting for the next start." : joinNames(news) + (news.length > 1 ? " are out." : " is out.");
-  const text = waiting.length ? [...waiting, ...news.map((one) => one + " is out")].join(". ") + "." : itself;
-  return { key: ["waiting", title, text, now, server.doing, server.uncertain, isRestarting(server)].join(), title, 
-    body: () => h("p", {}, text, !waiting.length && server.now.restarts_when_empty ? h("span", { class: "only-l" }, now) : null), acts: () => [restartButton(server, "slip-restart", false)] };
+  const title = waiting.length ? "Waiting for the next start." : news.length ? joinNames(news) + (news.length > 1 ? " are out." : " is out.") : "A restart is planned.";
+  const text = waiting.length ? [...waiting, ...news.map((one) => one + " is out")].join(". ") + "." + (byItself ? " " + itself : "") : itself;
+  const off = server.doing || server.uncertain || isRestarting(server);
+  const wait = asked ? button("slip-keep", "Call it off", false, () => keepRunning(server), off)
+    : inside > 0 && !byItself ? button("slip-later", "Restart when everyone has left", false, () => restartWhenEmpty(server, "plain"), off) : null;
+  return { key: ["waiting", title, text, now, off, wait && wait.id].join(), title,
+    body: () => h("p", {}, text, byItself ? h("span", { class: "only-l" }, now) : null), acts: () => [wait, restartButton(server, "slip-restart", false)].filter(Boolean) };
+}
+
+// What a command on another server's tile led to, while the open one stays open because of its unsaved changes.
+function saidElsewhere(server) {
+  const { title, text } = server.told;
+  return { key: "elsewhere" + server.port + title + text, bad: !/were saved/.test(title), title: nameOf(server) + ": " + title, body: () => h("p", {}, text),
+    acts: () => [button("slip-close-" + server.port, "Close", false, () => { server.told = null; renderNotices(); }), button("slip-open-" + server.port, "Open it", true, () => openServer(server))] };
 }
 
 export function renderNotices() {
@@ -76,14 +114,16 @@ export function renderNotices() {
   if (state === "no_answer") slips.push(silent(server));
   if (server.told) {
     const told = server.told;
-    slips.push({ key: "told" + told.title + told.text, bad: !/were saved/.test(told.title), title: told.title, body: () => h("p", {}, told.text),
+    slips.push({ key: "told" + told.title + told.text, bad: !/were saved/.test(told.title), title: told.title, body: () => [h("p", {}, told.text), told.details ? details(told.details) : null],
       acts: server.uncertain ? null : () => [button("slip-close", "Close", false, () => { server.told = null; renderNotices(); byId("srv-name").focus({ preventScroll: true }); })] });
   }
   if (state === "failed") slips.push(cannotStart(server));
   else if (server.now.problem_code === "settings" && server.now.problem) slips.push(folderTrouble(server));
+  else if (isUp(server) && server.now.problem && !cannotGetOnline(server)) slips.push(notRestarted(server));
   if (cannotGetOnline(server)) slips.push(cannotBeFound(server));
   const waiting = waitingFor(server);
   if (waiting) slips.push(waiting);
+  slips.push(...servers.filter((other) => other !== server && other.told).map(saidElsewhere));
 
   const now = server.port + slips.map((slip) => slip.key + Boolean(slip.acts)).join("#");
   if (now === key) return;

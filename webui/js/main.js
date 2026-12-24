@@ -52,6 +52,16 @@ function render() {
     return;
   }
   byId("room").hidden = false;
+  holdStill(draw);
+  announce();
+  hangWall();
+  trackLayers();
+  writeAddress();
+  keepDrafts();
+  rememberHost();
+}
+
+function draw() {
   byId("signout").hidden = !page.password;
   document.body.classList.toggle("waking", page.waking);
   document.body.classList.toggle("unread", !page.current.base); // its settings are still on their way
@@ -65,12 +75,19 @@ function render() {
   if (page.tab === "rules") renderRules();
   renderSaveBar();
   renderQuestion();
-  announce();
-  hangWall();
-  trackLayers();
-  writeAddress();
-  keepDrafts();
-  rememberHost();
+}
+
+// Notices and notes come and go above the maps. For somebody who is down among them, nothing may move. Whoever sees the
+// beginning of the tabs still sees the notice come. The browser's own way (overflow-anchor) hides it, so that is off in app.css.
+let heldServer = null;
+function holdStill(change) {
+  const table = byId("table"), before = table.getBoundingClientRect().top, isAmong = !table.hidden && before < byId("strip").getBoundingClientRect().bottom - 60;
+  change();
+  if (isAmong && heldServer === page.current && !table.hidden) {
+    const by = table.getBoundingClientRect().top - before;
+    if (Math.abs(by) > 1) scrollBy({ top: by, behavior: "instant" });
+  }
+  heldServer = page.current;
 }
 
 // Before the very first answer. Said only when it takes long enough to wonder.

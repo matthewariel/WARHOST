@@ -24,6 +24,18 @@ GROUPS = (
 # Change all three together when the lists are re-read after a game update.
 GAME = {"update": "Nemesis #9", "version": "217301", "checked": "2026-12-24"}
 
+# The game build each mod was made for: ModGenVersion in its Config.ini, read 2026-12-23. The page shows this until Steam was asked.
+BUILT_FOR = {
+    "3811913066": "201602",
+    "3363584349": "217301",
+    "3474588989": "217301",
+    "3705706772": "217301",
+    "3415339374": "217301",
+    "3762638679": "217301",
+    "3595948209": "201602",
+    "3388575848": "217301",
+}
+
 # Steam Workshop "Created by" names, read 2026-10-11. A missing id stays blank.
 AUTHORS = {
     "3811913066": "Zim",
@@ -103,6 +115,7 @@ def gameplay_mods(readme):
                 "author": AUTHORS.get(mod_id, ""),
                 "id": mod_id,
                 "modList": pins[0] if pins else mod_id,
+                "builtFor": BUILT_FOR.get(mod_id, ""),
                 "modTags": tags[0] if tags else "",
                 "tagsWithMapPack": tags[1] if len(tags) > 1 else "",
             }
@@ -155,6 +168,7 @@ def catalog(readme):
                 "name": matched[0],
                 "author": AUTHORS.get(matched[1].split("/", 1)[0], ""),
                 "modList": matched[1],
+                "builtFor": BUILT_FOR.get(matched[1].split("/", 1)[0], ""),
                 "modTags": matched[2],
                 "scenarios": scenarios,
             }
