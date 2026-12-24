@@ -24,7 +24,7 @@ Return:
 
 - The `libraries`, `on_disk`, `unchanged`, and `readme_only` lines.
 - Every mod block the script printed. Those blocks are the bulk update. Do not shorten a scenario list.
-- One line on what the parent should edit when the user asked to apply the report: `README.md` for the mod table and scenario spoilers, `docs/INSTALL-UNRAID.md` for the version pairs, `docs/ARCHITECTURE.md` for the recorded `Version` values. Map-pack tags in those docs stay `Maps-Scenarios` when the script prints `readme_tags: Maps-Scenarios`. Any other `tag_string` is the hyphen form of `TagList` in file order.
+- One line on what the parent should edit when the user asked to apply the report: `README.md` for the mod table and scenario spoilers, `webui/make_catalog.py` for the version pairs and counts, `docs/EVIDENCE.md` for the dated `Version` values. Map-pack tags in those docs stay `Maps-Scenarios` when the script prints `readme_tags: Maps-Scenarios`. Any other `tag_string` is the hyphen form of `TagList` in file order.
 - Remaining uncertainty: a live server has not used new scenario IDs, and an author can increment `Version` after this read.
 
 No transcripts. Do not restate the repository.
