@@ -128,6 +128,26 @@ WRITTEN = {
         "- Switching on a mod from the WebUI's lists while Steam cannot be reached no longer stops the container. It starts on the version the image knows and checks again on the next start.\n"
         "- The list of modded maps can be scrolled on laptop screens."
     ),
+    "v1.30": (
+        "**The page**\n"
+        "- The page is new. It shows up to five servers on one machine, each with its own Start and Stop. The address stays the same.\n"
+        "- A server you stop there stays stopped, also after an update or a reboot of Unraid. If people are in, the page asks first and can wait until everyone has left.\n"
+        "- Maps are drawn, and you can search them or narrow them by size, rule, and map pack. The drawings are WARHOST's own, not pictures from the game. The six map packs show their zones and starting sides. For most base-game maps the zones are still missing.\n"
+        "- A password is optional: the new field WebUI Password. The same password on all servers means one sign-in for 30 days. Without one, anybody in your home network can open the page, as before. An existing container does not get the field by itself. The install guide shows how to add it.\n"
+        "\n**Mods**\n"
+        "- Mods keep themselves up to date. WARHOST looks on Steam about every 30 minutes, and when a mod has a new version, the server restarts by itself once nobody has been in for 2 minutes. It never does that with people in, or on a server with AI players.\n"
+        "- You can pin a mod to one version on the page. A number you typed into variables.ini is a pin, as before.\n"
+        "- When the version of a mod cannot be looked up and none is known, the page stays up, so you can switch that mod off.\n"
+        "\n**The server**\n"
+        "- Save and restart looks at the new settings first. If they cannot start, the running server goes on and the page says why.\n"
+        "- A game server that crashes is started again. After three crashes within 10 minutes it stays off until you press Start.\n"
+        "- A lobby against AI now opens with its AI players. One that was saved on the old page opened without them. To repair it, change something on the page and press Save and restart.\n"
+        "- An idle server needs far less CPU: 0.4 % of one core instead of 6.8 % in our measurement.\n"
+        "- 17 more map setups: the Destruction ones of the Tropic Storm maps, and nine of the Helbe pack.\n"
+        "\n**At the update**\n"
+        "- Every container restarts once. Name, map, mods, and pins stay. To go back, set Repository to ghcr.io/matthewariel/warhost:1.22. Your settings work there too, but that version knows no password and no Stop.\n"
+        "- The file .warhost-status is no longer in the settings folder, so the disk can sleep. It is now /run/warhost/status inside the container."
+    ),
 }
 
 REQUIRED = {
@@ -154,6 +174,7 @@ REQUIRED = {
     "v1.20": "ghcr.io/matthewariel/warhost",
     "v1.21": "Workshop mods update again",
     "v1.22": "[EU] Friday Night",
+    "v1.30": "WebUI Password",
 }
 
 

@@ -38,7 +38,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-10-13 Claude handoff effort is set per task: routine calls use `medium`, `/slop-review` uses `high`.
 - 2026-10-13 The image workflow does not set package visibility: `warhost` is set to Public by hand, once.
 - 2026-10-14 The publish writes the next release summary before merging: `/publish` does not merge while the text for the next number is missing.
-- 2026-10-31 Choosing a map fills a full minimum: the page of 1.30 fills only Max players and Team size, see the note.
+- 2026-10-31 Choosing a map fills a full minimum: Max players, Team size and Minimum players come from the map, and stay editable.
 - 2026-10-31 Each server has a WebUI Port: the page listens on `WEB_PORT`; unset means Game Port plus 1000.
 - 2026-11-05 The image installs python3: Eugen's image no longer has it.
 - 2026-11-06 Dedicated server status in the log: `-statusfile` gives the log its lobby line.
@@ -56,6 +56,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-24 The page only passes on: no rights and no rules of its own; one sign-in covers all servers on a machine.
 - 2026-12-24 What passes by itself needs nobody, and what is unclear stays off: a taken port and a full disk are waited out; an unreadable `warhost.json` means stopped.
 - 2026-12-24 Nothing gets a name before it is tested: build once, run the lab on that image, then move `:dev` or `:latest`.
+- 2026-12-24 The guides say what a host does, and nothing else: the flash-drive commands are only in the install guide; the page's password is an optional, masked field.
 - 2026-12-24 One page for all servers, drawn by us: up to five servers, our own map drawings, five looks, and nothing saved over somebody else's changes.
 
 ## 2026-10-09 — Wrap Eugen's image
@@ -256,17 +257,15 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 **Reason:** The minimum starts the countdown. It had stayed at 2 for every map, also for a 10v10.
 
-**Note, 2026-12-24:** The page of 1.30 sets the first two and only lowers a minimum that is too large (`pickMap` in `webui/js/settings.js`). No later entry decides that.
-
 ## 2026-10-31 — Each server has a WebUI Port
 
-**Decision:** WebUI Port (`WEB_PORT`) is under Game Port, default `11400`. Unset, the page listens on the Game Port plus 1000. A value that is no port, or equals the Game Port, means no page, and the game still starts. `11400` beside another Game Port warns and is tried.
+**Decision:** WebUI Port (`WEB_PORT`) is under Game Port, default `11400`. Unset, the page listens on the Game Port plus 1000. A value that is no port, or equals the Game Port, means no page, and the game still starts. `11400` beside another Game Port is tried like any other.
 
 **Reason:** Unraid's Docker button does not follow a variable on host networking, so the port has to be something the operator can see and set.
 
 ## 2026-11-05 — The image installs python3
 
-**Decision:** The Dockerfile installs Debian's `python3`. `wget` and `sha256sum` still come from Eugen's image.
+**Decision:** The Dockerfile installs Debian's `python3`. Since 1.30 it also names `wget`, the certificates, and the time zones, which Eugen's image has today.
 
 **Reason:** Eugen's image of 2026-11-04 came without `python3` and [broke the build](https://github.com/matthewariel/WARHOST/actions/runs/42047508017).
 
@@ -372,3 +371,9 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** The page shows every WARHOST server of the machine with its own Start or Stop, and one of them in full. It opens on the server its container belongs to. Maps are sheets drawn by us from the game's map data, with zones, their values, and both starting sides. A map without a sheet is a sketch that says so. No picture from the game is in the page, the repository, or the image. It is standard HTML, CSS, and JavaScript modules, without a framework, a build step, or anything from the internet. When somebody else has saved meanwhile, the page shows both sides and the owner chooses. Players against AI has no number for people or computer players.
 
 **Reason:** The owner mostly has all servers stopped and starts one of a few prepared ones. He knows a map by its look and wants its zones. The home network may have no internet, and somebody else must be able to take the page over. Eugen's server has no number of computer players and fills the whole lobby, and the page of v1.22 offered numbers that did not do what they said ([EVIDENCE.md](EVIDENCE.md#computer-players-on-the-real-server)).
+
+## 2026-12-24 — The guides say what a host does, and nothing else
+
+**Decision:** `README.md` and `docs/INSTALL-UNRAID.md` are for people who run a server. They say each fact once and leave out internals and what older versions did. The flash-drive commands are only in the install guide. The form has **WebUI Password** (`WEB_PASSWORD`) right after WebUI Port: optional, empty, and masked.
+
+**Reason:** The same port rules stood in the form, the README, and the guide several times. The password is masked although the Eugen key is not, because nobody has to compare it between servers. A default would be the same on every new server.

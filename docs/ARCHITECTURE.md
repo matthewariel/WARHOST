@@ -18,7 +18,7 @@ WARHOST puts a settings wrapper and a web page around Eugen Systems' official WA
 
 The `Dockerfile` builds on `eugensystems/warno:latest` and adds:
 
-- Debian's `python3`
+- Debian's `python3`, and by name `wget`, `ca-certificates`, and `tzdata`, which Eugen's image has today
 - [DepotDownloader 3.4.0](https://github.com/SteamRE/DepotDownloader/releases/tag/DepotDownloader_3.4.0) (GPL-2.0), checked by SHA-256, in `/opt/depotdownloader`
 - `entrypoint-unraid.sh`, `warhost/`, and `webui/`, writable by root only
 - the user `warhost-web` for the page
@@ -78,7 +78,7 @@ A start of the game server checks the Game Port, looks up the mods, writes the s
 | `*.bak` | the file before the last save |
 | `warhost-workshop-versions.txt` | the mod numbers of the last start, see [Workshop mods](#workshop-mods) |
 | `warhost.json` | what WARHOST has to remember: stopped or running, pins, what is known of the mods, restarts of the last day, the other servers. `warhost/memory.py` lists the fields |
-| `.warhost-status.log`, `.1` | changes of the lobby line, up to 1 MB each |
+| `.warhost-status.log`, `.1` | changes of the lobby line with their local time, up to 1 MB each |
 
 The first lobby is `SEED` in `warhost/lobby.py`, the same as `samples/variables.ini.example`: Hesse 2v2 Conquest, no mods.
 
@@ -111,7 +111,7 @@ Eugen documents a [status file](https://hub.docker.com/r/eugensystems/warno) wit
 
 WARHOST passes `-statusfile=/run/warhost/status`, inside the container, so that the owner's disks can sleep. Where that folder cannot be written the file is `.warhost-status` in the settings folder. An owner's own `-statusfile` argument is kept, and that file is watched.
 
-The wrapper reads it every 5 seconds and prints a line when it changes, and again every 5 minutes. Only changes go into `.warhost-status.log`. A file that has not moved for 30 seconds gives one warning.
+The wrapper reads it every 5 seconds and prints a line when it changes, and again every 5 minutes. Only changes go into `.warhost-status.log`. A file that has not moved for 30 seconds gives one warning. So does a matchmaking that has not answered for a minute, and the log says when it is back.
 
 The server's output goes into the container log byte for byte. `warhost/output.py` reads along for matchmaking, the open lobby, and `Fatal error`.
 
