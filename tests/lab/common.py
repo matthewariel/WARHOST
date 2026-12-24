@@ -12,6 +12,10 @@ class Failed(AssertionError):
     """WARHOST did not do what the check expects."""
 
 
+class TooLong(Failed):
+    """The whole check ran out of time."""
+
+
 class Infra(Exception):
     """The lab itself could not work: Docker, an image, the browser."""
 

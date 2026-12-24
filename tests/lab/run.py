@@ -16,16 +16,12 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 import checks  # noqa: E402
-from common import PATIENCE, Failed, Infra  # noqa: E402
+from common import PATIENCE, Failed, Infra, TooLong  # noqa: E402
 from rig import REPO, Rig, docker  # noqa: E402
 
 # 1.20 is the release whose mods stopped updating. The digest keeps the upgrade checks on that exact image.
 UPGRADE_FROM = "ghcr.io/matthewariel/warhost:1.20@sha256:ac820b8bb43fcfbbd47b6b445f8e1dbe5c3cd7948471ffa9c323d58e34cf4a83"
 WORDS = {"pass": "PASS ", "fail": "FAIL ", "known": "KNOWN", "infra": "INFRA", "skip": "SKIP "}
-
-
-class TooLong(Failed):
-    pass
 
 
 class Stopped(BaseException):
@@ -45,12 +41,10 @@ def git(*args):
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def image_facts(ref, pull):
-    """What exactly is being tested. A missing image is pulled only when the lab may do so."""
+def image_facts(ref):
+    """What exactly is being tested. An image that is not on this machine is pulled first."""
     text = docker("image", "inspect", ref, check=False)
     if not text.startswith("["):
-        if not pull:
-            raise Infra(f"image {ref} is not on this machine. Build or pull it first")
         docker("pull", "-q", ref, timeout=900)
         text = docker("image", "inspect", ref)
     facts = json.loads(text)[0]
@@ -166,9 +160,9 @@ def main():
     rig, chosen, broken = None, [], ""
     try:
         chosen = pick(options.suite, options.only)
-        report["image"] = image_facts(options.image, pull=True)
+        report["image"] = image_facts(options.image)
         if any(item.needs_old for item in chosen):
-            image_facts(options.upgrade_from, pull=True)
+            image_facts(options.upgrade_from)
         revision = report["image"]["revision"]
         if revision and revision != report["git"]["commit"]:
             report["warnings"].append(f"The image was built from {revision[:12]}, not from the commit this lab is at.")

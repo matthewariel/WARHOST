@@ -17,7 +17,7 @@ import subprocess
 import time
 
 import page
-from common import PATIENCE, Failed, Infra, expect, wait_for
+from common import PATIENCE, Failed, Infra, TooLong, expect, wait_for
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -132,6 +132,8 @@ print(" ".join(out))
         """Around the part that fails today. It turns the check red when that part starts to work."""
         try:
             yield
+        except TooLong:
+            raise
         except Failed as problem:
             self.known = f"{reason} ({problem})"
             return
