@@ -89,6 +89,9 @@ print(json.dumps(seen))
     expect("/proc/1/cmdline" in seen and any(name.endswith("variables.ini") for name in seen), f"the look around as the page's user saw too little to show anything: {list(seen)}")
     for where, text in seen.items():
         clean(text, f"{where}, which the page's user can read")
+    given = server.given(process["pid"])
+    expect("webui/server.py" in given and f"WARHOST_WEB_PORT={server.web_port}" in given, f"the page was started with {given}")
+    clean(given, "what the page was started with")
     server.stop()
     clean(server.logs(), "the container log")
     for name in server.files():

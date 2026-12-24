@@ -62,13 +62,17 @@ The released images were run on 2026-12-23, the ones broken on purpose on 2026-1
 | broken on purpose | People and the computer change sides in a lobby against AI, as in v1.22 | `players-vs-ai` |
 | broken on purpose | The page keeps its root rights | `page-has-no-rights` |
 | broken on purpose | The start line shows the whole dedicated key | `secrets` |
+| broken on purpose | The page is given the WebUI password itself | `secrets` |
+| broken on purpose | A sign-in is good for one server only | `one-sign-in`, `sign-in` |
+| broken on purpose | Without a password the page answers to a name on the internet | `host-rule` |
+| broken on purpose | An update forgets the servers whose container is off | `neighbour-off` |
 | broken on purpose | A stop is not passed on to the game server | `stop`: killed after 10 seconds |
 | broken on purpose | Every number in `ModList` counts as typed, as in v1.20 | `mods-follow-steam` |
 | broken on purpose | The time spent waiting for a Steam that hangs is not counted, so one start waits for it twice | `new-mods-steam-hangs` |
 | broken on purpose | The log says nothing about a game process that died | `game-dies-no-page` |
-| broken on purpose | The map lists do not scroll | `ui-lists` |
+| broken on purpose | The map lists do not scroll | `ui-lists`, with the page of v1.22. Left out until the browser checks are back |
 
-`python3 tests/lab/prove.py --image REF` breaks copies of the image in those fifteen ways again and fails when the lab misses one. Run it after changing a check.
+`python3 tests/lab/prove.py --image REF` breaks copies of the image in those nineteen ways again and fails when the lab misses one. Run it after changing a check, without `LAB_PATIENCE`: a doubled limit hides the start that waits twice.
 
 ## The page's backend
 

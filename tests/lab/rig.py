@@ -296,6 +296,10 @@ class Server:
     def python(self, code, user="0:0"):
         return self.exec("python3", "-I", "-", stdin=code.encode(), user=user)
 
+    def given(self, pid):
+        """The command line and the variables a process was started with. The kernel shows those of the page to nobody without extra rights."""
+        return docker("exec", "--privileged", self.container, "sh", "-c", f"tr '\\0' '\\n' < /proc/{pid}/cmdline; tr '\\0' '\\n' < /proc/{pid}/environ")
+
     def processes(self):
         return json.loads(self.python((HERE / "inside.py").read_text()))
 
