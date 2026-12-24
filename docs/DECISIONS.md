@@ -59,6 +59,7 @@ Durable choices for this repository. Dates are the commit date or the day the de
 - 2026-11-10 GitHub account is matthewariel: the image is `ghcr.io/matthewariel/warhost`; the rebuild workflow uses the repository owner; a container still on `suchamoneypit` must change repository.
 - 2026-11-10 Releases are published as matthewariel: the release workflow uses the `RELEASE_TOKEN` secret, and the Releases page names that account. The tag ref is pushed with the workflow credential.
 - 2026-12-23 A looked-up mod version is not a pin: every start checks each mod on Steam again; only a number WARHOST did not write is kept as typed.
+- 2026-12-23 The test lab runs the real server offline: `scripts/lab.sh` tests one image as an owner uses it, page included; checks say what WARHOST does, not how.
 - 2026-12-21 One moved image at the old name: `ghcr.io/suchamoneypit/warhost:latest` gets one hand-pushed image that prints the move, then starts WARHOST; it is not kept updated.
 
 ## 2026-10-09 — Wrap Eugen's image
@@ -396,3 +397,9 @@ Durable choices for this repository. Dates are the commit date or the day the de
 **Decision:** A start resolves every mod WARHOST follows, not only bare ids. `id/Version` in `variables.ini` counts as followed when `warhost-workshop-versions.txt` holds the same number for that id without the word `pin`. Any other number is the operator's pin: it is written as typed, its current Version is looked up only to warn, and its cache line ends in `pin`. Save and restart in the WebUI writes plain ids even when nothing else changed. This updates "Workshop Version read at container start."
 
 **Rationale:** The start wrote the number it had looked up into `variables.ini`, and the next start read that number as a pin, so a mod was looked up once and never again. On 2026-12-23 a live server still listed Ramstein `3705706772/9` while Steam had Version 14, and its log showed two starts without a lookup. The page compared plain ids with plain ids, so an unchanged Save and restart did not help either. The cache file already held the evidence of who wrote the number, so existing installs correct themselves without a new file, and v1.20 can still read the file after a rollback.
+
+## 2026-12-23 — The test lab runs the real server offline
+
+**Decision:** `scripts/lab.sh --image REF` starts the image with Eugen's real `warno-server`, the placeholder login, and a fake Steam, on a Docker network that has no way out, and drives the page in a real browser. Checks describe what an owner gets and never how the code does it. What knows today's page sits in `tests/lab/page.py` and `tests/ui/page-object.mjs`; what knows how WARHOST asks Steam sits in the class `Steam` in `tests/lab/rig.py` and in `tests/lab/fakes/`. A check that WARHOST fails today is marked `known_broken` and turns red when it starts to pass. `.github/workflows/lab.yml` runs the release suite on pull requests and work branches. It does not block a publish yet.
+
+**Rationale:** `tests/entrypoint_test.sh` and `webui/test_page.sh` never start the game server, so they could not see mods that stopped updating in v1.20 or a server name that ends `warno-server`. The start script will be ported and the page redesigned, and only checks that judge the old and the new code alike can show that nothing was lost on the way. An offline server never has players, so the few checks about players use a stand-in, and the check `stub-matches-real` compares its status file with the real one.
