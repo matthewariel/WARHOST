@@ -9,6 +9,7 @@ import subprocess
 import time
 
 from warhost import folder, programs
+from warhost.form import without_secrets
 from warhost.log import say
 
 APP = "1611600"
@@ -25,6 +26,7 @@ class Steam:
 
     def __init__(self, form, environment, pause):
         self.settings, self.pause = form.settings, pause
+        self.environment = without_secrets(environment)
         self.path = environment.get("PATH", os.defpath)
         # WARHOST_STEAM_PATIENCE is a test seam, not a form field.
         self.left = float(environment.get("WARHOST_STEAM_PATIENCE") or PATIENCE)
@@ -54,7 +56,8 @@ class Steam:
         if self.silent or not wget:
             return ""
         command = ["wget", "-q", "-T", "15", "-t", "2", "-O", "-", "--post-data", f"itemcount=1&publishedfileids%5B0%5D={mod}", DETAILS]
-        status, reply = self._run(command, min(QUESTION, max(5, self.left)), mod, waits, executable=wget, errors=subprocess.DEVNULL)
+        status, reply = self._run(command, min(QUESTION, max(5, self.left)), mod, waits, executable=wget, errors=subprocess.DEVNULL,
+                                  env=self.environment)
         if status != 0:
             self.silent = True
             return ""
@@ -81,7 +84,7 @@ class Steam:
 
     def _download(self, mod, stage, program, waits):
         folder.write_new(f"{stage}/filelist.txt", "Config.ini\n")
-        # Its own environment, so that it never gets the Eugen login and key.
+        # An environment of its own, so that it writes nothing outside its folder.
         environment = {"PATH": self.path, "HOME": stage, "TMPDIR": stage, "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1", "DOTNET_EnableDiagnostics": "0"}
         seconds = max(1, self.left)
         status, text = self._run(["DepotDownloader", "-app", APP, "-pubfile", mod, "-filelist", f"{stage}/filelist.txt", "-dir", f"{stage}/item"],

@@ -97,6 +97,11 @@ def check_login(form):
         raise Refused("Eugen dedicated key must be at least 4 characters.")
 
 
+def without_secrets(environment):
+    """For every program but Eugen's own server."""
+    return {name: value for name, value in environment.items() if name not in ("EUGEN_LOGIN", "EUGEN_DEDICATED_KEY")}
+
+
 def key_tail(form):
     """The last 4 bytes, the only part of the key that may be in the log."""
     return os.fsdecode(os.fsencode(form.key)[-4:])

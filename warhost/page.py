@@ -2,7 +2,7 @@
 import os
 
 from warhost import ports, programs
-from warhost.form import LAST_PORT, is_number
+from warhost.form import LAST_PORT, is_number, without_secrets
 from warhost.log import say
 
 DEFAULT_PORT = 11400
@@ -55,8 +55,8 @@ def start(form, launcher, environment, pause, again):
     if not os.access(launcher, os.X_OK):
         say("warning: WebUI launcher was not found. Update the container. The game server will still start.")
         return False
-    # The page is on the network, so it never gets the login or the key.
-    given = {name: value for name, value in environment.items() if name not in ("EUGEN_LOGIN", "EUGEN_DEDICATED_KEY", "WARHOST_WEBUI_KEEP")}
+    given = without_secrets(environment)
+    given.pop("WARHOST_WEBUI_KEEP", None)
     given.update(SETTINGS_DIR=form.settings, EXPOSEDPORT=str(form.port), WEB_PORT=str(port))
     if again:
         given["WARHOST_WEBUI_KEEP"] = "1"

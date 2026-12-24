@@ -27,7 +27,7 @@ case "$EXPOSEDPORT" in
     ;;
 esac
 
-# Keep these checks identical to web_port_problem in entrypoint-unraid.sh.
+# Keep these checks identical to port_of in warhost/page.py.
 # A bad port must not bind, and must not stop the game server.
 web_port=
 if [ -z "${WEB_PORT:-}" ]; then

@@ -198,15 +198,21 @@ class StartCode(unittest.TestCase):
         self.assertIn("warning: login.ini in the settings folder is a link", self.log())
         self.assertFalse((self.settings / "warhost.lock").is_symlink())
 
-    def test_the_page_never_gets_the_login_or_the_key(self):
+    def test_neither_the_page_nor_the_programs_for_steam_get_the_login_or_the_key(self):
         port = free_port()
-        self.lobby()
+        self.lobby(OSLO)
+        for name in ("wget", "DepotDownloader"):
+            self.script(f"bin/{name}", f"#!/bin/sh\nenv > '{self.work}/{name}.env'\nexit 1\n")
         self.start(WEB_UI="true", WEB_PORT=str(port), WARHOST_WEB_IP="10.0.1.50").runs()
         page = (self.settings / ".warhost-webui.pid").read_text().strip()
         given = pathlib.Path(f"/proc/{page}/environ").read_bytes().split(b"\0")
         self.assertIn(b"EXPOSEDPORT=10400", given)
         self.assertEqual([entry for entry in given if LOGIN.encode() in entry or KEY.encode() in entry], [])
-        self.assertNotIn(f"{KEY[-5:]}", self.log())
+        self.assertNotIn(KEY[-5:], self.log())
+        for name in ("wget", "DepotDownloader"):
+            seen = (self.work / f"{name}.env").read_text()
+            self.assertIn("PATH=", seen)
+            self.assertFalse(LOGIN in seen or KEY in seen, f"{name} got the login or the key")
 
     def test_a_full_or_closed_folder_is_a_sentence(self):
         if os.geteuid() == 0:
