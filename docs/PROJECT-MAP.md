@@ -27,7 +27,7 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | --- | --- |
 | `templates/warhost.xml` | Unraid template: the form, host networking, `<Repository>` `:latest` on `main` and `:dev` on `dev` |
 | `ca_profile.xml`, `icon.png` | Community Apps profile and icon |
-| `docs/images/` | The banner of the README |
+| `docs/images/` | The banner of the README, and `page.png` for the README and the release notes |
 | `Dockerfile` | `FROM eugensystems/warno:latest`, installs `python3`, pinned DepotDownloader, the start code, and `webui/` |
 | `entrypoint-unraid.sh` | A few lines that start `warhost/`. The image and old containers name this file |
 | `warhost/` | PID 1, called the wrapper in these docs. Python, standard library only. See the table below |

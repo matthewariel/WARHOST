@@ -128,26 +128,62 @@ WRITTEN = {
         "- Switching on a mod from the WebUI's lists while Steam cannot be reached no longer stops the container. It starts on the version the image knows and checks again on the next start.\n"
         "- The list of modded maps can be scrolled on laptop screens."
     ),
-    "v1.30": (
-        "**The page**\n"
-        "- The page is new. It shows up to five servers on one machine, each with its own Start and Stop. The address stays the same.\n"
-        "- A server you stop there stays stopped, also after an update or a reboot of Unraid. If people are in, the page asks first and can wait until everyone has left. A restart for the next map can wait for that, too.\n"
-        "- Maps are drawn, and you can search them or narrow them by size, rule, and map pack. The drawings are WARHOST's own, not pictures from the game. The six map packs show their zones and starting sides. For most base-game maps the zones are still missing.\n"
-        "- A password is optional: the new field WebUI Password. The same password on all servers means one sign-in for 30 days. Without one, anybody in your home network can open the page, as before. An existing container does not get the field by itself. The install guide shows how to add it.\n"
-        "\n**Mods**\n"
-        "- Mods keep themselves up to date. WARHOST looks on Steam about every 30 minutes, and when a mod has a new version, the server restarts by itself once nobody has been in for 2 minutes. It never does that with people in, or on a server with AI players.\n"
-        "- You can pin a mod to one version on the page. A number you typed into variables.ini is a pin, as before.\n"
-        "- When the version of a mod cannot be looked up and none is known, the page stays up, so you can switch that mod off.\n"
-        "\n**The server**\n"
-        "- Save and restart looks at the new settings first. If they cannot start, the running server goes on and the page says why.\n"
-        "- A game server that crashes is started again. After three crashes within 10 minutes it stays off until you press Start.\n"
-        "- A lobby against AI now opens with its AI players. One that was saved on the old page opened without them. To repair it, change something on the page and press Save and restart.\n"
-        "- An idle server needs far less CPU: 0.4 % of one core instead of 6.8 % in our measurement.\n"
-        "- 17 more map setups: the Destruction ones of the Tropic Storm maps, and nine of the Helbe pack.\n"
-        "\n**At the update**\n"
-        "- Every container restarts once. Name, map, mods, and pins stay. To go back, set Repository to ghcr.io/matthewariel/warhost:1.22. Your settings work there too, but that version knows no password and no Stop.\n"
-        "- The file .warhost-status is no longer in the settings folder, so the disk can sleep. It is now /run/warhost/status inside the container."
-    ),
+    "v1.30": """This is the biggest WARHOST update so far. The page is completely new, and the part behind it that starts and watches the game server was rewritten too. Your server name, map, mods, rules and ports all stay the way they are, so there is nothing to fill in again after the update.
+
+![The new page with five example servers](https://raw.githubusercontent.com/matthewariel/WARHOST/main/docs/images/page.png)
+
+### All your servers on one page
+
+- One page now shows up to five servers on the same machine, and each one has its own Start and Stop. You can keep different setups ready, like a 2v2, a 10v10 and one against the AI, and just start the one you want that evening. It doesn't matter which server's page you open, they all show the same thing.
+- A server you stop stays stopped, also after an update or a reboot of Unraid.
+- If people are in, Stop and Restart ask first and tell you how many. Both can also wait until everyone has left. So you can pick the next map during a match, and the server restarts with it once the last player is gone.
+- You see who has room, how long a match has been going, and whether the server has reached WARNO's online service. If it hasn't, the page says that nobody can find the server and what to check.
+- When two people change the same server at the same time, nothing gets overwritten. The page shows both sides and you pick.
+- It works on a phone too.
+
+### Maps you can see
+
+- Every map in the lists is drawn now, 234 setups in total. They're WARHOST's own drawings, not pictures from the game. You can search by name and narrow it down by size, rule and map pack.
+- The six map packs also show their zones and where each side starts. Most of the base game maps don't have zones yet. Blue zones are closer to where NATO starts, red ones are closer to PACT, and a double line shows the middle of the map. Click Larger on the map to see what each zone is worth.
+- Picking a map from a pack switches the pack on and sets the lobby to the size of the map. You can still change that afterwards.
+- 17 more setups: the Destruction ones for the Tropic Storm maps, and nine from the Helbe pack.
+
+### Mods that stay up to date
+
+- WARHOST looks on Steam about every 30 minutes while the server runs. When a mod has a new version, the server restarts by itself once nobody has been in for 2 minutes. It never does that with people in. With AI players in the lobby it can't tell (Eugen's server counts the AI as players), so there you press Restart yourself.
+- If you don't want that for a mod, pin it to a version on the page. A number you typed into variables.ini yourself still counts as a pin.
+- The page now says when a mod is made for an older WARNO. Red Dragon and Galactic Divide are at the moment, so friends have to switch WARNO to that version in Steam before they can join, and there's a button that copies the steps for them.
+- If Steam doesn't answer or a mod can't be looked up, you get a sentence about which mod it is and a button to start without it, instead of a container that just stops.
+
+### Password
+
+- There's a new optional field, WebUI Password. Use the same one on all your servers and you sign in once for all of them. It lasts 30 days and survives restarts and updates.
+- Without a password, anybody in your home network can open the page, the same as before. Either way, don't forward the page's port to the internet.
+- Unraid doesn't add new fields to a container you already have. [The install guide](https://github.com/matthewariel/WARHOST/blob/main/docs/INSTALL-UNRAID.md#add-the-password-to-an-existing-container) shows how to add it, it takes a minute.
+
+### How it looks
+
+- Five looks to pick from under Appearance, each with a light and a dark version. Signal is the default and has the red of PACT, Chart is the blue NATO one, and then there's Olive, Field and Graphite.
+- New icon, a Hind in front of a sunset with a stack of servers in it. With the Chart look the page has an Apache instead.
+
+### The server itself
+
+- Save and restart checks the new settings first. If they can't start, the running server just goes on and the page tells you why.
+- If the game server crashes, it's started again. After three crashes within 10 minutes it stays off until you press Start, so it can't loop forever.
+- A lobby against AI now opens with its AI players. One that was saved on the old page opened without them. If you have one like that, change anything on the Match rules tab and press Save and restart once.
+- An idle server needs a lot less CPU, 0.4% of one core instead of 6.8% in the test lab. It also doesn't write into the settings folder every few seconds anymore, so the disk can sleep.
+- Every new image now has to pass a long list of tests with Eugen's real server before anybody gets it, including the ones that are built when Eugen updates his server.
+
+### Updating and going back
+
+- Update the container like always. It restarts once, so don't do it in the middle of a match.
+- If you have more than one server, update all of them. One that isn't updated yet shows up on the page as Older WARHOST.
+- To go back, set Repository to `ghcr.io/matthewariel/warhost:1.22`. Your settings work there too, but that version has no password and no Stop, so a server you had stopped will start.
+- If something of yours reads the file `.warhost-status` in the settings folder, it's gone from there. It's `/run/warhost/status` inside the container now.
+
+### Not tested yet
+
+- I haven't seen a player join a Red Dragon or Galactic Divide server with the older WARNO yet. If you try it, let me know in the [forum thread](https://forums.unraid.net/topic/200981-support-warhost-game-server-for-warno/) how it went.""",
 }
 
 REQUIRED = {
