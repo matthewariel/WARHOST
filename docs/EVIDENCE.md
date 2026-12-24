@@ -90,6 +90,14 @@ All runs used the real `warno-server` of Eugen's 2026-11-13 image in containers 
 - With `CoopVsAI = 1` and `NbMaxPlayer` 2, 3, 6, 8, 10, 16, and 19, each with `MaxTeamSize` 1, 2, 4, and 10, computer players were added up to `NbMaxPlayer`. The team size changed nothing. At 20 the log says `Cannot add new IA since there won't be one slot for a player`. `NbIA = 2` in the file changes nothing. With `CoopVsAI = 2` every one of them gets `PlayerAlliance` 1. A deck with a `name` works like one without. `CoopVsAI = 3` gives them `PlayerAlliance` 2.
 - `AutoFillAI = 1` alone added no computer player in 2 seconds.
 
+## The page and five servers, 2026-12-24
+
+Measured by the lab in the image of `c6e74e3`, on a machine with 12 cores and other work on it (load 14 to 25), with Eugen's real server offline:
+
+- One idle server with its page 0.46 % of one core. Five side by side, each looking out for the other four, 0.74 % each and 139 MiB together.
+- The full state of a server through the page, from the lab's side: 4.9 ms in the middle of 50.
+- Stop from the page 0.36 s. `docker stop` 0.13 s.
+
 ## DepotDownloader measurements
 
 Measured on 2026-10-10 with DepotDownloader 3.4.0 and no Steam account:
