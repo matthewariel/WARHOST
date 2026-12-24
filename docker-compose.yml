@@ -1,0 +1,40 @@
+# WARHOST on any Linux machine with Docker. On Unraid, install it from Community Applications instead.
+#
+#   1. Fill in the three values marked CHANGE.
+#   2. docker compose up -d
+#   3. Open http://<address of this machine>:11400/ to pick the name, map and mods.
+#
+# This file holds your Eugen key once it is filled in, so do not share it.
+
+services:
+  warhost:
+    image: ghcr.io/matthewariel/warhost:latest
+    container_name: warhost
+    network_mode: host             # Eugen recommends it, so there is no ports: list here
+    restart: unless-stopped
+    environment:
+      EUGEN_LOGIN: "YOUR_EUGEN_LOGIN_HERE"                  # CHANGE: from Eugen's reply
+      EUGEN_DEDICATED_KEY: "YOUR_EUGEN_DEDICATED_KEY_HERE"  # CHANGE: from the same reply
+      EXPOSEDIP: "YOUR_PUBLIC_IP_HERE"                      # CHANGE: your public IP address
+      EXPOSEDPORT: "10400"         # game port. Forward it on your router as TCP and UDP
+      WEB_UI: "true"
+      WEB_PORT: "11400"            # the control page. Do not forward this one
+    volumes:
+      - ./warhost/10400:/server/settings
+
+  # A second server: remove the # signs. Each server needs its own name, two ports and folder.
+  # One Eugen login and key runs up to five.
+  # warhost-2:
+  #   image: ghcr.io/matthewariel/warhost:latest
+  #   container_name: warhost-2
+  #   network_mode: host
+  #   restart: unless-stopped
+  #   environment:
+  #     EUGEN_LOGIN: "YOUR_EUGEN_LOGIN_HERE"
+  #     EUGEN_DEDICATED_KEY: "YOUR_EUGEN_DEDICATED_KEY_HERE"
+  #     EXPOSEDIP: "YOUR_PUBLIC_IP_HERE"
+  #     EXPOSEDPORT: "10401"
+  #     WEB_UI: "true"
+  #     WEB_PORT: "11401"
+  #   volumes:
+  #     - ./warhost/10401:/server/settings
