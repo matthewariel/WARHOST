@@ -143,10 +143,11 @@ class Case(unittest.TestCase):
         port = self.first + number
         environment = {"WARHOST_VERSION": "1.30", "WARHOST_CONTROL": str(self.folder / f"{number}.sock"),
                        "WARHOST_PAGE_PORTS": f"{self.first}-{self.first + 9}"}
+        if password:
+            (self.folder / "sign-in").write_bytes(sign_in.derive(password, KEY))
+            environment["WARHOST_SIGN_IN_FD"] = str(os.open(self.folder / "sign-in", os.O_RDONLY))
         page = handler.Server(port)
         page.site = server.build(environment, port)
-        if password:
-            page.site.auth = auth.Auth(sign_in.derive(password, KEY))
         page.site.neighbours.scanned.set()
         threading.Thread(target=page.serve_forever, args=(0.05,), daemon=True).start()
         self.addCleanup(page.server_close)
@@ -784,18 +785,27 @@ class Others(Case):
         self.assertEqual((last["Origin"], last["X-WARHOST-Request"], last["Content-Type"]), (f"http://127.0.0.1:{self.first + 2}", "1", "application/json"))
 
     def test_a_late_answer_does_not_bring_back_the_old_state(self):
-        others = neighbours.Neighbours(self.first, ())
+        others = neighbours.Neighbours(self.first, False, ())
         one, engine = neighbours.Neighbour(self.first + 1), self.engine(1)
         others._note_answer(one, engine.do({"command": "stop", "when": "now"}), 10)
         others._note_answer(one, {**engine.snapshot(), "state": "lobby"}, 9)
         self.assertEqual(one.shown(20)["state"], "stopping")
 
+    def test_an_open_page_does_not_show_what_another_protects(self):
+        self.engine(0), self.engine(1)
+        self.page(1, PASSWORD)
+        cookie = self.sign_in(1)
+        page = self.inside()
+        page.site.neighbours.scan([cookie.partition("=")[2]])
+        self.assertEqual(self.tiles(cookie)[1], {"port": self.first + 1, "self": False, "state": "locked"})
+        self.refused(call(self.first, f"/api/s/{self.first + 1}/state", cookie=cookie), 403, "locked")
+
     def test_what_was_remembered_is_not_trusted(self):
         store = self.folder / "neighbours.json"
         for text in ("", "{", "{}", "[1]", '[{"port": "x"}]', '[{"port": 0}]', '[{"port": 5, "lobby": 5}]', "[" * 100000):
             store.write_text(text)
-            self.assertEqual(neighbours.Neighbours(self.first, (), store).known, {}, text[:40])
-        self.assertEqual(neighbours.Neighbours(self.first, (), self.folder / "no/such").known, {})
+            self.assertEqual(neighbours.Neighbours(self.first, False, (), store).known, {}, text[:40])
+        self.assertEqual(neighbours.Neighbours(self.first, False, (), self.folder / "no/such").known, {})
 
 
 def measure():

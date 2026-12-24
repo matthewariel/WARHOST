@@ -74,7 +74,7 @@ def build(environment, port):
         sign_in = auth.Auth(handed_over(environment.get("WARHOST_SIGN_IN_FD")))
     except ValueError as problem:
         raise CannotStart(str(problem)) from None
-    others = neighbours.Neighbours(port, neighbours.ports_from(environment.get("WARHOST_PAGE_PORTS", "")),
+    others = neighbours.Neighbours(port, sign_in.has_password, neighbours.ports_from(environment.get("WARHOST_PAGE_PORTS", "")),
                                    pathlib.Path(folder, "neighbours.json") if folder else None)
     return routes.Site(port, environment.get("WARHOST_VERSION") or "unknown", files.load(pathlib.Path(__file__).resolve().parent), sign_in,
                        control.Control(environment.get("WARHOST_CONTROL") or "/run/warhost/control.sock"), others)
@@ -104,6 +104,8 @@ def run(environment):
 
 def main():
     try:
+        if sys.argv[1:]:
+            raise CannotStart("it takes no arguments")
         return run(os.environ)
     except CannotStart as problem:
         log.say(f"warning: WebUI did not start: {problem}.")

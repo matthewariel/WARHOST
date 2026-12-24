@@ -35,7 +35,7 @@ SENTENCES = {
     "unknown": "This page does not know that server.",
     "away": "That server's container is off. Start it, then try again.",
     "older": "That server runs an older WARHOST. Update its container, or open its own page.",
-    "locked": "That server has another password. Open its own page to sign in there.",
+    "locked": "That server has a password of its own. Open its own page to sign in there.",
     "no_answer": "That server's page does not answer. Look at its state before you try again, because a change may still happen.",
     "nonsense": "That server gave an answer this page cannot read. It may run another version of WARHOST.",
 }
@@ -157,8 +157,8 @@ class Neighbour:
 
 
 class Neighbours:
-    def __init__(self, own_port, ports=USUAL_PORTS, store=None, clock=time.monotonic):
-        self.own_port, self.store, self.clock = own_port, store, clock
+    def __init__(self, own_port, has_password, ports=USUAL_PORTS, store=None, clock=time.monotonic):
+        self.own_port, self.has_password, self.store, self.clock = own_port, has_password, store, clock
         self.lock, self.known, self.remembered = threading.RLock(), {}, None
         self.scanned = threading.Event()
         self.ports = [port for port in ports if port != own_port]
@@ -209,10 +209,7 @@ class Neighbours:
     def _look(self, one, cookies):
         asked = self.clock()
         try:
-            if one.password is None or one.trouble:
-                one.password = hello(one.port)["password"]
-            # A program without a password has no use for the cookie, so it does not get it.
-            status, _, body = ask(one.port, "GET", f"/api/s/{one.port}/state", 4, cookie_header(cookies) if one.password else ())
+            status, _, body = ask(one.port, "GET", f"/api/s/{one.port}/state", 4, self._cookie_for(one, cookies))
             answer = read_answer(status, body)
             if not answer["ok"]:
                 raise Trouble("no_answer")
@@ -221,6 +218,15 @@ class Neighbours:
             self._note_trouble(one, trouble.kind)
         finally:
             one.busy = False
+
+    def _cookie_for(self, one, cookies):
+        """The header that opens this neighbour. One without a password has no use for a cookie, so it does not get it."""
+        if one.password is None or one.trouble:
+            one.password = hello(one.port)["password"]
+        if one.password and not self.has_password:
+            # Everybody may see this page, so it must not show what the other one protects.
+            raise Trouble("locked")
+        return cookie_header(cookies) if one.password else []
 
     def _note_answer(self, one, answer, asked):
         with self.lock:
@@ -253,9 +259,7 @@ class Neighbours:
             one = self.known.get(port)
         if one is None:
             raise Trouble("unknown")
-        if one.password is None:
-            one.password = hello(port)["password"]
-        headers = [*(cookie_header(cookies) if one.password else ()), "X-WARHOST-Passed-On: 1"]
+        headers = [*self._cookie_for(one, cookies), "X-WARHOST-Passed-On: 1"]
         method, asked = "GET" if command == "state" else "POST", self.clock()
         if method == "POST":
             headers += ["X-WARHOST-Request: 1", f"Origin: http://127.0.0.1:{port}", "Content-Type: application/json"]
