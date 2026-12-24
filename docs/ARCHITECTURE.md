@@ -97,7 +97,7 @@ None of these stops a start (`warhost/advice.py`): a map that is not from the ba
 `warhost/engine.py` is a state machine: `stopped`, `starting`, `running`, `stopping`, `failed`.
 
 - **Stop and Start.** What the owner last chose is kept in `warhost.json` and survives restarts and updates. `docker stop` does not change it.
-- **When everyone has left** stops the server after two fresh reports in a row with no match and nobody in. Only reports from after the press count. It is refused with computer players, whom Eugen's server counts like people.
+- **When everyone has left** stops the server after two fresh reports in a row with no match and nobody in. Only reports from after the press count. A restart can wait for the same moment. Both are refused with computer players, whom Eugen's server counts like people.
 - **Save and restart** looks up and writes everything while the old server runs, and only then stops it. A refusal leaves the match running and the settings saved.
 - **Stopping** is `SIGTERM`, then `SIGKILL` after 2.5 seconds, to everything in the server's session. After `docker stop` the exit code is 143.
 - **A server that ends by itself** is named in the log and starts again after 5, 20, and 60 seconds. After three ends within 10 minutes it stays `failed` until Start. After an hour of running the pauses are short again.
@@ -125,7 +125,7 @@ A joining game compares the number in `ModList` with `Version` in the mod's `Con
 
 **When Steam does not answer** the last known number is used, then the one in the image's lists. All waiting without an answer is limited to 75 seconds for one start, all mods together. A download for a mod without any known number may take 300 seconds as long as something arrives. A mod with no number at all refuses the start, and the page stays so that it can be turned off.
 
-**While the server runs** Steam is asked about every 30 minutes, plus or minus 5. The server restarts for a newer Version of a followed mod once nobody has been in for 2 minutes. It never does so with computer players, twice for the same Version within 24 hours, or more than 6 times in 24 hours. What is found is kept in `warhost.json`, not in the other file, where a new number would turn the old one into a pin.
+**While the server runs** Steam is asked about every 30 minutes, plus or minus 5, and also when somebody looks at the mods on the page. The server restarts for a newer Version of a followed mod once nobody has been in for 2 minutes. It never does so with computer players, twice for the same Version within 24 hours, or more than 6 times in 24 hours. What is found is kept in `warhost.json`, not in the other file, where a new number would turn the old one into a pin.
 
 ## The page as a process
 
@@ -180,7 +180,9 @@ Besides PID 1's states a tile can be `away` (its container is off), `older` (a W
 HTML, CSS, and JavaScript modules, without a framework, a build step, or anything from the internet. The content policy forbids scripts and styles in the markup.
 
 - **News.** While the tab is visible it asks every 2 seconds for the tiles and for the open server, and nothing while it is hidden.
-- **No contact.** After 5 seconds without any answer, or 4 from one server, the page says so, shows no numbers, and offers nothing that cannot work.
+- **No contact.** After 6 seconds without any answer, or 4 from one server, the page says so, shows no numbers, and offers nothing that cannot work.
+- **Mods.** Before Steam was asked, a mod is shown with the version and the game build of `scenarios.json`. When somebody opens the Mods tab or picks a map of another pack, the page sends `check_mods`.
+- **Nothing moves under the finger.** The same place takes no second press for 0.6 seconds after Start or Stop. When notices come or go above the maps, the page corrects its scroll position for somebody who is down among them (`holdStill` in `js/main.js`).
 - **Unsaved changes** live in the tab (`sessionStorage`) and survive a reload and a sign-in.
 - **Somebody else saved.** The page lists both sides and offers "Take theirs" or "Keep mine". Nothing is overwritten before that.
 - **Computer players.** With `counts_ai` nobody knows who is in, so the page shows no "2 of 4" and says why.
