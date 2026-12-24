@@ -948,10 +948,33 @@ groups.wall = async ({ machine, ok, note }) => {
   ok("the switch hides the zones and keeps the starting sides", await page.locator("#plate-map .zones").count() === 0 && await page.locator("#plate-map .sn").count() === 1);
   await page.click("#plate-zsw .sl");
   await page.click("#enlarge");
-  const marks = () => page.evaluate(() => ({ worth: [...document.querySelectorAll("#large .z-worth")].map((el) => +el.textContent), hatched: document.querySelectorAll("#large .z-hatch").length, ground: document.querySelectorAll("#large .woods").length }));
+  const marks = () => page.evaluate(() => ({ worth: [...document.querySelectorAll("#large .z-worth")].map((el) => +el.textContent), hatched: new Set([...document.querySelectorAll("#large .z-hatch")].map((el) => el.className.baseVal)).size, ground: document.querySelectorAll("#large .woods").length }));
   const sum = (list) => list.reduce((a, b) => a + b, 0), points = (id) => sum(index.maps[id].zones.map((zone) => zone.points));
   let shown = await marks();
-  ok("large view, Conquest: hatched zones with the game's own values, on real ground", sum(shown.worth) === points("_2x2_Ramstein_Conquest") && shown.hatched === 1 && shown.ground === 1, JSON.stringify(shown));
+  ok("large view, Conquest: hatched zones with the game's own values, on real ground", sum(shown.worth) === points("_2x2_Ramstein_Conquest") && shown.hatched === 3 && shown.ground === 1, JSON.stringify(shown));
+  // Whose half a zone lies in, counted here by its corners and in the drawing by what it covers.
+  const halves = (id) => {
+    const { zones, spawns } = index.maps[id], near = (side, x, y) => Math.min(...spawns.filter((at) => at.side === side).map((at) => Math.hypot(at.x - x, at.y - y)));
+    return zones.map(({ d }) => {
+      let [x, y] = [0, 0];
+      const corners = d.slice(1).replace(/z$/, "").split(/(?=[lhvLHV])/).flatMap((part, n) => {
+        const kind = n ? part[0] : "L", numbers = ((n ? part.slice(1) : part).match(/-?\d*\.?\d+/g) || []).map(Number), found = [];
+        for (let i = 0; i < numbers.length; i += /[hv]/i.test(kind) ? 1 : 2) {
+          const own = kind === kind.toUpperCase();
+          if (/h/i.test(kind)) x = own ? numbers[i] : x + numbers[i];
+          else if (/v/i.test(kind)) y = own ? numbers[i] : y + numbers[i];
+          else [x, y] = own ? [numbers[i], numbers[i + 1]] : [x + numbers[i], y + numbers[i + 1]];
+          found.push([x, y]);
+        }
+        return found;
+      }), closer = corners.filter(([cx, cy]) => near("nato", cx, cy) < near("pact", cx, cy)).length / corners.length;
+      return closer === 1 ? "nato" : closer === 0 ? "pact" : "either";
+    });
+  };
+  const drawnAs = await page.evaluate(() => Object.fromEntries([["nato", ".z-line.z-n"], ["pact", ".z-line.z-p"], ["middle", ".z-line:not(.z-n):not(.z-p)"]].map(([side, line]) => [side, (document.querySelector("#large " + line)?.getAttribute("d").match(/M/g) || []).length])));
+  const expected = halves("_2x2_Ramstein_Conquest"), sure = (side) => expected.filter((one) => one === side).length, unsure = sure("either");
+  ok("zones have the colour of the side that starts closer, and those in the middle neither", drawnAs.nato + drawnAs.pact + drawnAs.middle === expected.length && drawnAs.nato >= sure("nato") && drawnAs.pact >= sure("pact") && drawnAs.middle <= unsure && drawnAs.middle > 0, JSON.stringify({ drawnAs, expected }));
+  ok("the words say the same, and the middle is a line with its own entry in the legend", new RegExp(`${drawnAs.nato} on NATO's side, ${drawnAs.middle} in the middle and ${drawnAs.pact} on PACT's side`).test(await text(page, "#large")) && await page.locator("#large .m-n").count() === 1 && await page.locator("#large-middle").isVisible(), await text(page, "#large .large-foot:last-child"));
   await page.click("#large .seg label:has([value=Destruction])");
   shown = await marks();
   ok("flip to Destruction: other marks, other values", sum(shown.worth) === points("_2x2_Ramstein_Destruction") && shown.hatched === 0);
@@ -1343,7 +1366,7 @@ groups.steady = async ({ own, machine, ok }) => {
   const chips = () => page.evaluate(() => [...document.querySelectorAll("#wall-key > span")].filter((part) => part.checkVisibility()).map((part) => [part.innerText, part.querySelector(".chip")?.getBoundingClientRect().width || 0]));
   ok("desk: the legend keeps its two marks during a search", (await chips()).length === 2 && (await chips()).every(([, width]) => width > 10), JSON.stringify(await chips()));
   await page.setViewportSize({ width: 390, height: 844 });
-  ok("phone: the legend has both sides", (await chips()).map(([words]) => words).join() === "NATO starts,PACT starts", JSON.stringify(await chips()));
+  ok("phone: the legend has both sides", (await chips()).map(([words]) => words).join() === "NATO side,PACT side", JSON.stringify(await chips()));
   await close(page);
   await host.end();
 

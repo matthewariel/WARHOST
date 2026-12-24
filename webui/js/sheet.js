@@ -70,16 +70,74 @@ const shapes = new WeakMap();
 function shapeOf(zone) {
   if (shapes.has(zone)) return shapes.get(zone);
   const points = outline(zone), xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
-  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], shape = { points, box, middle: [0, 0], room: 0 };
+  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], shape = { points, box, middle: [0, 0], room: 0, inside: [] };
   for (let i = 1; i < 14; i++) {
     for (let j = 1; j < 14; j++) {
       const x = box[0] + ((box[2] - box[0]) * i) / 14, y = box[1] + ((box[3] - box[1]) * j) / 14, room = distanceToEdge(points, x, y);
+      if (room > 0) shape.inside.push([x, y]);
       if (room > shape.room) Object.assign(shape, { room, middle: [x, y] });
     }
   }
   shapes.set(zone, shape);
   return shape;
 }
+
+// ---------- whose half ----------
+// The game's files say where each side starts, but not whose half a zone lies in. So it belongs to the side that starts closer, as the
+// crow flies, and to nobody when the middle of the map runs through it.
+
+// How much closer a point is to NATO's nearest start than to PACT's, negative on the other half. Null without starts on both sides.
+function leadOf(spawns) {
+  const starts = (wanted) => spawns.filter(({ side }) => side === wanted), nato = starts("nato"), pact = starts("pact");
+  if (!nato.length || !pact.length) return null;
+  const nearest = (all, x, y) => Math.min(...all.map((at) => Math.hypot(at.x - x, at.y - y)));
+  return (x, y) => nearest(pact, x, y) - nearest(nato, x, y);
+}
+
+const MOST = 0.9; // of a zone has to lie in one half to count as that side's
+function sideOf(zone, lead) {
+  const { inside } = shapeOf(zone);
+  if (!lead || !inside.length) return "";
+  const share = inside.filter(([x, y]) => lead(x, y) > 0).length / inside.length;
+  return share >= MOST ? "nato" : share <= 1 - MOST ? "pact" : "";
+}
+
+// { nato, middle, pact }: how many zones each side has, or null when nobody can say.
+export function halvesOf(map) {
+  const zones = zonesOf(map), lead = zones.length ? leadOf(sheetOf(map).spawns) : null;
+  if (!lead) return null;
+  const sides = zones.map((zone) => sideOf(zone, lead)), count = (side) => sides.filter((one) => one === side).length;
+  return { nato: count("nato"), middle: count(""), pact: count("pact") };
+}
+
+// The line on which `lead` has one value, in short pieces: 0 is the middle of the map.
+const STEPS = 28;
+function levelLine(lead, { x, y, w, h }, level) {
+  const at = (i, j) => [x + (w * i) / STEPS, y + (h * j) / STEPS], value = [];
+  for (let j = 0; j <= STEPS; j++) for (let i = 0; i <= STEPS; i++) value.push(lead(...at(i, j)) - level);
+  let path = "";
+  for (let j = 0; j < STEPS; j++) {
+    for (let i = 0; i < STEPS; i++) {
+      const corners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], found = [];
+      corners.forEach((from, n) => {
+        const to = corners[(n + 1) % 4], a = value[from[1] * (STEPS + 1) + from[0]], b = value[to[1] * (STEPS + 1) + to[0]];
+        if (a > 0 === b > 0) return;
+        const [p, q] = [at(...from), at(...to)], part = a / (a - b);
+        found.push(short(p[0] + (q[0] - p[0]) * part) + " " + short(p[1] + (q[1] - p[1]) * part));
+      });
+      for (let n = 0; n + 1 < found.length; n += 2) path += "M" + found[n] + "L" + found[n + 1];
+    }
+  }
+  return path;
+}
+
+// The middle as a front line: blue on NATO's side, red on PACT's.
+function middleNodes(lead, area, unit, how) {
+  const apart = { wall: 0.9, plate: 1.2, large: 2 }[how] * unit * 2; // `lead` changes twice as fast as the way across the middle
+  return [["m-case", 0], ["m-n", apart], ["m-p", -apart]].map(([cls, level]) => s("path", { class: cls, d: levelLine(lead, area, level) }));
+}
+
+// ---------- marks ----------
 
 // Where the line x*nx + y*ny = c runs inside the outline, as pairs of points.
 function cuts(points, nx, ny, c) {
@@ -120,19 +178,20 @@ function cross({ points, middle }, reach) {
 
 // Conquest zones are hatched, Destruction zones carry a strike cross: the same two marks as in the filters.
 // In the large view the cross is pale, so that the number on it stays easy to read. `unit` is one screen pixel in the sheet's own units.
-function zoneNodes(map, unit, how) {
-  const zones = zonesOf(map), destruction = map.rule === "Destruction";
+function zoneNodes(map, lead, unit, how) {
+  const zones = zonesOf(map), destruction = map.rule === "Destruction", colours = { "": "", nato: " z-n", pact: " z-p" };
   if (!zones.length) return [];
-  let shape = "", mark = "";
+  const shape = { "": "", nato: "", pact: "" }, mark = { "": "", nato: "", pact: "" };
   for (const zone of zones) {
-    const found = shapeOf(zone);
-    shape += "M" + found.points.map(([x, y]) => short(x) + " " + short(y)).join("L") + "Z";
-    mark += destruction ? cross(found, { wall: 9, plate: 9, large: 22 }[how] * unit) : hatch(found, { wall: 3.6, plate: 5, large: 8 }[how] * unit);
+    const found = shapeOf(zone), side = sideOf(zone, lead);
+    shape[side] += "M" + found.points.map(([x, y]) => short(x) + " " + short(y)).join("L") + "Z";
+    mark[side] += destruction ? cross(found, { wall: 9, plate: 9, large: 22 }[how] * unit) : hatch(found, { wall: 3.6, plate: 5, large: 8 }[how] * unit);
   }
-  const nodes = [["z-case", shape], ["z-tint", shape], [destruction ? "z-cross" : "z-hatch", mark], ["z-line", shape]].map(([cls, d]) => s("path", { class: cls, d }));
+  const layers = [["z-case", shape], ["z-tint", shape], [destruction ? "z-cross" : "z-hatch", mark], ["z-line", shape]];
+  const nodes = layers.flatMap(([cls, parts]) => Object.entries(parts).filter(([, d]) => d).map(([side, d]) => s("path", { class: cls + colours[side], d })));
   for (const zone of how === "large" ? zones.filter(({ points }) => points > 0) : []) {
     const { middle, room } = shapeOf(zone), size = between((room / unit) * 1.5, 11, 17) * unit;
-    nodes.push(s("text", { class: "z-worth", x: short(middle[0]), y: short(middle[1] + size * 0.36), "font-size": short(size), "stroke-width": short(3.6 * unit) }, String(zone.points)));
+    nodes.push(s("text", { class: "z-worth" + colours[sideOf(zone, lead)], x: short(middle[0]), y: short(middle[1] + size * 0.36), "font-size": short(size), "stroke-width": short(3.6 * unit) }, String(zone.points)));
   }
   return nodes;
 }
@@ -171,7 +230,8 @@ function spawnNodes(spawns, view, unit, how) {
 function sheetNodes(map, sheet, view, unit, how, zones) {
   const box = (a) => `M${a.x} ${a.y}h${a.w}v${a.h}h${-a.w}Z`, ground = groundOf(sheet.sheet), nodes = ground ? groundNodes(ground) : [];
   if (sheet.area) nodes.push(s("path", { class: "beyond", "fill-rule": "evenodd", d: box(view) + box(sheet.area) }), s("path", { class: "limit", d: box(sheet.area) })); // this map plays on a part of the ground only
-  if (zones) nodes.push(s("g", { class: "zones" }, ...zoneNodes(map, unit, how)));
+  const lead = leadOf(sheet.spawns);
+  if (zones) nodes.push(s("g", { class: "zones" }, ...(lead ? middleNodes(lead, sheet.area || view, unit, how) : []), ...zoneNodes(map, lead, unit, how)));
   return [...nodes, ...spawnNodes(sheet.spawns, view, unit, how)];
 }
 

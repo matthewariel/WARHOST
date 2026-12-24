@@ -61,10 +61,16 @@ export function contrast() {
   // Zones are the strongest thing on a sheet: their lines against every fill they can lie on. And water, woods and towns must stand apart.
   const real = new Set([...document.querySelectorAll(".picked .map.real, #large .map.real"), ...document.querySelectorAll(".map.real:not(.mini)")]);
   for (const svg of [...real].slice(0, 16)) {
-    const line = svg.querySelector(".z-line"), fill = (cls) => { const el = svg.querySelector("." + cls); return el && parse(getComputedStyle(el).fill); };
-    if (!line || !seen(svg)) continue;
-    const ink = parse(getComputedStyle(line).stroke), tint = [...fill("z-tint").slice(0, 3), 0.45], land = fill("ground"), [water, woods, built] = [fill("wat"), fill("woods"), fill("blk")];
-    for (const under of [land, water, woods, built]) if (under) note("zone", svg, ratio(ink, over(tint, under)), 3);
+    const lines = [...svg.querySelectorAll(".z-line")], fill = (cls) => { const el = svg.querySelector("." + cls); return el && parse(getComputedStyle(el).fill); };
+    if (!lines.length || !seen(svg)) continue;
+    const land = fill("ground"), [water, woods, built] = [fill("wat"), fill("woods"), fill("blk")];
+    // Each side's zones have their own colour, and so has the front line in the middle of the map.
+    for (const line of lines) {
+      const side = ["z-n", "z-p"].find((cls) => line.classList.contains(cls)), under = getComputedStyle(svg.querySelector(".z-tint" + (side ? "." + side : ":not(.z-n):not(.z-p)")));
+      const tint = [...parse(under.fill).slice(0, 3), +under.fillOpacity], ink = parse(getComputedStyle(line).stroke);
+      for (const below of [land, water, woods, built]) if (below) note("zone", svg, ratio(ink, over(tint, below)), 3);
+    }
+    for (const line of svg.querySelectorAll(".m-n, .m-p")) note("zone", svg, ratio(parse(getComputedStyle(line).stroke), land), 3);
     const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     for (const [name, a, b] of [["water and ground", water, land], ["woods and ground", woods, land], ["towns and ground", built, land], ["water and woods", water, woods], ["woods and towns", woods, built]]) {
       if (a && b && apart(a, b) < 32) low.push(`${name} look alike, distance ${apart(a, b).toFixed(0)}`);

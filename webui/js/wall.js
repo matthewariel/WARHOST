@@ -108,7 +108,7 @@ export function buildWall(pick, first) {
     byId("wall").append(section);
     bays.set(size, { section, list, count, same });
   }
-  const starts = [["nato", "NATO starts"], ["pact", "PACT starts"]].map(([side, text]) => h("span", {}, h("span", { class: "chip on-sheet" }, sideMark(side)), text));
+  const starts = [["nato", "NATO side"], ["pact", "PACT side"]].map(([side, text]) => h("span", {}, h("span", { class: "chip on-sheet" }, sideMark(side)), text));
   const anySketch = MAPS.some((map) => !sheetOf(map));
   byId("wall-key").replaceChildren(...(hasSheets() ? [...starts, anySketch ? h("span", { class: "of-sketches" }, "Sketches come last: drawn from the name, no zones") : ""] : ["Sketches drawn from each map's name. No zones yet."]));
   byId("wall").addEventListener("keydown", moveByKey);

@@ -60,6 +60,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-24 One page for all servers, drawn by us: up to five servers, our own map drawings, five looks, and nothing saved over somebody else's changes.
 - 2026-12-24 What can wait for the last player does, and every mod is looked up when somebody looks: a restart can wait for an empty server; the lists carry the game build of each mod.
 - 2026-12-24 Icon and banner: our own drawings, a Hind over a sunset with server drawers, and an Apache for the NATO look.
+- 2026-12-24 Zones have the colour of the side that starts closer, and a front line shows the middle of the map.
 
 ## 2026-10-09 — Wrap Eugen's image
 
@@ -391,3 +392,9 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** The icon is a Mi-24 in front of a sunset whose lower half is a stack of servers: `icon.png` for Unraid and `webui/icons/default.svg` for the page. The page's Chart look has the same picture with an AH-64 (`webui/icons/chart.svg`). The README has a banner, `docs/images/banner.png`. All are WARHOST's own drawings, made from code. Nothing in them comes from the game.
 
 **Reason:** The maintainer picked them from several rounds of drafts. Unraid shows an icon at about 48 pixels, so the helicopters are simple shapes with a few strong details.
+
+## 2026-12-24 — Zones have the colour of the side that starts closer
+
+**Decision:** On the map drawings a zone is blue when at least 90 % of it is closer to a start of NATO, red when it is closer to one of PACT, and black in between. A double line, blue and red, runs where both sides are equally far. `webui/js/sheet.js` works this out from the starting points in `webui/maps/index.json`.
+
+**Reason:** The maintainer wants to see at a glance where the middle is and who has which half. The game's files say where each side starts, but not whose half a zone is in. The distance is as the crow flies, so a river or a lake can still make a zone harder to reach than it looks.

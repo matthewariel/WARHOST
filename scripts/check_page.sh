@@ -18,4 +18,8 @@ if ! said=$(node_modules/.bin/playwright install --only-shell chromium 2>&1); th
   printf '%s\n' "$said" >&2
   exit 2
 fi
+# Two runs at once would meet each other's made-up servers, because the ports are fixed. The second one waits.
+if command -v flock >/dev/null; then
+  exec flock "${TMPDIR:-/tmp}/warhost-page-test-$(id -u).lock" node page_test.mjs "${1:-flows}"
+fi
 exec node page_test.mjs "${1:-flows}"

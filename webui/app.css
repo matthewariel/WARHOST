@@ -247,6 +247,11 @@ h1:focus-visible, h2:focus-visible { outline: 0; } /* headings only take the foc
 .map .z-tint { fill: var(--land); fill-opacity: .45; }
 .map .z-line { fill: none; stroke: var(--over); stroke-width: calc(1.7 * var(--u)); stroke-linejoin: round; }
 .map .z-hatch { fill: none; stroke: var(--over); stroke-width: calc(.8 * var(--u)); }
+/* A zone has the colour of the side that starts closer, one in the middle stays black. The front line runs where both are equally far. */
+.map .z-n { --over: var(--nato); } .map .z-p { --over: var(--pact); }
+.map .z-tint.z-n, .map .z-tint.z-p { fill: color-mix(in srgb, var(--over) 12%, var(--land)); fill-opacity: .78; }
+.map .m-case { fill: none; stroke: var(--land); stroke-width: calc(5 * var(--u)); stroke-linecap: round; stroke-opacity: .85; }
+.map .m-n, .map .m-p { fill: none; stroke: var(--nato); stroke-width: calc(1.3 * var(--u)); stroke-linecap: round; } .map .m-p { stroke: var(--pact); }
 .map .z-cross { fill: none; stroke: var(--over); stroke-width: calc(1.7 * var(--u)); }
 .map .z-worth { fill: var(--over); stroke: var(--land); paint-order: stroke; stroke-linejoin: round; font-family: var(--sans); font-weight: 800; text-anchor: middle; }
 .map .sn { fill: var(--nato); stroke: var(--land); stroke-width: calc(1.3 * var(--u)); }
@@ -452,7 +457,7 @@ select.text { padding-right: 8px; }
 .large-top { display: flex; align-items: start; justify-content: space-between; gap: 12px 20px; }
 .large h2 { font-size: var(--t-xl); font-weight: 700; font-stretch: 86%; line-height: 1.15; }
 .large .sub { font-size: var(--t-s); color: var(--ink-2); }
-.large-map { min-height: 0; } .large-map .map:not(.real) { --u: .5px; } .large-map .grd { stroke-width: .25px; } .large-map .z-line { stroke-width: calc(2.4 * var(--u)); } .large-map .z-hatch { stroke-width: calc(1 * var(--u)); } .large-map .z-case { stroke-width: calc(6 * var(--u)); } .large-map .z-cross { stroke-width: calc(1.8 * var(--u)); stroke-opacity: .5; } .large-map .fr { stroke-width: 2.2px; } .large-map .fr2 { stroke-width: 1px; } .large-map .map { max-height: calc(100dvh - 250px); }
+.large-map { min-height: 0; } .large-map .map:not(.real) { --u: .5px; } .large-map .grd { stroke-width: .25px; } .large-map .z-line { stroke-width: calc(2.4 * var(--u)); } .large-map .z-hatch { stroke-width: calc(1 * var(--u)); } .large-map .z-case { stroke-width: calc(6 * var(--u)); } .large-map .m-n, .large-map .m-p { stroke-width: calc(2.2 * var(--u)); } .large-map .m-case { stroke-width: calc(8 * var(--u)); } .large-map .z-cross { stroke-width: calc(1.8 * var(--u)); stroke-opacity: .5; } .large-map .fr { stroke-width: 2.2px; } .large-map .fr2 { stroke-width: 1px; } .large-map .map { max-height: calc(100dvh - 250px); }
 .large-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; font-size: var(--t-s); }
 .large-foot .seg { background: var(--sheet); border-color: var(--ink); } .large-foot .seg label:has(input:checked) { background: var(--ink); color: var(--sheet); } .large-foot .seg label:not(:has(input:checked)):hover { background: transparent; text-decoration: underline; }
 .large .btn, .large .btn:hover { border-color: var(--ink); background: var(--sheet); color: var(--ink); }
@@ -463,6 +468,7 @@ select.text { padding-right: 8px; }
 .large.beside .large-foot { flex-direction: column; align-items: stretch; gap: 12px; } .large.beside .seg { width: 100%; } .large.beside .seg label { flex: 1; padding-inline: 6px; } .large.beside .legend { flex-direction: column; } .large.beside #large-pick { min-height: 48px; }
 .large.beside .switch { align-self: start; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; } .legend li { display: flex; align-items: center; gap: 7px; } .legend svg { width: 14px; height: 14px; }
+.front { flex: none; width: 14px; height: 5px; border: solid var(--nato); border-width: 1.6px 0 0; border-bottom: 1.6px solid var(--pact); }
 
 /* sign in: a sheet with its title block */
 .gate { min-height: 100vh; min-height: 100dvh; position: relative; display: grid; align-items: end; justify-items: start; overflow: hidden; margin-bottom: -40px; }
