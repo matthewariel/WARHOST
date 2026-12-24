@@ -128,7 +128,13 @@ class Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
     request_queue_size = 128
 
     def __init__(self, port):
-        super().__init__(("0.0.0.0", port), Handler)
+        """Takes the port. Visitors get through once server_activate() is called."""
+        super().__init__(("0.0.0.0", port), Handler, bind_and_activate=False)
+        try:
+            self.server_bind()
+        except OSError:
+            self.server_close()
+            raise
         self.site = None
         self.open = {}  # connection -> address
 

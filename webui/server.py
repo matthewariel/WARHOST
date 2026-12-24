@@ -94,6 +94,8 @@ def run(environment):
         return PORT_IN_USE
     give_up_root()
     server.site = build(environment, port)
+    # Not before everything is ready, because PID 1 says that the page is there as soon as somebody can connect.
+    server.server_activate()
     threading.Thread(target=server.site.neighbours.scan_for_ever, args=(lambda: own_cookies(server.site.auth),), daemon=True).start()
     # The number is how often it looks whether it should stop, and it never should.
     server.serve_forever(poll_interval=3600)

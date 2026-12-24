@@ -676,6 +676,7 @@ def free_port():
 def compare(case, programs, tools, show):
     """Returns the differences of one case as text, or nothing."""
     with tempfile.TemporaryDirectory(prefix="warhost-diff-") as work, socket.socket() as holder:
+        os.chmod(work, 0o755)
         holder.bind(("0.0.0.0", 0))
         holder.listen()
         ports = {"FREE": free_port(), "TAKEN": holder.getsockname()[1]}
@@ -774,6 +775,8 @@ def main():
     cases = [case for case in cases if options.only in case.name and not (options.fast and case.name.startswith("status lines"))]
     failed = 0
     with tempfile.TemporaryDirectory(prefix="warhost-diff-") as work:
+        # In the image the page runs as a user of its own, who has to get at its files and at the socket.
+        os.chmod(work, 0o755)
         programs, tools = lay_out(pathlib.Path(work))
         with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
             waiting = {pool.submit(compare, case, programs, tools, options.show): case for case in cases}

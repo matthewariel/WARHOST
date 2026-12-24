@@ -147,6 +147,7 @@ class Case(unittest.TestCase):
             environment["WARHOST_SIGN_IN_FD"] = str(os.open(self.folder / "sign-in", os.O_RDONLY))
         page = handler.Server(port)
         page.site = server.build(environment, port)
+        page.server_activate()
         page.site.neighbours.scanned.set()
         threading.Thread(target=page.serve_forever, args=(0.05,), daemon=True).start()
         self.addCleanup(page.server_close)
