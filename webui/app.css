@@ -433,7 +433,7 @@ select.text { padding-right: 8px; }
 
 /* somebody else saved in the meantime: both sides next to each other */
 .dock .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 28px; margin: 6px 0; max-height: 34vh; overflow-y: auto; }
-.dock .sides h3 { font-size: var(--t-s); font-weight: 700; } .dock .sides .all { margin-top: 0; max-height: none; }
+.dock .sides h3 { font-size: var(--t-s); font-weight: 700; } .dock .sides .all { margin-top: 0; max-height: none; grid-template-columns: minmax(0, 1fr); }
 
 /* the page has been in the background and waits for the first answer: its numbers are old */
 .waking .t-state, .waking .c-state, .waking .c-seats { visibility: hidden; }
