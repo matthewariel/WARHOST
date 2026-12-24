@@ -1,6 +1,6 @@
 // The question before people are sent out. It is always in the same place, right under the strip.
 import { byId, h, people } from "./dom.js";
-import { endQuestion, hush, restartNow } from "./actions.js";
+import { endQuestion, hush, restartNow, restartWhenEmpty } from "./actions.js";
 import { changesOf, isUp, nameOf, page, playersIn, stateOf, stop, stopWhenEmpty } from "./servers.js";
 import { focusStrip } from "./strip.js";
 
@@ -40,11 +40,12 @@ export function renderQuestion() {
     focusStrip();
   };
   // Nobody knows when a server with computer players is empty, so there is nothing to wait for.
-  const canWait = kind === "stop" && inside > 0;
-  const acts = kind === "stop"
-    ? [canWait ? button("ask-later", "Stop when everyone has left", "solid", answer(() => stopWhenEmpty(server))) : null, button("ask-now", "Stop now", canWait ? "" : "solid", answer(() => stop(server)))]
-    : [button("ask-now", kind === "save" ? "Save and restart now" : "Restart now", "solid", answer(() => restartNow(server, kind)))];
-  const reason = kind === "plain" && changesOf(server).length ? " Your unsaved changes stay unsaved." : kind === "stop" && inside === null && server.now.counts_ai ? " It cannot wait until everyone has left either." : "";
+  const canWait = inside > 0, isStop = kind === "stop";
+  const acts = [
+    canWait ? button("ask-later", (isStop ? "Stop" : "Restart") + " when everyone has left", "solid", answer(() => isStop ? stopWhenEmpty(server) : restartWhenEmpty(server, kind))) : null,
+    button("ask-now", isStop ? "Stop now" : kind === "save" ? "Save and restart now" : "Restart now", canWait ? "" : "solid", answer(() => isStop ? stop(server) : restartNow(server, kind)))];
+  const reason = kind === "plain" && changesOf(server).length ? " Your unsaved changes stay unsaved." : kind === "save" && canWait ? " Your changes are saved either way."
+    : inside === null && server.now.counts_ai ? " It cannot wait until everyone has left either." : "";
   const hadFocus = box.contains(document.activeElement);
   box.hidden = false;
   box.replaceChildren(h("div", { class: "ask-in" },

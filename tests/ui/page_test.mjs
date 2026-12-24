@@ -63,6 +63,7 @@ const pick = (page, id) => page.evaluate((map) => {
 const isRead = (page) => page.waitForSelector("body:not(.unread) #strip"); // the settings of the open server are there
 const middle = (page, selector) => page.evaluate((where) => { const box = document.querySelector(where).getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; }, selector);
 const tap = (page, screen, at) => isTouch(screen) ? page.touchscreen.tap(...at) : page.mouse.click(...at);
+const fetchState = (page, port) => page.evaluate((one) => fetch(`/api/s/${one}/state`).then((reply) => reply.json()), port); // with the sign-in of the page
 const state = (host, number) => fetch(`${host.base}api/s/${host.port + number}/state`).then((reply) => reply.json());
 const accessibility = async (page, colours = true) => {
   await page.evaluate(axe);
@@ -381,13 +382,13 @@ groups.states = async ({ own, machine, ok }) => {
   await host.tell({ server: 0, state: "failed" });
   ok("ended by itself: says when and what to do", await until(page, "#slips", /ended by itself at \d+:\d\d[\s\S]*click .* and choose Logs/) && await text(page, "#go-big") === "Start", await text(page, "#slips"));
   await host.tell({ server: 0, state: "crashed" });
-  ok("a crash that is repaired by itself: says so and offers to leave it off", await until(page, "#srv-state-sub", /starts again by itself/) && await page.locator("#stop-trying").isVisible() && /do not have to do anything/.test(await text(page, "#slips")));
+  ok("a crash that is repaired by itself: says so and offers to leave it off", await until(page, "#srv-state-sub", /Starts again at \d/) && await page.locator("#stop-trying").isVisible() && /do not have to do anything/.test(await text(page, "#slips")));
   await page.click("#stop-trying");
   ok("and then it stays off", await until(page, `#ts-${own}`, /^Stopped/));
-  await host.tell({ server: 0, state: "failed", more: { problem: "The Version of WEST FULDA 1.0 is not known.", problem_code: "mod" } });
-  ok("a start that was refused: the server's own sentence, and where to repair it", await until(page, "#slips", /could not start[\s\S]*WEST FULDA 1.0 is not known[\s\S]*Mods tab/), await text(page, "#slips"));
-  await host.tell({ server: 0, state: "failed", more: { problem: "Game port 10400 is already in use.", problem_code: "port", starts_again_at: 2000000000 } });
-  ok("a port that is taken for a while: it starts by itself, and nothing about a crash", await until(page, "#srv-state-sub", /starts by itself once it can/) && /10400 is already in use[\s\S]*looks again every 30 seconds/.test(await text(page, "#slips")) && !/ended|third time/.test(await text(page, "#head") + await text(page, "#slips")), await text(page, "#slips"));
+  await host.tell({ server: 0, state: "failed", more: { problem: "The Version of WEST FULDA 1.0 is not known.", problem_code: "mod", problem_mod: "3363584349" } });
+  ok("a start that was refused: which mod, and what to do", await until(page, "#slips", /could not start[\s\S]*could not read WEST FULDA 1.0 on Steam[\s\S]*press Start to try again/), await text(page, "#slips"));
+  await host.tell({ server: 0, state: "failed", more: { problem: "Game port 10400 is already in use. WARHOST looks every 30 seconds, and starts the server by itself once that is over.", problem_code: "port", starts_again_at: 2000000000 } });
+  ok("a port that is taken for a while: it starts by itself, and nothing about a crash", await until(page, "#srv-state-sub", /starts by itself once it can/) && /10400 is already in use[\s\S]*looks every 30 seconds/.test(await text(page, "#slips")) && !/ended|third time/.test(await text(page, "#head") + await text(page, "#slips")), await text(page, "#slips"));
   await host.tell({ server: 0, state: "stopped", more: { problem: "WARHOST cannot write into the settings folder.", problem_code: "settings" } });
   ok("trouble with the settings folder is said of a stopped server too", await until(page, "#slips", /wrong with this server's settings folder[\s\S]*cannot write/) && await page.locator("#go-big").isEnabled(), await text(page, "#slips"));
   await host.tell({ server: 0, state: "eugen" });
@@ -471,7 +472,7 @@ groups.trouble = async ({ own, machine, ok }) => {
   await host.tell({ server: 0, mood: "silent" });
   ok("PID 1 is silent: after some seconds no old number is left", await until(page, "#srv-state", /No answer/, 20000) && !/\d of \d/.test(await text(page, "#head")) && /does not answer/.test(await text(page, "#slips")) && await page.locator("#go-big").count() === 0, await text(page, "#head"));
   await host.tell({ server: 0, mood: "good" });
-  ok("and it comes back by itself", await until(page, "#srv-seats", /2 of 6 players/, 20000) && await page.locator(".slip").count() === 0);
+  ok("and it comes back by itself", await until(page, "#srv-seats", /2 of 6 players/, 20000) && await page.locator(".slip").count() === 0, await text(page, "#slips"));
 
   await pick(page, AIRPORT);
   await host.tell({ server: 0, page: "off" });
@@ -696,6 +697,43 @@ groups.rules = async ({ own, machine, ok }) => {
   ok("more players than the map holds: said in the save bar, with a way to put it right", /This map fits 2 players, you allow 4/.test(await text(page, "#dock .fit")));
   await page.click("#dock-fit");
   ok("which works", await page.locator("#dock .fit").count() === 0 && await page.inputValue("#r-players") === "2");
+  await click(page, "#dock-undo");
+  await calm(page);
+
+  // On the way to 20 there is a 2.
+  await host.tell({ server: 0, save: { setup: "pvp", players: 6, team: 3, minPlayers: 5 } });
+  await page.waitForFunction(() => document.getElementById("r-minPlayers").value === "5" && document.getElementById("r-team").value === "3");
+  await page.fill("#r-minPlayers", "6");
+  for (const [field, number] of [["#r-players", "20"], ["#r-team", "10"]]) {
+    await page.focus(field);
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type(number, { delay: 60 });
+    await page.keyboard.press("Tab");
+  }
+  ok("typing 20 and 10 leaves the number of players to start alone", await page.inputValue("#r-players") === "20" && await page.inputValue("#r-team") === "10" && await page.inputValue("#r-minPlayers") === "6", await page.inputValue("#r-minPlayers"));
+  await click(page, "#dock-undo");
+  await calm(page);
+
+  // The map was changed by hand, and the rule was not.
+  await host.tell({ server: 0, write: "CombatRule = 1" });
+  ok("a combat rule that does not fit the map is said", await until(page, "#plate-memos", /file says Destruction, but Hesse is Conquest only/, 5000), await text(page, "#plate-memos"));
+  await page.fill("#r-serverName", "Fits again");
+  await click(page, "#dock-save");
+  ok("and the next save puts it right instead of being refused", await page.waitForSelector("#dock", { state: "hidden", timeout: 5000 }).then(() => true, () => false) && (await state(host, 0)).saved.combatRule === 2 && (await state(host, 0)).saved.serverName === "Fits again", await text(page, "#slips"));
+  await calm(page);
+
+  // Two things that only a file by hand can change are changes like any other.
+  await host.tell({ server: 0, write: "Map = SM_Somewhere" }, { server: 0, write: "ModList = 999000111/1-999000112/1" });
+  await until(page, "#plate-name", /SM_Somewhere/);
+  await page.fill("#r-serverName", "Mine");
+  await host.tell({ server: 0, write: "CombatRule = 1" }, { server: 0, write: "ModList = 999000112/1-999000111/1" });
+  ok("somebody else changed the combat rule and the order of the mods: both are said", await until(page, "#dock", /They saved.*Combat rule: Conquest to Destruction/, 6000) && /Order of the mods/.test(await text(page, "#dock")), await text(page, "#dock"));
+  if (await page.locator("#dock-mine").count()) await page.click("#dock-mine");
+  await calm(page);
+  await click(page, "#dock-save");
+  await page.waitForSelector("#dock", { state: "hidden", timeout: 5000 }).catch(() => {});
+  const kept = (await state(host, 0)).saved;
+  ok("and Keep mine does not put the old ones back", kept.serverName === "Mine" && kept.combatRule === 1 && kept.mods.join() === "999000112,999000111", JSON.stringify([kept.serverName, kept.combatRule, kept.mods]));
   await close(page);
   await host.end();
 };
@@ -989,6 +1027,7 @@ groups.reach = async ({ machine, ok }) => {
       if (place) await (hand === "keyboard" ? page.keyboard.press(list.press) : tap(page, screen, [place.x, place.y]));
       await page.waitForTimeout(100);
       if (!place || !await list.chosen(key)) missed.push(list.name);
+      await seen.undo(); // the last map would bring other numbers into the match rules
       await page.reload();
       await seen.settled();
     }
@@ -1024,10 +1063,383 @@ groups.scroll = async ({ machine, ok, note }) => {
   await host.end();
 };
 
+// ---------- servers that are not the open one ----------
+
+groups.others = async ({ own, machine, ok, note }) => {
+  const host = await machine({ states: ["lobby", "stopped"], step: 0.5 }), page = await open(host), foot = () => text(page, `#ts-${own + 1}`), go = () => text(page, `#go-${own + 1}`);
+  await tiles(page, 2);
+
+  // Looked at while it was off, and left again before it came on.
+  await host.tell({ server: 1, page: "off" });
+  await until(page, `#ts-${own + 1}`, /Switched off/, 40000);
+  await click(page, `#srv-${own + 1}`);
+  await page.waitForTimeout(2500);
+  await click(page, `#srv-${own}`);
+  await host.tell({ server: 1, page: "on" }, { server: 1, state: "match", players: 3 });
+  await until(page, `#ts-${own + 1}`, /In a match/, 30000);
+  await page.waitForTimeout(6000);
+  ok("a server that was off comes back on its tile, without being opened, and stays", /In a match/.test(await foot()) && await go() === "Stop" && await text(page, "#wh-count") === "2 of 2 running", await foot());
+  await click(page, `#srv-${own + 1}`);
+  await isRead(page);
+  await host.tell({ server: 1, mood: "cut" });
+  await page.waitForTimeout(2300);
+  await host.tell({ server: 1, mood: "good" });
+  await click(page, `#srv-${own}`);
+  await page.waitForTimeout(9000);
+  ok("one answer that was lost right before another server was opened does no harm", /In a match/.test(await foot()), await foot());
+
+  // Unsaved changes of a server that is not open, after a reload.
+  await host.tell({ server: 1, state: "stopped" });
+  await click(page, `#srv-${own + 1}`);
+  await until(page, "#srv-state", /Stopped/);
+  await pick(page, PADDY);
+  await click(page, `#srv-${own}`);
+  await page.route(`**/api/s/${own + 1}/state`, async (route) => { await wait(1500); await route.continue(); });
+  await page.reload();
+  await until(page, `#ts-${own + 1}`, /Stopped/);
+  ok("after a reload Start waits until the unsaved changes of that server are known", await page.locator(`#go-${own + 1}`).isDisabled());
+  ok("and then its tile has them again", await until(page, `#go-${own + 1}`, /^Save and start$/) && /Not saved/.test(await text(page, `#srv-${own + 1}`)) && /Paddy Field/.test(await text(page, `#srv-${own + 1}`)), await text(page, `.tile:has(#srv-${own + 1})`));
+  await page.unroute(`**/api/s/${own + 1}/state`);
+  await click(page, `#go-${own + 1}`);
+  ok("so that its button starts the new setup, not the old one", await until(page, `#ts-${own + 1}`, /^In lobby/) && (await state(host, 1)).running.map === PADDY);
+
+  // The open server has unsaved changes, so it stays open.
+  await click(page, `#srv-${own}`);
+  await isRead(page);
+  await click(page, "#tab-rules");
+  await page.fill("#r-serverName", "Mine");
+  await calm(page);
+  const began = Date.now();
+  await click(page, `#go-${own + 1}`);
+  await until(page, `#ts-${own + 1}`, /^Stopped/);
+  const took = (Date.now() - began) / 1000;
+  ok("a server stopped on its tile is shown as stopped soon after it is", took < 5, `${took.toFixed(1)} s`);
+  note(`stopped on the tile after ${took.toFixed(1)} s`);
+  await page.route("**/start", (route) => route.fulfill({ status: 422, json: { ok: false, error: "Port 10401 is used by another program.", error_code: "port" } }));
+  await calm(page);
+  await click(page, `#go-${own + 1}`);
+  ok("a start that is refused on another tile: says so, with the name of that server", await until(page, "#slips", /Quick 2v2[\s\S]*did not work[\s\S]*Port 10401 is used/, 5000) && /Mine/.test(await page.inputValue("#r-serverName")), await text(page, "#slips"));
+  await page.waitForTimeout(3000);
+  if (await page.locator(`#slip-open-${own + 1}`).count()) await page.click(`#slip-open-${own + 1}`);
+  ok("and opens it", /Quick 2v2/.test(await text(page, "#srv-name")) && /Port 10401/.test(await text(page, "#slips")));
+  await close(page);
+  await host.end();
+};
+
+// ---------- answers that get lost, come late, or come from somebody else ----------
+
+groups.answers = async ({ own, machine, ok }) => {
+  const host = await machine({ states: ["lobby", "match"], password: "secret" });
+  const enter = async () => {
+    const page = await open(host, "desk", { ready: "#gate:not([hidden])" });
+    await page.fill("#pw", "secret");
+    await page.keyboard.press("Enter");
+    await isRead(page);
+    await page.waitForSelector("#wall[data-complete]", { state: "attached" });
+    return page;
+  };
+  let page = await enter();
+  const lose = (how) => page.route("**/save", async (route) => { const answer = await route.fetch(); await how(route, answer); });
+  await click(page, "#tab-rules");
+  await page.fill("#r-serverName", "My evening");
+  await lose(async (route) => { await wait(1200); await route.abort(); });
+  await click(page, "#dock-save");
+  await page.waitForTimeout(400);
+  await page.fill("#r-serverName", "My evening 2");
+  ok("a save whose answer is lost, and somebody types on: it was saved, and the rest is still a change", await until(page, "#slips", /were saved after all/) && !/Somebody else/.test(await text(page, "#dock")) && /Server name: My evening 2/.test(await text(page, "#dock-title")), await text(page, "#slips") + " | " + await text(page, "#dock"));
+  await page.unroute("**/save");
+  await calm(page);
+  await click(page, "#dock-undo");
+  await calm(page);
+  await lose(async (route) => { await route.abort(); });
+  await click(page, "[name=r-upkeep][value='7']");
+  await click(page, "#tab-mods");
+  await page.click(".mod:has(#mod-3705706772) .radio:has-text('Pin')");
+  await click(page, "#dock-save");
+  ok("a rule and a pin, and the first answer is lost: only the pin is left to save", await until(page, "#slips", /were saved after all/) && !/Somebody else/.test(await text(page, "#dock")) && /Ramstein Air Base: stays on version 14$/.test(await text(page, "#dock-title")) && (await fetchState(page, own)).saved.upkeep === 7, await text(page, "#slips") + " | " + await text(page, "#dock"));
+  await page.unroute("**/save");
+  await calm(page);
+  await click(page, "#dock-undo");
+  await calm(page);
+  await click(page, "#tab-rules");
+  await page.fill("#r-serverName", "At eight");
+  await lose(async (route, answer) => { await wait(5000); await route.fulfill({ response: answer }); });
+  await click(page, "#dock-save");
+  await page.waitForTimeout(300);
+  await page.fill("#r-serverName", "At nine");
+  const seen = [];
+  for (let i = 0; i < 24; i += 1) {
+    seen.push(await text(page, "#dock"));
+    await page.waitForTimeout(250);
+  }
+  ok("a save whose answer comes late is never shown as somebody else's", !seen.some((words) => /Somebody else/.test(words)) && /At nine/.test(seen.at(-1)), [...new Set(seen)].join(" | "));
+  await page.unroute("**/save");
+  await calm(page);
+  await click(page, "#dock-undo");
+
+  await page.route("**/api/sign-out", (route) => route.abort());
+  await click(page, "#signout");
+  ok("Sign out without an answer: still signed in, and the page says so", await until(page, "#slips", /still signed in/, 4000) && await page.locator("#gate").isHidden());
+  await page.unroute("**/api/sign-out");
+
+  // Back in a tab that had lost contact.
+  const hide = (hidden) => page.evaluate((now) => { Object.defineProperty(document, "hidden", { configurable: true, value: now }); document.dispatchEvent(new Event("visibilitychange")); }, hidden);
+  await host.tell({ server: 0, page: "off" });
+  await until(page, "#slips", /lost contact/);
+  await hide(true);
+  await page.waitForTimeout(1000);
+  await hide(false);
+  const back = [];
+  for (let i = 0; i < 12; i += 1) {
+    back.push(await text(page, "#srv-state") + " " + await text(page, "#srv-seats"));
+    await page.waitForTimeout(200);
+  }
+  ok("a tab that had lost contact does not show old numbers when it comes back", back.every((words) => /No contact/.test(words)), [...new Set(back)].join(" | "));
+  await host.tell({ server: 0, page: "on" });
+  await until(page, "#srv-seats", /2 of 6 players/, 20000);
+
+  // The sign-in ends, and much has happened before the next one.
+  await page.context().clearCookies();
+  await page.waitForSelector("#gate:not([hidden])");
+  await host.tell({ server: 0, state: "match", players: 6 });
+  await page.route("**/api/s*", async (route) => { await wait(/sign-in/.test(route.request().url()) ? 0 : 1500); await route.continue(); });
+  await page.route("**/api/s/**", async (route) => { await wait(1500); await route.continue(); });
+  await page.fill("#pw", "secret");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#app:not([hidden])");
+  await page.waitForTimeout(400);
+  const then = await page.evaluate(() => [".c-state", ".c-seats"].filter((part) => document.querySelector(part).checkVisibility({ visibilityProperty: true })).length);
+  ok("after a sign-in the old numbers are not shown as live", then === 0 && await until(page, "#srv-seats", /6 of 6/));
+  await close(page);
+
+  // Only the open server's PID 1 is silent. The page server and the others are well.
+  page = await enter();
+  await tiles(page, 2);
+  await until(page, `#ts-${own + 1}`, /In a match/);
+  await host.tell({ server: 0, mood: "silent" });
+  const strip = [];
+  for (const start = Date.now(); Date.now() - start < 14000; await page.waitForTimeout(150)) {
+    const now = await text(page, "#srv-state") + ", other: " + (await text(page, `#ts-${own + 1}`)).slice(0, 10);
+    if (now !== strip.at(-1)) strip.push(now);
+  }
+  ok("one silent server: the page goes straight to No answer, and never says that it lost contact", !strip.some((words) => /No contact/.test(words)) && /^No answer, other: In a match/.test(strip.at(-1)) && strip.length === 2, strip.join(" > "));
+  await host.tell({ server: 0, mood: "good" });
+  await close(page);
+  await host.end();
+
+  // A proxy that answers for a page server that is gone, with a page of its own.
+  const plain = await machine({ states: ["lobby", "match"] }), visitor = await open(plain);
+  await tiles(visitor, 2);
+  await until(visitor, `#ts-${own + 1}`, /In a match/);
+  await visitor.route("**/api/**", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad gateway</html>" }));
+  ok("a proxy that answers for a dead page server: lost contact, and no button that cannot work", await until(visitor, "#slips", /lost contact/) && await visitor.locator(".go:visible, #go-big").count() === 0 && await text(visitor, "#wh-count") === "No contact", await text(visitor, "#slips") + " | " + await text(visitor, "#tiles"));
+  await close(visitor);
+  await plain.end();
+};
+
+// ---------- what stands where, while things change ----------
+
+groups.steady = async ({ own, machine, ok }) => {
+  let host = await machine({ states: ["stopped", "stopped", "stopped", "stopped", "stopped"], step: 1 }), page = await open(host, "phone");
+  await tiles(page, 5);
+  const wrong = [];
+  for (const number of [4, 2, 0]) {
+    await page.evaluate(() => scrollTo(0, 0));
+    await tap(page, "phone", await middle(page, `#srv-${own + number}`));
+    await isRead(page);
+    await page.waitForTimeout(700);
+    const at = await middle(page, "#go-big");
+    await tap(page, "phone", at);
+    await page.waitForTimeout(180);
+    await tap(page, "phone", at);
+    await page.waitForTimeout(500);
+    const all = await Promise.all([0, 1, 2, 3, 4].map(async (n) => (await state(host, n)).state));
+    if (all.some((word, n) => (word === "stopped") === (n === number))) wrong.push(`server ${number}: ${all.join()}`);
+    for (let n = 0; n < 5; n += 1) await host.tell({ server: n, state: "stopped" });
+    await until(page, "#wh-count", /All 5 stopped/);
+  }
+  ok("phone: a double tap on the large Start starts this server and no other", !wrong.length, wrong.join("; "));
+
+  // The place of a sheet on the wall, while the page above it changes.
+  await click(page, `#srv-${own}`);
+  await isRead(page);
+  await page.evaluate(() => scrollTo(0, 2500));
+  await page.waitForTimeout(300);
+  const place = () => page.evaluate(() => [...document.querySelectorAll("#wall li:not([hidden])")].map((item) => [item.querySelector("[data-id]").dataset.id, item.getBoundingClientRect().top]).find(([, top]) => top > 150));
+  const [id, top] = await place(), where = () => page.evaluate((map) => document.querySelector(`[data-id="${map}"]`).closest("li").getBoundingClientRect().top, id);
+  const moved = [];
+  const look = async (what) => { await page.waitForTimeout(250); const now = await where(); if (Math.abs(now - top) > 1.5) moved.push(`${what}: ${Math.round(now - top)} px`); };
+  await click(page, "#go-big");
+  await look("starting");
+  await until(page, "#srv-state", /In lobby/);
+  await look("in its lobby");
+  await host.tell({ server: 0, state: "crashed" });
+  await until(page, "#srv-state", /Problem/);
+  await look("a crash");
+  ok("phone: a sheet on the wall stays under the finger while the server starts, opens and ends", !moved.length, moved.join("; "));
+  const problem = page.locator("#to-slips");
+  ok("and then Problem in the strip leads to the notice, which is out of sight", await problem.isVisible().catch(() => false) && await problem.click().then(() => true) && await page.waitForTimeout(700).then(() => page.evaluate(() => { const slip = document.querySelector(".slip").getBoundingClientRect(), strip = document.getElementById("strip").getBoundingClientRect(); return slip.top >= strip.bottom - 1 && slip.bottom <= innerHeight; })));
+
+  // Somebody looks at the server, not at the wall.
+  await host.tell({ server: 0, state: "lobby", players: 2 });
+  await until(page, "#slips", /^$/);
+  await page.evaluate(() => scrollTo(0, 0));
+  await tap(page, "phone", await middle(page, `#srv-${own}`));
+  await page.waitForTimeout(700);
+  await host.tell({ server: 0, state: "crashed" });
+  await page.waitForSelector(".slip");
+  await page.waitForTimeout(300);
+  const seen = await page.evaluate(() => { const slip = document.querySelector(".slip").getBoundingClientRect(), strip = document.getElementById("strip").getBoundingClientRect(); return [slip.top, slip.bottom, strip.bottom].map(Math.round); });
+  ok("phone: the notice about a server that ended comes into view, below the strip", seen[0] >= seen[2] - 1 && seen[1] <= 844, `notice ${seen[0]} to ${seen[1]}, strip ends at ${seen[2]}`);
+
+  // Lettering and room on a phone.
+  await host.tell({ server: 0, save: { serverName: "Gypsy Playing Grog" } }, { server: 0, state: "lobby", players: 2 }, { server: 1, state: "failed" }, { server: 2, state: "eugen" }, { server: 3, page: "off" });
+  await until(page, `#ts-${own + 3}`, /Switched off/, 40000);
+  await until(page, "#srv-name", /Gypsy/);
+  await page.evaluate(() => scrollTo(0, 0));
+  const drawn = await page.evaluate((port) => {
+    const name = document.getElementById("srv-name"), range = document.createRange(), box = (el) => el.getBoundingClientRect();
+    range.selectNodeContents(name);
+    const base = (el) => { const mark = document.createElement("span"); mark.style.cssText = "display:inline-block;width:0;height:0"; el.append(mark); const at = box(mark).bottom; mark.remove(); return at; };
+    const lines = (el) => Math.round(box(el).height / parseFloat(getComputedStyle(el).lineHeight));
+    const short = document.querySelector(`.tile:has(#srv-${port + 2}) .t-short`), row = box(short.parentElement);
+    return { cut: name.scrollHeight - name.clientHeight, apart: Math.abs(base(document.querySelector("#srv-state .word")) - base(document.querySelector("#srv-state-sub"))), count: lines(document.getElementById("wh-count")), words: document.getElementById("wh-count").innerText,
+      sliver: getComputedStyle(short).display === "none" || box(short).top >= row.bottom ? 0 : box(short).width, badge: document.getElementById("ts-" + (port + 2)).innerText.replace(/\s+/g, " ") };
+  }, own);
+  ok("phone: no letter of a server's name is cut off, and its state stands on one line", drawn.cut <= 0 && drawn.apart < 0.6, JSON.stringify(drawn));
+  ok("phone: the count in the header has one line, the most important part", drawn.count === 1 && /problem/.test(drawn.words) && !/running/.test(drawn.words), JSON.stringify(drawn));
+  ok("phone: what a server is set up with is there with room for a few letters, or not at all", (drawn.sliver === 0 || drawn.sliver >= 40) && /can't get online/i.test(drawn.badge), JSON.stringify(drawn));
+  await close(page);
+  await host.end();
+
+  host = await machine({ states: ["stopped"] });
+  page = await open(host, "desk");
+  await page.fill("#q", "ripple");
+  await page.waitForTimeout(200);
+  const chips = () => page.evaluate(() => [...document.querySelectorAll("#wall-key > span")].filter((part) => part.checkVisibility()).map((part) => [part.innerText, part.querySelector(".chip")?.getBoundingClientRect().width || 0]));
+  ok("desk: the legend keeps its two marks during a search", (await chips()).length === 2 && (await chips()).every(([, width]) => width > 10), JSON.stringify(await chips()));
+  await page.setViewportSize({ width: 390, height: 844 });
+  ok("phone: the legend has both sides", (await chips()).map(([words]) => words).join() === "NATO starts,PACT starts", JSON.stringify(await chips()));
+  await close(page);
+  await host.end();
+
+  host = await machine({ states: ["stopped", "stopped", "stopped", "stopped", "stopped"] });
+  page = await open(host, "laptop", { hash: `#${own}/rules`, look: { palette: "olive", light: "dark" } });
+  await tiles(page, 5);
+  await page.click("#rules .seg label:has([name=r-timeLimit][value='3600'])");
+  await page.waitForTimeout(200);
+  const [rules, bar] = await page.evaluate(() => [Math.max(...[...document.querySelectorAll(".rule")].filter((el) => el.checkVisibility()).map((el) => el.getBoundingClientRect().bottom)), document.getElementById("dock").getBoundingClientRect().top]);
+  ok("1366x768: the save bar covers no match rule", rules <= bar, `rules end at ${rules}, the bar begins at ${bar}`);
+
+  await host.tell({ server: 0, page: "off" });
+  await until(page, "#slips", /lost contact/);
+  const lost = await page.evaluate(() => ({ slips: document.getElementById("slips").innerText.replace(/\s+/g, " "), go: document.getElementById("dock-go").innerText, ink: ["dock-save", "dock-go", "dock-undo"].map((one) => getComputedStyle(document.getElementById(one)).color) }));
+  ok("no contact with unsaved changes: nothing can be saved, a stopped server still gets Save and start, and what cannot be pressed is dimmed", /nothing can be saved until/.test(lost.slips) && lost.go === "Save and start" && lost.ink[0] === lost.ink[1] && lost.ink[0] !== lost.ink[2], JSON.stringify(lost));
+  await close(page);
+  await host.end();
+};
+
+// ---------- what the page says ----------
+
+groups.words = async ({ own, machine, ok }) => {
+  const host = await machine({ states: ["match", "crashed", "failed"], players: 4 }), page = await open(host);
+  await tiles(page, 3);
+  await host.tell({ server: 0, state: "match", players: 4, more: { stops_when_empty: true, players_known: false } });
+  await until(page, `#ts-${own}`, /Stops when empty/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  ok("nobody has counted yet: the page says that, and no number", /Not counted/i.test(await text(page, `#ts-${own}`)) && /Not counted/i.test(await text(page, "#drain-n")) && !/null|\b0 people/.test(await text(page, "#head")), await text(page, `#ts-${own}`) + " | " + await text(page, "#drain-n"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await click(page, `#srv-${own + 1}`);
+  await isRead(page);
+  const again = new Date((await state(host, 1)).starts_again_at * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  const crash = await text(page, "#slips");
+  ok("a server that ended says when it starts again", crash.includes(again) && (await text(page, "#srv-state-sub")).includes(again) && !/in 20 seconds/.test(crash), crash + " | " + await text(page, "#srv-state-sub"));
+  ok("and says once that it ended, without the words of the system", (crash.match(/ended by itself/g) || []).length === 1 && !/signal/i.test(crash), crash);
+  await click(page, `#srv-${own + 2}`);
+  await until(page, "#slips", /stays off/);
+  const third = await text(page, "#slips");
+  ok("after the third time it does not say that starting again is all it needs", !/all it needs/.test(third) && /changed last/.test(third) && /Logs/.test(third), third);
+
+  const days = Math.floor(Date.now() / 1000) - 3 * 86400, day = new Date(days * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  await host.tell({ server: 2, more: { since: days, last_mod_check: days } });
+  await until(page, "#slips", new RegExp(day));
+  await click(page, "#tab-mods");
+  ok("a time of another day comes with the day", (await text(page, "#slips")).includes(`on ${day} at `) && (await text(page, "#mods-checked")).includes(`on ${day} at `), await text(page, "#slips") + " | " + await text(page, "#mods-checked"));
+  await close(page);
+  await host.end();
+};
+
+// ---------- mods ----------
+
+groups.mods = async ({ own, machine, ok }) => {
+  const UNKNOWN = "3999999999", host = await machine({ states: ["lobby", "failed"], step: 0.4 }), page = await open(host), mod = (id) => text(page, `.mod:has(#mod-${id})`);
+  await tiles(page, 2);
+  await pick(page, "RDPort_MudFight_1v1_CONQ");
+  ok("a pack for an older WARNO says so when its map is picked, also on a server that never had it", await until(page, "#plate-memos", /Red Dragon is made for an older WARNO.*v201602/, 1500), await text(page, "#plate-memos"));
+  await click(page, "#dock-undo");
+  await calm(page);
+  await page.route("**/check_mods", (route) => route.abort());
+  await click(page, "#tab-mods");
+  const first = await text(page, "#view-mods");
+  ok("every mod has a version and a game build at once, without Steam", !/Not known yet/.test(first) && /v201602/.test(await mod("3811913066")) && /Version 9/.test(await mod("3388575848")), first);
+  ok("and says that Steam has not been asked yet", /Not checked yet/.test(await mod("3388575848")), await mod("3388575848"));
+  await page.unroute("**/check_mods");
+  await host.tell({ server: 0, mod: { id: "3388575848", latest: 12 } });
+  await click(page, "#tab-maps");
+  await click(page, "#tab-mods");
+  ok("the page asks for the newest ones when somebody looks at the mods", await until(page, "#view-mods", /^(?!.*Not checked yet).*Version 12/), await text(page, "#view-mods"));
+
+  // A mod that nobody can look up keeps a server from starting.
+  const why = `Could not read Version for Workshop item ${UNKNOWN}. DepotDownloader exited with status 1. No earlier Version is saved for it, so the server does not start.`;
+  await click(page, `#srv-${own + 1}`);
+  await host.tell({ server: 1, save: { map: HESSE, mods: [] } }, { server: 1, write: `ModList = ${UNKNOWN}` }, { server: 1, state: "failed", more: { problem: why, problem_code: "mod", problem_mod: UNKNOWN } });
+  await until(page, "#slips", /could not start/);
+  const slip = await page.evaluate(() => ({ words: document.getElementById("slips").innerText.replace(/\s+/g, " "), hidden: document.querySelector(".slip details")?.textContent || "" }));
+  ok("a mod that cannot be read: one plain sentence with its name, and the technical one behind Details", /could not start/.test(slip.words) && slip.words.includes(UNKNOWN) && !/DepotDownloader/.test(slip.words) && /DepotDownloader exited/.test(slip.hidden), JSON.stringify(slip));
+  ok("the server's sheet does not call that ready", await text(page, "#plate-title") !== "Ready to start with", await text(page, "#plate-title"));
+  ok("the Mods tab marks the mod", /kept this server from starting/.test(await mod(UNKNOWN)), await mod(UNKNOWN));
+  if (await page.locator("#slip-fix").count()) await page.click("#slip-fix");
+  ok("and one button switches it off and starts the server", await until(page, "#srv-state", /In lobby/, 6000) && (await state(host, 1)).running.mods.length === 0);
+
+  // A lost map: the mod nobody can read may be the one that has the map.
+  await host.tell({ server: 1, write: "Map = SM_Somewhere" }, { server: 1, write: `ModList = ${UNKNOWN}` }, { server: 1, state: "failed", more: { problem: why, problem_code: "mod", problem_mod: UNKNOWN } });
+  await until(page, "#slips", /could not start/);
+  ok("with a map nobody knows it does not start blindly, because the map may be in that mod", /another map/.test(await text(page, "#slips")) && !/and start/.test(await text(page, "#slips")), await text(page, "#slips"));
+  await close(page);
+  await host.end();
+};
+
+// ---------- the next map waits for the last player ----------
+
+groups.later = async ({ own, machine, ok, part: screen }) => {
+  const host = await machine({ states: ["match", "ai"], players: 4, step: 0.5 }), page = await open(host, screen), named = (what) => `${screen}: ${what}`;
+  await pick(page, AIRPORT);
+  await click(page, "#dock-go");
+  await page.waitForSelector("#ask:not([hidden])");
+  ok(named("Save and restart during a match offers to wait"), (await page.locator("#ask button").allInnerTexts()).join("|") === "Restart when everyone has left|Save and restart now|Cancel", (await page.locator("#ask button").allInnerTexts()).join("|"));
+  await calm(page);
+  if (await page.locator("#ask-later").count()) await page.click("#ask-later");
+  ok(named("then it is saved, the match goes on, and the page says what comes"), await until(page, "#slips", /Airport[\s\S]*restarts once everyone has left/, 6000) && (await state(host, 0)).state === "match" && (await state(host, 0)).saved.map === AIRPORT && await page.locator("#dock").isHidden(), await text(page, "#slips"));
+  await calm(page);
+  await click(page, "#slip-keep").catch(() => {});
+  ok(named("it can be called off"), await until(page, "#slip-later", /when everyone has left/, 4000) && !(await state(host, 0)).restart_asked, await text(page, "#slips"));
+  await click(page, "#slip-later").catch(() => {});
+  await until(page, "#slip-keep", /./, 4000);
+  await host.tell({ server: 0, players: 0 });
+  ok(named("and once the last one has left the new map plays"), await until(page, "#plate-title", /Map now playing/, 6000) && await text(page, "#plate-name") === "Airport" && (await state(host, 0)).running.map === AIRPORT, await text(page, "#plate"));
+  await click(page, `#srv-${own + 1}`);
+  await until(page, "#srv-name", /Beginners/);
+  await click(page, "#restart");
+  ok(named("with computer players nobody knows when, so it is not offered"), (await page.locator("#ask button").allInnerTexts()).join("|") === "Restart now|Cancel");
+  await close(page);
+  await host.end();
+};
+
 // ---------- run ----------
 
 // Groups that say everything once per screen, theme, or number of servers. Each of these runs on its own.
-const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"] };
+const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"], later: ["desk", "phone"] };
 const names = asked === "all" ? Object.keys(groups) : asked === "flows" ? Object.keys(groups).filter((name) => name !== "looks") : asked.split(",");
 for (const name of names) if (!groups[name]) throw new Error(`there is no group ${name}, only ${Object.keys(groups).join(", ")}`);
 const jobs = names.flatMap((name) => (PARTS[name] || [""]).map((part) => ({ name, part })));

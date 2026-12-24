@@ -3,11 +3,12 @@
 import { UNCERTAIN, Trouble, get, post, serverTime } from "./api.js";
 import { meetMods } from "./catalog.js";
 import * as drafts from "./drafts.js";
-import { copyOf, differences, lobbyFrom, merged, mistakesIn, same, sameLobby, settingsFrom } from "./settings.js";
+import { copyOf, differences, hasArrived, isOn, lobbyFrom, mendRule, merged, mistakesIn, same, sameLobby, settingsFrom } from "./settings.js";
 
 const EVERY = 2000; // milliseconds between two looks
-const LOST_AFTER = 5000; // without any answer. A page server that starts again is back sooner
+const LOST_AFTER = 6000; // without any answer. A page server that starts again is back sooner, and one whose PID 1 is silent answers for the others
 const SILENT_AFTER = 4000; // the same for one server while the page itself still answers
+const CHECK_MODS_EVERY = 60000; // while the mods matter. WARHOST itself asks Steam far less often
 const RESTART_SECONDS = 345; // with new mods the answer to a restart can take that long, see docs/CONTROL.md
 
 export const page = {
@@ -40,6 +41,9 @@ const newServer = (port) => ({
   conflict: null, // { theirs, revision } when somebody else saved something in the meantime
   told: null, // { title, text } to show above the maps
   uncertain: null, // the command whose answer never came. Nothing is offered until the state has been read again
+  sent: null, // { base, settings, arrived } of the last save, to know it again when its answer gets lost
+  kept: Boolean(drafts.kept()[port]), // whether this tab has changes for it from before a reload
+  modsAskedAt: -Infinity,
   mistakes: {}, rename: true, showAll: false, modSaid: null, wrongName: false,
 });
 
@@ -97,8 +101,9 @@ function takeTile(server, tile, askedAt) {
   if (tile.game_port != null) server.gamePort = tile.game_port;
   if (tile.container) server.container = tile.container;
   if (askedAt < server.changedAt) return;
-  // A neighbour's tile can be some seconds old, so the full state of the open server counts for more.
-  if (server.stateAskedAt && askedAt - server.stateAskedAt < 3 * EVERY && isPlain(tile.state)) return;
+  // Only the open server is asked for its full state, and that counts for more than a tile, which can be some seconds old.
+  if (server !== page.current) server.silentSince = 0;
+  else if (server.stateAskedAt && askedAt - server.stateAskedAt < 3 * EVERY && isPlain(tile.state)) return;
   server.now = Object.fromEntries(LIVE.map((name) => [name, tile[name]]));
   if (tile.lobby && tile.lobby.map) server.shown = settingsFrom(tile.lobby);
 }
@@ -115,13 +120,18 @@ function takeState(server, state, askedAt) {
     page.updated = Boolean(page.version && state.versions.warhost && state.versions.warhost !== page.version);
   }
   takeSaved(server, settingsFrom(state.saved, state.mods), state.revision);
-  const uncertain = server.uncertain;
-  if (uncertain && askedAt > uncertain.at) {
+  if (server.uncertain && askedAt > server.uncertain.at) {
+    server.told = whatBecameOf(server);
     server.uncertain = null;
-    server.told = uncertain.what !== "save" ? null : isDirty(server)
-      ? { title: "Your changes were not saved.", text: "WARHOST did not answer in time. It answers again now, and your changes are still here." }
-      : { title: "Your changes were saved after all.", text: "Only the answer got lost." };
   }
+}
+
+// The state has been read again after a command whose answer got lost.
+function whatBecameOf(server) {
+  if (!server.sent) return null; // no save was on its way, and the state itself says the rest
+  if (!server.sent.arrived) return { title: "Your changes were not saved.", text: "WARHOST did not answer in time. It answers again now, and your changes are still here." };
+  const rest = isDirty(server) ? " What the bar below still shows is not saved yet." : "", start = server.uncertain.what === "start" && isResting(server) ? " The server was not started." : "";
+  return { title: "Your changes were saved after all.", text: "Only the answer got lost." + start + rest };
 }
 
 // New saved settings. What the owner has typed and not saved is never thrown away here.
@@ -132,7 +142,11 @@ function takeSaved(server, theirs, revision) {
       if (!same(old.base, old.draft)) Object.assign(server, { base: old.base, draft: old.draft, rename: old.rename !== false });
     } catch (e) { /* kept by another version of this page */ }
   }
-  if (!server.base || !isDirty(server) || same(server.draft, theirs)) {
+  if (server.sent && !server.sent.arrived && hasArrived(server.sent.base, server.sent.settings, theirs)) {
+    // The owner's own save, whose answer is late or lost. What was typed since stays a change.
+    server.sent.arrived = true;
+    Object.assign(server, { draft: merged(server.sent.settings, server.draft, theirs), base: theirs, revision, conflict: null });
+  } else if (!server.base || !isDirty(server) || same(server.draft, theirs)) {
     if (!server.base || !same(server.base, theirs) || !same(server.draft, theirs)) Object.assign(server, { base: theirs, draft: copyOf(theirs) });
     Object.assign(server, { revision, conflict: null });
   } else if (same(server.base, theirs)) {
@@ -158,7 +172,7 @@ async function once(address, take, fail) {
     take(answer, askedAt);
   } catch (trouble) {
     if (!(trouble instanceof Trouble)) throw trouble;
-    if (trouble.code !== "offline") heard();
+    if (trouble.ours) heard();
     if (trouble.code === "sign_in" && askedAt >= signedInAt) leave(); // not when it was asked before the sign-in
     else fail(trouble, askedAt);
   } finally {
@@ -172,17 +186,21 @@ function heard() {
   page.lost = page.waking = false;
 }
 
-export const lookAtAll = () => once("/api/servers", (answer, askedAt) => {
+const lookAtAll = () => once("/api/servers", (answer, askedAt) => {
   const ports = answer.servers.map((tile) => tile.port);
   for (const tile of answer.servers) {
     let server = serverAt(tile.port);
     if (!server) servers.push(server = newServer(tile.port));
     takeTile(server, tile, askedAt);
+    if (isWaitedFor(server)) lookAt(server);
   }
   servers.sort((a, b) => a.port - b.port);
   for (const gone of servers.filter((server) => !ports.includes(server.port))) servers.splice(servers.indexOf(gone), 1);
   if (!servers.includes(page.current)) page.current = null;
 }, () => {});
+
+// Besides the open server, the full state is only worth a question while a tile is about to change, or to put kept changes on it.
+const isWaitedFor = (server) => server !== page.current && reachable(server) && (isMoving(server) || (server.kept && !server.base));
 
 export const lookAt = (server) => once("/api/s/" + server.port + "/state", (state, askedAt) => takeState(server, state, askedAt), (trouble) => {
   if (trouble.code === "offline" || server.silentSince) return;
@@ -193,14 +211,23 @@ function look() {
   clearTimeout(timer);
   if (document.hidden || page.signedOut) return;
   timer = setTimeout(look, EVERY);
-  const now = performance.now(), was = page.lost;
-  page.lost = now - Math.max(lastAnswer, 0) > LOST_AFTER && now - visibleSince > 1500;
-  if (page.lost !== was) {
-    page.waking = false;
+  const now = performance.now();
+  if (!page.lost && now - lastAnswer > LOST_AFTER && now - visibleSince > 1500) { // only an answer ends this, see heard()
+    Object.assign(page, { lost: true, waking: false });
     tell();
   }
   lookAtAll();
   if (page.current && !["older", "locked"].includes(page.current.now.state)) lookAt(page.current);
+  if (page.current) checkMods(page.current);
+}
+
+// The page shows all mods of the lists, also those this server never had. So WARHOST asks Steam about them when somebody looks
+// at the mods or needs another pack. The news comes with a later state.
+function checkMods(server) {
+  const now = performance.now(), isAsked = page.tab === "mods" || (server.base && server.draft.mods.some((id) => !isOn(server.base, id)));
+  if (!isAsked || !reachable(server) || now - server.modsAskedAt < CHECK_MODS_EVERY) return;
+  server.modsAskedAt = now;
+  send(server, "check_mods").catch(() => { server.modsAskedAt = now - CHECK_MODS_EVERY + 2 * EVERY; }); // meanwhile the page has the versions of its lists
 }
 
 export function begin() {
@@ -208,16 +235,17 @@ export function begin() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     visibleSince = performance.now();
-    page.waking = visibleSince - lastAnswer > LOST_AFTER;
+    page.waking = !page.lost && visibleSince - lastAnswer > LOST_AFTER;
     if (page.waking) tell();
     look();
   });
   look();
 }
 
-export function comeBack() { // after a sign-in
-  page.signedOut = false;
+export function comeBack() { // after a sign-in. What was on the page before is old
+  Object.assign(page, { signedOut: false, lost: false, waking: true });
   lastAnswer = signedInAt = performance.now();
+  tell();
   look();
 }
 
@@ -228,7 +256,15 @@ function leave() {
 }
 
 export async function signOut() {
-  await post("/api/sign-out").catch(() => {});
+  try {
+    await post("/api/sign-out");
+  } catch (trouble) {
+    if (trouble.code !== "sign_in") { // the cookie is still good, and the next person at this computer would be in
+      page.current.told = { title: "You are still signed in.", text: "WARHOST did not answer. Try again in a moment." };
+      tell();
+      return;
+    }
+  }
   leave();
 }
 
@@ -266,7 +302,8 @@ function took(server, state) {
 }
 
 function refused(server, what, trouble) {
-  if (trouble.code !== "offline") heard();
+  if (trouble.ours) heard();
+  if (!UNCERTAIN.includes(trouble.code)) server.sent = null;
   if (trouble.code === "sign_in") {
     leave();
   } else if (UNCERTAIN.includes(trouble.code)) {
@@ -276,7 +313,8 @@ function refused(server, what, trouble) {
   } else if (trouble.code === "changed_elsewhere") {
     lookAt(server); // shows what is different, see takeSaved
   } else {
-    server.told = { title: "That did not work.", text: trouble.message };
+    server.told = trouble.code === "mod" ? { title: "The restart was not made.", text: "WARHOST could not read one of the mods on Steam, so the server goes on as it is. What you saved is kept.", details: trouble.message }
+      : { title: "That did not work.", text: trouble.message };
     lookAt(server);
   }
 }
@@ -289,6 +327,7 @@ export const stop = (server) => doing(server, "stop", async () => took(server, a
 export const stopWhenEmpty = (server) => doing(server, "drain", async () => took(server, await send(server, "stop", { when: "empty" })));
 export const keepRunning = (server) => doing(server, "keep", async () => took(server, await send(server, "keep_running")));
 export const restart = (server) => doing(server, "restart", async () => took(server, await send(server, "restart")));
+export const restartWhenEmpty = (server) => doing(server, "wait", async () => took(server, await send(server, "restart", { when: "empty" })));
 
 export function check(server) {
   server.mistakes = mistakesIn(server.draft, server.base);
@@ -297,11 +336,15 @@ export function check(server) {
 
 // Saves first and pins then, because only a save tells whether somebody else was faster.
 export async function save(server, andStart) {
-  const wanted = copyOf(server.draft), before = server.base;
+  mendRule(server.draft);
+  const wanted = copyOf(server.draft), before = server.base, write = async (stored, name, body) => {
+    server.sent = { base: server.base, settings: stored, arrived: false };
+    settle(server, await send(server, name, body), stored);
+  };
   if (andStart) server.startedAt = Date.now();
   return doing(server, andStart ? "start" : "save", async () => {
     if (!sameLobby(before, wanted)) {
-      settle(server, await send(server, "save", { lobby: lobbyFrom(wanted), revision: server.revision }), { ...copyOf(wanted), pins: before.pins });
+      await write({ ...copyOf(wanted), pins: before.pins }, "save", { lobby: lobbyFrom(wanted), revision: server.revision });
     }
     for (const id of wanted.mods) {
       const pin = wanted.pins[id] || null;
@@ -309,7 +352,7 @@ export async function save(server, andStart) {
       const stored = copyOf(server.base);
       if (pin) stored.pins[id] = pin;
       else delete stored.pins[id];
-      settle(server, await send(server, "mod", pin ? { id, mode: "pin", version: pin } : { id, mode: "follow" }), stored);
+      await write(stored, "mod", pin ? { id, mode: "pin", version: pin } : { id, mode: "follow" });
     }
     if (andStart) took(server, await send(server, "start"));
   });
@@ -319,18 +362,18 @@ export async function save(server, andStart) {
 // pins that are sent next, and what was typed while the save was on its way.
 function settle(server, state, stored) {
   const base = settingsFrom(state.saved, state.mods);
-  Object.assign(server, { draft: merged(stored, server.draft, base), base });
+  Object.assign(server, { draft: merged(stored, server.draft, base), base, sent: null });
   took(server, state);
 }
 
 export function undo(server) {
-  Object.assign(server, { draft: copyOf(server.base), mistakes: {}, modSaid: null, showAll: false, rename: true });
+  Object.assign(server, { draft: copyOf(server.base), sent: null, mistakes: {}, modSaid: null, showAll: false, rename: true });
 }
 
 // Somebody else has saved too. "Mine" puts the owner's own changes on top of theirs, and still has to be saved.
 export function settleConflict(server, whose) {
   const { theirs, revision } = server.conflict;
-  Object.assign(server, { draft: whose === "mine" ? merged(server.base, server.draft, theirs) : copyOf(theirs), base: theirs, revision, conflict: null, mistakes: {} });
+  Object.assign(server, { draft: whose === "mine" ? merged(server.base, server.draft, theirs) : copyOf(theirs), base: theirs, revision, conflict: null, sent: null, mistakes: {} });
 }
 
 // A server whose container is gone for good.

@@ -1,11 +1,12 @@
 // Asks the page's backend. docs/ARCHITECTURE.md, "WebUI backend", has the addresses and the error codes.
 
 // What went wrong. `code` is one of the backend's codes, or "offline" when no answer came at all.
+// `ours` is whether WARHOST itself said so. A proxy in front of it has error pages of its own.
 export class Trouble extends Error {
-  constructor(sentence, code, status = 0) {
+  constructor(sentence, code, ours = false) {
     super(sentence);
     this.code = code;
-    this.status = status;
+    this.ours = ours;
   }
 }
 
@@ -27,8 +28,8 @@ async function ask(address, options, seconds) {
       if (e.name === "AbortError") throw e;
       return null;
     });
-    if (!answer || typeof answer !== "object") throw new Trouble("The page got an answer it cannot read.", "nonsense", reply.status);
-    if (!reply.ok || answer.ok === false) throw new Trouble(String(answer.error || "That did not work."), String(answer.error_code || ""), reply.status);
+    if (answer && answer.ok === false) throw new Trouble(String(answer.error || "That did not work."), String(answer.error_code || ""), true);
+    if (!reply.ok || !answer || typeof answer !== "object") throw new Trouble("The page got an answer it cannot read.", "nonsense");
     return answer;
   } catch (problem) {
     if (problem instanceof Trouble) throw problem;
@@ -46,6 +47,6 @@ export const post = (address, body = {}, seconds = 35) =>
 // The page's own files.
 export async function file(address) {
   const reply = await fetch(address, { signal: AbortSignal.timeout(20000) });
-  if (!reply.ok) throw new Trouble(address + " is not there.", reply.status === 404 ? "not_found" : "nonsense", reply.status);
+  if (!reply.ok) throw new Trouble(address + " is not there.", reply.status === 404 ? "not_found" : "nonsense");
   return reply.json();
 }

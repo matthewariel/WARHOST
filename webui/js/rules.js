@@ -43,19 +43,20 @@ function fillChoices(field, choices, value) {
 }
 
 function stepCell(field, label, hint, size, limits) {
-  const set = (value) => {
+  // `typing` is a number that may not be complete: on the way to 20 there is a 2.
+  const set = (value, typing) => {
     const { draft } = page.current;
     if (!draft) return;
     const [low, high] = limits(draft);
     draft[field] = Math.max(low, Math.min(high, Math.round(value) || low));
     // A match that needs more people than the lobby holds would never start.
-    if (field !== "minPlayers") draft.minPlayers = Math.min(draft.minPlayers, mostToStart(draft));
+    if (field !== "minPlayers" && !typing) draft.minPlayers = Math.min(draft.minPlayers, mostToStart(draft));
     render();
   };
   const input = h("input", { type: "number", id: "r-" + field, inputMode: "numeric", "aria-describedby": "hint-" + field, on: {
     input(e) {
       const value = +e.target.value, [low, high] = limits(draftOf(page.current));
-      if (e.target.value && Number.isInteger(value) && value >= low && value <= high) set(value);
+      if (e.target.value && Number.isInteger(value) && value >= low && value <= high) set(value, true);
     },
     change(e) {
       set(+e.target.value);

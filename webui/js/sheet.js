@@ -6,7 +6,7 @@ import { SKETCH, sketchNodes } from "./sketch.js";
 
 // How large a sheet is drawn: "wall", "plate" (the server's own sheet), "large" or "mini" (on a tile).
 // Box height for a width of 200, and screen pixels per box unit.
-export const BOX_HEIGHT = { wall: 168, plate: 140, large: 140, mini: 140 };
+const BOX_HEIGHT = { wall: 168, plate: 140, large: 140, mini: 140 };
 const PIXELS = { wall: 0.86, plate: 1.7, large: 1, mini: 0.36 };
 const SLANT = Math.SQRT1_2;
 

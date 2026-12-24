@@ -2,9 +2,10 @@
 import { file } from "./api.js";
 
 export const SIZES = ["1v1", "2v2", "3v3", "4v4", "10v10"];
-export const RULE_NAMES = { 1: "Destruction", 2: "Conquest" };
+const RULE_NAMES = { 1: "Destruction", 2: "Conquest" };
+export const ruleName = (rule) => RULE_NAMES[rule] || String(rule);
 
-export const MODS = new Map(); // mod id -> { id, name, author, kind, maps }
+export const MODS = new Map(); // mod id -> { id, name, author, kind, maps, version, builtFor }, the last two as this WARHOST was made with them
 export const MAPS = []; // sorted by name
 const byMapId = new Map(), strangers = new Map();
 let places = []; // every map name, longest first
@@ -20,6 +21,11 @@ export const fromWords = (map) => map.unknown ? "Not in the lists" : !map.mod ? 
 
 // The colour of the small square that says where a map comes from: s1 to s7 in app.css.
 export const packClass = (id) => "s" + (packs().findIndex((pack) => pack.id === id) + 1);
+
+function readMod({ name, author, modList, builtFor }, kind, maps) {
+  const [id, version] = modList.split("/");
+  MODS.set(id, { id, name, author, kind, maps, version: Number(version) || null, builtFor: Number(builtFor) || null });
+}
 
 function readMap(entry, mod) {
   let name = entry.name.replaceAll("`", ""), file = null, variant = null;
@@ -42,10 +48,10 @@ export function readCatalog(data) {
   strangers.clear();
   for (const group of data.groups) {
     const mod = group.modList ? group.modList.split("/")[0] : null;
-    if (mod) MODS.set(mod, { id: mod, name: group.name, author: group.author, kind: "maps", maps: group.scenarios.length });
+    if (mod) readMod(group, "maps", group.scenarios.length);
     for (const entry of group.scenarios) MAPS.push(readMap(entry, mod));
   }
-  for (const entry of data.mods) MODS.set(entry.id, { id: entry.id, name: entry.name, author: entry.author, kind: "mod", maps: 0 });
+  for (const entry of data.mods) readMod(entry, "mod", 0);
   for (const map of MAPS) {
     map.from = map.mod ? packName(MODS.get(map.mod)) : "Base game";
     map.find = [map.name, map.file, map.id, map.from, map.mod ? MODS.get(map.mod).name : "", map.size, map.rule, map.variant].join(" ").toLowerCase();
@@ -71,6 +77,11 @@ export function meetMods(found) {
   for (const { id, name, author } of found) {
     if (!MODS.has(id)) MODS.set(id, { id, name: name || "Workshop mod " + id, author, kind: "mod", maps: 0, unknown: true });
   }
+}
+// What the server knows of a mod, and what this WARHOST was made with where it has not asked Steam yet.
+export function aboutMod(found, id) {
+  const listed = MODS.get(id) || {}, known = (found || []).find((mod) => mod.id === id) || {};
+  return { ...known, latest: known.latest || listed.version || null, built_for: known.built_for || listed.builtFor || null, unchecked: !known.latest };
 }
 export const modName = (id) => MODS.has(id) ? MODS.get(id).name : "Workshop mod " + id;
 
