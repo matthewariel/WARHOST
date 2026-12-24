@@ -100,6 +100,15 @@ async function clickThrough(phone) {
   await page.locator("#srv-11401").waitFor({ state: "detached" });
   ok(size + "and can be taken off the page", await page.locator(".tile").count() === 4);
 
+  await evening(page, "Busy night");
+  await page.locator("#srv-11401").click();
+  await page.locator('#wall [data-id="RDPort_PaddyField_2v2_CONQ"]').click();
+  await page.locator("#dock-go").click();
+  await quiet(page);
+  await page.locator("#ask-later").click();
+  ok(size + "the next map waits for the end of the match", await says(page, "#slips", "Jungle Law to Paddy Field.*restarts once everyone has left"), await text(page, "#slips"));
+  ok(size + "and plays once everyone has left", await says(page, "#plate-title", "Map now playing") && await says(page, "#plate-name", "Paddy Field"));
+
   await evening(page, "Usual evening");
   ok(size + "a mod update waits", await says(page, "#slips", "Ramstein Air Base \\d+ is out"));
   ok(size + "people come and go", await says(page, ".tile", "In lobby.*2 of 6") && await says(page, ".tile", "(1|3) of 6"), await words(page));

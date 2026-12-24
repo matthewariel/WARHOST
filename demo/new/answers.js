@@ -1,6 +1,6 @@
 // What WARHOST would answer. docs/ARCHITECTURE.md, "WebUI backend", has the addresses, and docs/CONTROL.md every field.
-import { MODS } from "./evenings.js";
-import { aiPlayers, catchUp, countsAi, isUp, keepRunning, restart, start, stop, stopWhenEmpty } from "./server.js";
+import { NEWER } from "./evenings.js";
+import { aiPlayers, catchUp, countsAi, isUp, keepRunning, restart, restartWhenEmpty, start, stop, stopWhenEmpty } from "./server.js";
 
 const refusal = (status, code, sentence) => [status, { ok: false, error: sentence, error_code: code }];
 const seconds = (time) => Math.floor(time / 1000);
@@ -21,6 +21,8 @@ export async function answerFor(machine, address, body, pause) {
   return await (COMMANDS[command] || (() => null))(server, body, time, pause, machine) || [200, stateOf(machine, server)];
 }
 
+const NOBODY_KNOWS = "With computer players WARHOST cannot tell when everyone has left. Do it now, or later when you know that nobody is in.";
+
 // Each returns a refusal, or nothing when all is well. The answer is the new state then.
 const COMMANDS = {
   start: (server, body, time) => { start(server, time); },
@@ -30,12 +32,17 @@ const COMMANDS = {
       stop(server, time);
       return null;
     }
-    if (countsAi(server)) return refusal(422, "counts_ai", "With computer players WARHOST cannot tell when everyone has left. Stop it now, or later when you know that nobody is in.");
+    if (countsAi(server)) return refusal(422, "counts_ai", NOBODY_KNOWS);
     stopWhenEmpty(server, time);
     return null;
   },
-  // Answers once the old server goes down.
-  async restart(server, body, time, pause) {
+  // Answers once the old server goes down, or at once when it is to wait for the last player.
+  async restart(server, { when }, time, pause) {
+    if (when === "empty") {
+      if (countsAi(server)) return refusal(422, "counts_ai", NOBODY_KNOWS);
+      restartWhenEmpty(server, time);
+      return null;
+    }
     restart(server, time);
     while (isUp(server) && server.restarting) {
       await pause(100);
@@ -51,6 +58,7 @@ const COMMANDS = {
     server.revision += 1;
     return null;
   },
+  check_mods: () => null, // the example knows them all
   mod(server, { id, mode, version }) {
     if (mode === "pin") server.pins[id] = version;
     else delete server.pins[id];
@@ -67,8 +75,8 @@ function stateOf({ lists, version }, server) {
   const up = isUp(server), ai = countsAi(server), mods = modsOf(lists, server), looked = Date.now() - Date.now() % (30 * 60000) - 4 * 60000;
   return {
     ok: true, state: server.state, since: seconds(server.since), step: server.step, restarting: server.restarting,
-    problem: server.problem, problem_code: server.code, starts_again_at: null,
-    stops_when_empty: server.leaving, restarts_when_empty: up && !ai && !server.leaving && mods.some((mod) => mod.pending),
+    problem: server.problem, problem_code: server.code, problem_mod: "", starts_again_at: null,
+    stops_when_empty: server.leaving, restarts_when_empty: up && !ai && !server.leaving && (server.waiting || mods.some((mod) => mod.pending)), restart_asked: server.waiting,
     players: ai ? aiPlayers(server.running) : server.players, players_known: up && !ai, counts_ai: ai,
     matchmaking: !up ? "unknown" : server.code === "eugen" ? "failing" : "connected",
     running: withAi(server.running), saved: withAi(server.saved), revision: String(server.revision), unsaved_note: "",
@@ -80,9 +88,9 @@ function stateOf({ lists, version }, server) {
 
 function modsOf(lists, server) {
   const listed = [...lists.groups.filter((group) => group.modList).map((group) => ({ ...group, kind: "maps" })), ...lists.mods.map((mod) => ({ ...mod, kind: "mod" }))];
-  const found = listed.map(({ name, author, kind, modList }) => {
-    const [id, version] = modList.split("/"), { builtFor = null, newer = 0 } = MODS[id] || {};
-    return { id, name, author, kind, built_for: builtFor, latest: Number(version) + newer };
+  const found = listed.map(({ name, author, kind, modList, builtFor }) => {
+    const [id, version] = modList.split("/");
+    return { id, name, author, kind, built_for: Number(builtFor) || null, latest: Number(version) + (NEWER[id] || 0) };
   });
   // The versions a server runs with are looked up once, at its start.
   if (server.running && !server.versions) {
