@@ -843,8 +843,8 @@ groups.browser = async ({ own, machine, ok }) => {
   ok("without a password there is no sign-in and no Sign out", await visitor.locator("#gate").isHidden() && await visitor.locator("#signout").isHidden());
   const first = await look();
   await visitor.emulateMedia({ colorScheme: "dark" });
-  await visitor.waitForTimeout(200);
-  ok("the first visit follows the device, and changes with it", first === "signal light" && await look() === "signal dark", first);
+  await visitor.waitForFunction(() => document.documentElement.dataset.theme === "dark", null, { timeout: 5000 }).catch(() => {});
+  ok("the first visit follows the device, and changes with it", first === "signal light" && await look() === "signal dark", `${first}, then ${await look()}`);
   await visitor.click("#look-open");
   await visitor.click(".pal:has([value=chart])");
   await visitor.click("#look-light label:has([value=light])");
