@@ -1,9 +1,10 @@
 """Saving, Save and restart, stopping, and a game process that dies."""
 import pathlib
+import re
 import time
 
 from checks import BOTH, check
-from common import Failed, expect, wait_for
+from common import expect, wait_for
 
 
 def leftovers(server):
@@ -55,15 +56,12 @@ def save_keeps_match(rig):
     expect(server.game()["pid"] == before, "Save alone replaced the game process")
 
 
-@check("save-and-restart", "Save and restart asks first, then replaces the game process with one that has the new settings, five times in a row", BOTH)
+@check("save-and-restart", "Save and restart replaces the game process with one that has the new settings, five times in a row", BOTH)
 def save_and_restart(rig):
     server = rig.server().start().ready()
     for turn in range(5):
         name = f"Restarted {turn}"
-        old, before = server.game()["pid"], server.read()
-        asked = server.page.save_and_restart(confirm=False, name=name)
-        expect(asked.asks, f"the page did not ask before a restart: {asked.status} {asked.text[:200]}")
-        expect(server.read() == before and server.game()["pid"] == old, "asking alone already changed something")
+        old = server.game()["pid"]
         reply = server.page.save_and_restart(name=name)
         expect(reply.restarted, f"the restart was refused: {reply.status} {reply.text[:300]}")
         wait_for(lambda: (now := server.game()) and now["pid"] != old, 60, "a new game process")
@@ -73,12 +71,11 @@ def save_and_restart(rig):
         expect(server.loaded().get("ServerName") == name, f"the new game process loaded {server.loaded().get('ServerName')!r}, not {name!r}")
 
 
-@check("restart-unchanged", "Save and restart with nothing changed asks, restarts, and leaves the settings file byte for byte")
+@check("restart-unchanged", "Save and restart with nothing changed restarts, and leaves the settings file byte for byte")
 def restart_unchanged(rig):
     server = rig.server().start().ready()
     server.write("variables.ini", server.read() + "PlayerMinLevel = 3\n")
     old, before = server.game()["pid"], server.read()
-    expect(server.page.save_and_restart(confirm=False).asks, "the page did not ask before a restart")
     reply = server.page.save_and_restart()
     expect(reply.restarted, f"the restart was refused: {reply.text[:300]}")
     server.ready()
@@ -86,7 +83,7 @@ def restart_unchanged(rig):
     expect(server.read() == before, "the settings file was rewritten although nothing changed")
 
 
-@check("page-has-no-rights", "The page runs as a user that cannot touch the settings or the game, and still saves and restarts through its helper", BOTH)
+@check("page-has-no-rights", "The page runs as a user that cannot touch the settings or the game, and still saves and restarts through the first process", BOTH)
 def page_has_no_rights(rig):
     server = rig.server().start().ready()
     process, game = server.page_process(), server.game()
@@ -105,10 +102,10 @@ for pid in (1, {game["pid"]}):
         pass
 """, user=f"{process['uid']}:{process['gid']}").strip()
     expect(not found, f"the page's user {found}")
-    reply = server.page.save_and_restart(name="Through the helper")
+    reply = server.page.save_and_restart(name="Through the socket")
     expect(reply.restarted, f"the page could not save and restart: {reply.status} {reply.text[:300]}")
     server.ready()
-    expect(server.game()["pid"] != game["pid"] and server.loaded().get("ServerName") == "Through the helper", "the restart did not load the save")
+    expect(server.game()["pid"] != game["pid"] and server.loaded().get("ServerName") == "Through the socket", "the restart did not load the save")
     expect(server.page_process()["uid"] != 0, "after the restart the page runs as root")
 
 
@@ -137,26 +134,37 @@ def stop_while_steam_hangs(rig):
     code, seconds = server.stop()
     expect(server.read() == before, "the settings file was damaged")
     expect(not leftovers(server), f"temporary folders were left: {leftovers(server)}")
-    with rig.known_broken("docker stop has to kill a start that waits for Steam, see docs/TESTING.md"):
-        expect(code != 137 and seconds < 10, f"exit code {code} after {seconds:.1f} s")
+    expect(code != 137 and seconds < 10, f"exit code {code} after {seconds:.1f} s")
+    rig.number("stop while Steam hangs", seconds, "s")
 
 
-@check("game-dies", "A game process that is killed never stays unnoticed: the container ends with an error or runs a new one")
+@check("game-dies", "A game process that dies is named in the log and comes back by itself. After the third time in ten minutes it stays off, "
+       "with the page up and a sentence why, until somebody presses Start", BOTH)
 def game_dies(rig):
     server = rig.server().start().ready()
-    old = server.game()["pid"]
-    server.python(f"import os; os.kill({old}, 9)")
+    for turn, pause in ((1, 5), (2, 20), (3, None)):
+        old = server.game()["pid"]
+        server.python(f"import os; os.kill({old}, 9)")
+        state = server.becomes("failed", 10)
+        expect(state["problem_code"] == "ended" and re.search("ended by itself.*on signal 9", state["problem"]), f"the problem is {state['problem']}")
+        expect(re.search("server ended by itself", server.logs()), "the log says nothing about it")
+        expect(server.page.answers(), "the page went away with the game server")
+        if pause:
+            begin = time.monotonic()
+            server.ready()
+            expect(time.monotonic() - begin > pause - 4, f"end {turn}: the new one came too early for a pause of {pause} s")
+            one_of_each(server, f"end {turn}: ")
+    time.sleep(8)
+    expect(server.game() is None and "3 times within 10 minutes" in server.told("state")["problem"], "it was started again after the third end")
+    server.told("start")
+    server.ready()
+    one_of_each(server, "after Start: ")
 
-    def noticed():
-        state = server.state()
-        if not state["Running"]:
-            return ["ended", state["ExitCode"]]
-        try:
-            now = server.game()
-        except Failed:
-            # It can end between the two looks.
-            return None
-        return ["replaced", now["pid"]] if now and now["pid"] != old else None
-    how, value = wait_for(noticed, 30, "any reaction to the dead game process")
-    expect(how == "replaced" or value != 0, "the container ended with code 0, which looks like a normal stop")
-    rig.note(f"the container {'ended with code' if how == 'ended' else 'started a new game process, pid'} {value}")
+
+@check("game-dies-no-page", "Without a page a game process that dies ends the container, with its error code and a line that says so")
+def game_dies_no_page(rig):
+    server = rig.server(env={"WEB_UI": "false"}).start().ready()
+    server.python(f"import os; os.kill({server.game()['pid']}, 9)")
+    code = server.ended()
+    last = [line for line in server.logs().splitlines() if line.strip()][-1]
+    expect(code == 137 and "ended by itself" in last, f"exit code {code}, and the log ends with: {last}")

@@ -1,22 +1,24 @@
 #!/bin/sh
 # Fake Steam, the update-time half. Mounted over wget inside the lab's servers.
 # tests/lab/rig.py (class Steam) writes the files in /lab-steam that this reads.
-id=
+ids=
 for arg in "$@"; do
-  case $arg in
-    *publishedfileids%5B0%5D=*) id=${arg##*=} ;;
-  esac
+  case $arg in itemcount=*) ids=$(printf '%s\n' "$arg" | tr '&' '\n' | sed -n 's/^publishedfileids.*=//p') ;; esac
 done
-printf 'time %s\n' "$id" >> /lab-steam/calls
+echo time $ids >> /lab-steam/calls
 if [ -e /lab-steam/hang ]; then
   exec sleep 100000
 fi
 if [ -e /lab-steam/away ]; then
   exit 4
 fi
-if [ -n "$id" ] && [ -f "/lab-steam/${id}.json" ]; then
-  cat "/lab-steam/${id}.json"
-  exit 0
-fi
-# Steam answers for an item it does not show.
-printf '{"response":{"result":1,"resultcount":1,"publishedfiledetails":[{"publishedfileid":"%s","result":9}]}}' "$id"
+printf '{"response":{"result":1,"publishedfiledetails":['
+comma=
+for id in $ids; do
+  printf '%s' "$comma"
+  # Steam answers for an item it does not show.
+  if [ -f "/lab-steam/${id}.json" ]; then cat "/lab-steam/${id}.json"; else printf '{"publishedfileid":"%s","result":9}' "$id"; fi
+  comma=,
+done
+printf ']}}'
+

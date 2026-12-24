@@ -33,7 +33,7 @@ jobs:
           docker pull -q eugensystems/warno:latest
           upstream="$(docker image inspect --format '{{index .RepoDigests 0}}' eugensystems/warno:latest)"
           docker build --tag warhost-lab:ci \
-            --build-arg "UPSTREAM_DIGEST=${upstream#*@}" \
+            --build-arg "UPSTREAM_DIGEST=${upstream#*@}" --build-arg WARHOST_VERSION=lab \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" .
 
       - name: Install the pinned browser

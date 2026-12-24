@@ -179,6 +179,23 @@ unpack_at = dockerfile_text.find("python3 -m zipfile")
 if install_at < 0 or unpack_at < 0 or "python3" not in dockerfile_text[install_at:unpack_at]:
     fail("Dockerfile must install python3 before unpacking DepotDownloader; Eugen's image does not include it")
 
+# A file that is copied into the image but missing in one of these two lists would never reach anybody.
+sys.path.insert(0, str(root / "scripts"))
+sys.dont_write_bytecode = True
+import release_scope
+
+built_from = re.search(r"\n    paths:\n((?:      - .*\n)+)", workflow_text)
+built_from = [line.strip()[2:] for line in built_from[1].splitlines()] if built_from else []
+for source in re.findall(r"^COPY (?!--)(\S+) ", dockerfile_text, re.M):
+    if (root / source).is_dir():
+        listed, sample = f"{source}/**", f"{source}/any.py"
+    else:
+        listed = sample = source
+    if listed not in built_from:
+        fail(f"rebuild-image.yml does not build when {source} changes")
+    if not release_scope.is_worthy(sample):
+        fail(f"scripts/release_scope.py does not count {source} as part of the product")
+
 allowed_keys = {
     "YOUR_EUGEN_DEDICATED_KEY_HERE",
     "%s",
@@ -358,6 +375,9 @@ for text in 'image: ghcr.io/matthewariel/warhost:latest' 'network_mode: host' 'E
 done
 sh -n entrypoint-unraid.sh
 sh -n tests/entrypoint_test.sh
+for module in warhost/*.py webui/*.py tests/*.py; do
+  python3 -c 'import pathlib, sys; compile(pathlib.Path(sys.argv[1]).read_text(), sys.argv[1], "exec")' "$module"
+done
 sh -n moved/moved.sh
 sh -n scripts/lab.sh
 for script in tests/lab/fakes/wget tests/lab/fakes/DepotDownloader tests/lab/fakes/entrypoint2.sh; do
@@ -366,7 +386,7 @@ done
 # Loads every check of the test lab without Docker. scripts/lab.sh runs them, see docs/TESTING.md.
 python3 tests/lab/run.py --list > /dev/null
 python3 tests/lab/prove.py --help > /dev/null
-python3 tests/page_regressions.py
+python3 -B tests/page_backend_test.py
 sh -n scripts/check_repo.sh
 sh -n scripts/print_template_fetch.sh
 sh -n scripts/ask_claude.sh
@@ -383,7 +403,6 @@ case $effort_err in
   *"--effort must be"*) ;;
   *) echo "scripts/ask_claude.sh did not reject --effort huge: $effort_err" >&2; exit 1 ;;
 esac
-sh -n webui/launch.sh
 sh -n webui/test_page.sh
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/upstream_digest.py").read_text(), "scripts/upstream_digest.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/next_version.py").read_text(), "scripts/next_version.py", "exec")'
@@ -391,9 +410,6 @@ python3 -c 'import pathlib; compile(pathlib.Path("scripts/release_notes.py").rea
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/release_scope.py").read_text(), "scripts/release_scope.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/list_workshop_mods.py").read_text(), "scripts/list_workshop_mods.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/extract_map_previews.py").read_text(), "scripts/extract_map_previews.py", "exec")'
-python3 -c 'import pathlib; compile(pathlib.Path("webui/lobby.py").read_text(), "webui/lobby.py", "exec")'
-python3 -c 'import pathlib; compile(pathlib.Path("webui/server.py").read_text(), "webui/server.py", "exec")'
-python3 -c 'import pathlib; compile(pathlib.Path("webui/make_catalog.py").read_text(), "webui/make_catalog.py", "exec")'
 echo "syntax ok"
 
 expect_version() {
@@ -454,5 +470,9 @@ if ! grep -q 'RELEASE_TOKEN' .claude/skills/publish/SKILL.md; then
 fi
 python3 scripts/extract_map_previews.py --self-test
 
+python3 tests/lobby_test.py
+python3 tests/engine_test.py
 sh tests/entrypoint_test.sh
+python3 tests/start_code_test.py
+python3 tests/differential.py --fast
 sh webui/test_page.sh

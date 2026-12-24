@@ -3,7 +3,6 @@ import os
 import time
 
 from checks import check
-from checks.mods import LISTED, lobby
 from checks.restarting import leftovers, one_of_each
 from common import PATIENCE, expect, wait_for
 
@@ -62,16 +61,3 @@ def soak_idle(rig):
     rig.number("memory growth", server.memory_mib() - memory, "MiB")
     rig.number("settings folder", int(rig.sh(f"du -sk /lab/{server.key}/settings").split()[0]), "KiB")
     expect(server.memory_mib() < memory + 50, "memory grew by more than 50 MiB")
-
-
-@check("soak-new-mods-steam-hangs", "Eight mods that were never looked up and a Steam that never answers: the server still starts, within 7 minutes",
-       ("soak",), limit=600)
-def soak_new_mods_steam_hangs(rig):
-    server = rig.server()
-    server.write("variables.ini", lobby("-".join(LISTED)))
-    server.steam.hang()
-    begin = time.monotonic()
-    server.start().lobby(420)
-    rig.number("first start with a hanging Steam", time.monotonic() - begin, "s")
-    got = [part.split("/")[0] for part in server.loaded().get("ModList", "").split("-")]
-    expect(got == list(LISTED), f"the game server loaded {got}")

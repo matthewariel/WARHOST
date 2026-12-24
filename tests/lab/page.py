@@ -1,86 +1,138 @@
 """How the lab talks to the WebUI without a browser.
 
-The only Python file that knows today's addresses and field names. When the page or
-its API is redesigned, change this file and tests/ui/page-object.mjs. The checks use
-the names below: name, map, players, team, minimum, mods, money, and so on.
+The only Python file that knows the page's addresses and field names. When its API changes, change this file and
+tests/ui/page-object.mjs. The checks use the names below: name, map, players, team, minimum, mods, money, and so on.
 """
 import json
 
 from common import expect, http
 
-# Neutral name -> field in today's JSON.
+# Neutral name -> field of a lobby, see docs/CONTROL.md.
 FIELDS = {
     "name": "serverName", "map": "map", "opposition": "gameType", "rule": "combatRule", "money": "initMoney",
     "time": "timeLimit", "score": "scoreLimit", "income": "incomeRate", "upkeep": "upkeep", "players": "players",
-    "team": "team", "minimum": "minPlayers", "game_port": "gamePort", "web_port": "webPort",
+    "team": "team", "minimum": "minPlayers", "mods": "mods", "setup": "setup", "people_side": "humanSide", "decks": "decks",
 }
-HEADERS = {"X-WARHOST-Request": "1", "Content-Type": "application/json"}
+MARKER = {"X-WARHOST-Request": "1", "Content-Type": "application/json"}
 
 
 class Reply:
-    def __init__(self, status, text):
-        self.status, self.text = status, text
+    def __init__(self, status, text, headers=None):
+        self.status, self.text, self.headers = status, text, headers or {}
         try:
-            self.data = json.loads(text)
+            data = json.loads(text)
         except ValueError:
-            self.data = {}
+            data = None
+        self.data = data if isinstance(data, dict) else {}
         self.ok = status == 200
-        self.error = self.data.get("error", "") if isinstance(self.data, dict) else ""
-        # The page wants a second, confirmed request before it restarts anything.
-        self.asks = status == 409 and bool(self.data.get("confirmRestart") or self.data.get("confirmUnchanged"))
-        self.restarted = self.ok and self.data.get("restarted") is True
+        self.error, self.code = self.data.get("error", ""), self.data.get("error_code", "")
+        self.restarted = self.ok and self.data.get("state") in ("stopping", "starting")
 
 
 class Page:
-    def __init__(self, base):
-        self.base = base
+    """The page of one server, as one visitor sees it. After sign_in() he keeps his cookie, as a browser does."""
 
-    def get(self, path):
-        return http(self.base + path)
+    def __init__(self, base, port, cookie=""):
+        self.base, self.port, self.cookie = base, port, cookie
+
+    @property
+    def headers(self):
+        """What the page's own script sends with a change."""
+        return {**MARKER, "Origin": self.base, **self.visitor()}
+
+    def visitor(self):
+        return {"Cookie": self.cookie} if self.cookie else {}
+
+    def get(self, path, **headers):
+        return Reply(*http(self.base + path, headers={**self.visitor(), **headers}))
+
+    def post(self, path, body, headers=None):
+        """Whatever a visitor sends, senseless or not. Bytes go out as they are."""
+        body = body if isinstance(body, bytes) else json.dumps(body).encode()
+        # A restart with new mods answers when they have been looked up.
+        return Reply(*http(self.base + path, body, self.headers if headers is None else headers, timeout=120))
 
     def answers(self):
-        return self.get("/")[0] == 200
+        return self.get("/api/hello").ok
+
+    # This server, or a neighbour of it when a port is given.
+
+    def address(self, command, port=None):
+        return f"/api/s/{port or self.port}/{command}"
+
+    def state(self, port=None):
+        """The full state. A Failed when the page cannot give it."""
+        reply = self.get(self.address("state", port))
+        expect(reply.ok, f"the page gave no state: {reply.status} {reply.text[:200]}")
+        return reply.data
+
+    def do(self, command, port=None, **fields):
+        return self.post(self.address(command, port), fields)
 
     def lobby(self):
-        """The saved lobby under neutral names. A Failed when the page cannot give it."""
-        status, text = self.get("/api/lobby")
-        expect(status == 200, f"the page gave no lobby: {status} {text[:200]}")
+        """The saved lobby under neutral names."""
+        state = self.state()
+        return {**{name: state["saved"][field] for name, field in FIELDS.items()},
+                "game_port": state["ports"]["game"], "web_port": state["ports"]["page"]}
+
+    def _with(self, command, changes, port=None):
+        state = self.state(port)
+        return self.do(command, port, lobby={**state["saved"], **{FIELDS[name]: value for name, value in changes.items()}}, revision=state["revision"])
+
+    def save(self, port=None, **changes):
+        return self._with("save", changes, port)
+
+    def save_and_restart(self, port=None, **changes):
+        return self._with("restart", changes, port)
+
+    # All servers of the machine
+
+    def servers(self):
+        """Page port -> tile."""
+        reply = self.get("/api/servers")
+        expect(reply.ok, f"the page gave no servers: {reply.status} {reply.text[:200]}")
+        return {tile["port"]: tile for tile in reply.data["servers"]}
+
+    def forget(self, port):
+        return self.post("/api/forget", {"port": port})
+
+    # Signing in
+
+    def sign_in(self, password):
+        reply = self.post("/api/sign-in", {"password": password})
+        if reply.ok:
+            self.cookie = reply.headers.get("Set-Cookie", "").partition(";")[0]
+        return reply
+
+    def sign_out(self):
+        reply = self.post("/api/sign-out", {})
+        self.cookie = reply.headers.get("Set-Cookie", "").partition(";")[0]
+        return reply
+
+    def every_address(self):
+        """Every address a curious visitor could try. Used to look for secrets."""
+        return ("/", "/index.html", "/app.js", "/scenarios.json", "/api/hello", "/api/servers", self.address("state"), self.address("state") + "?file=login.ini",
+                "/api/s/../login.ini", "/login.ini", "/settings/login.ini", "/../settings/login.ini", "/fonts/../../settings/login.ini",
+                "/fonts/%2e%2e/%2e%2e/settings/login.ini", "/api/login", "/variables.ini", "/server.py", "/proc/self/environ", "/api/lobby")
+
+
+class OldPage:
+    """The page of the release that the upgrade checks start from, v1.20. It has one address for everything and asks before a restart."""
+
+    def __init__(self, base, port, cookie=""):
+        self.base, self.cookie = base, ""
+
+    def answers(self):
+        return http(self.base + "/")[0] == 200
+
+    def lobby(self):
+        status, text, _ = http(self.base + "/api/lobby")
+        expect(status == 200, f"the old page gave no lobby: {status} {text[:200]}")
         data = json.loads(text)
-        lobby = {name: data[field] for name, field in FIELDS.items() if field in data}
-        lobby["mods"] = [part.split("/")[0] for part in data["modList"].split("-") if part]
-        return lobby
+        fields = {name: field for name, field in FIELDS.items() if name not in ("setup", "people_side", "decks")}
+        return {**{name: data[field] for name, field in fields.items() if field in data}, "mods": [part.split("/")[0] for part in data["modList"].split("-") if part]}
 
-    def _post(self, action, changes, confirm=()):
-        form = self.lobby()
-        form.update(changes)
-        body = {FIELDS[name]: value for name, value in form.items() if name in FIELDS and not name.endswith("_port")}
-        body.update({"action": action, "mods": form["mods"], "setup": "pvp"})
-        if "ai" in form:
-            # Humans on side 1, as the page's first choice does, with decks for the side it asks for.
-            body.update({"setup": "pve", "humanSide": 1, "humans": form["humans"], "ai": form["ai"], "decks": {"0": [], "1": form["decks"]}})
-        body.update({question: True for question in confirm})
-        return Reply(*http(self.base + "/api/lobby", json.dumps(body).encode(), HEADERS))
-
-    def post_raw(self, body, headers=HEADERS):
-        """Whatever a broken or hostile client sends to the address that takes a save."""
-        return Reply(*http(self.base + self.SAVE_ADDRESS, body, headers))
-
-    def save(self, **changes):
-        return self._post("save", changes)
-
-    def save_and_restart(self, confirm=True, **changes):
-        """Returns the page's question when confirm is off, and the answer after it otherwise."""
-        first = self._post("restart", changes)
-        if not confirm or not first.asks:
-            return first
-        return self._post("restart", changes, [key for key in ("confirmRestart", "confirmUnchanged") if first.data.get(key)])
-
-    # Every address a curious visitor could try. Used to look for secrets.
-    ADDRESSES = ("/", "/index.html", "/scenarios.json", "/api/lobby", "/login.ini", "/settings/login.ini", "/../settings/login.ini",
-                 "/previews/../../settings/login.ini", "/previews/%2e%2e/%2e%2e/settings/login.ini", "/previews/index.json",
-                 "/api/login", "/variables.ini", "/.warhost-webui.log", "/proc/self/environ", "/api/lobby?file=login.ini")
-    SAVE_ADDRESS = "/api/lobby"
-
-
-# The page of the release that the upgrade checks start from. Keep this class for it when Page changes.
-OldPage = Page
+    def save_and_restart(self, **changes):
+        form = {FIELDS[name]: value for name, value in {**self.lobby(), **changes}.items()}
+        body = {**form, "action": "restart", "setup": "pvp", "confirmRestart": True, "confirmUnchanged": True}
+        return Reply(*http(self.base + "/api/lobby", json.dumps(body).encode(), MARKER))

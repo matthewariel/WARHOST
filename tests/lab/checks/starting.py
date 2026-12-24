@@ -1,7 +1,9 @@
-"""First start, form fields, ports, names."""
+"""First start, form fields, ports, disks, names."""
+import json
+
 from checks import BOTH, check
-from common import Failed, expect, wait_for
-from rig import KEY, LOGIN
+from common import expect, wait_for
+from rig import KEY, LOGIN, SETTINGS, docker
 
 SEED = {"ServerName": "WARHOST - Default Server Name", "Map": "_2x2_Hesse_2vs2_CONQ", "NbMaxPlayer": "4", "NbMinPlayer": "2",
         "MaxTeamSize": "2", "CombatRule": "2"}
@@ -57,7 +59,8 @@ def wrong_login(rig):
     cases = (("no-login", {"EUGEN_LOGIN": ""}, "login"), ("no-key", {"EUGEN_DEDICATED_KEY": ""}, "key"),
              ("space", {"EUGEN_LOGIN": "SPACED OUT"}, "login"), ("quote", {"EUGEN_DEDICATED_KEY": 'QUO"TED'}, "key"),
              ("short", {"EUGEN_DEDICATED_KEY": "XQZ"}, "key"), ("two-lines", {"EUGEN_DEDICATED_KEY": "FIRST\nSECOND"}, "key"),
-             ("no-ip", {"EXPOSEDIP": ""}, "ip"), ("bad-port", {"EXPOSEDPORT": "ten"}, "port"))
+             ("no-ip", {"EXPOSEDIP": ""}, "ip"), ("bad-port", {"EXPOSEDPORT": "ten"}, "port"),
+             ("name-as-ip", {"EXPOSEDIP": "my.name.example"}, "ip"), ("high-port", {"EXPOSEDPORT": "40000"}, "port"))
     servers = [(rig.server(name, env=env).start(), env, word) for name, env, word in cases]
     for server, env, word in servers:
         code = server.ended()
@@ -69,14 +72,66 @@ def wrong_login(rig):
         expect(server.read("login.ini") is None, f"{server.name}: login.ini was written from a rejected form")
 
 
-@check("taken-game-port", "A game port that something else holds stops the start with a sentence that names the port")
+@check("taken-game-port", "A game port that something else holds stops the start with a sentence that names the port, in the log and on the page")
 def taken_game_port(rig):
     for kind in ("STREAM", "DGRAM"):
         server = rig.server(kind.lower())
         hold(rig, kind, server.game_port)
-        code = server.start().ended()
-        expect(code != 0 and f"{server.game_port}" in server.logs() and "in use" in server.logs(),
-               f"{kind}: exit code {code}, log: {server.last_words()}")
+        state = server.start().becomes("failed")
+        for said in (server.logs(), state["problem"]):
+            expect(f"{server.game_port}" in said and "in use" in said, f"{kind}: {said[-300:]}")
+        expect(state["problem_code"] == "port" and not server.game(), f"{kind}: {state}")
+        wait_for(lambda: server.page.answers() or not server.still_up(), 20, "an answer from the page")
+        alone = rig.server(f"{kind.lower()}-no-page", env={"WEB_UI": "false"}, game_port=server.game_port)
+        code = alone.start().ended()
+        expect(code != 0 and "in use" in alone.logs(), f"{kind}, no page: exit code {code}, log: {alone.last_words()}")
+
+
+@check("port-comes-free", "A game port that is taken for a while holds the server up and no longer: it starts by itself once the port is free")
+def port_comes_free(rig):
+    server = rig.server()
+    hold(rig, "DGRAM", server.game_port)
+    state = server.start().becomes("failed")
+    expect(state["starts_again_at"], f"the state does not say that it goes on by itself: {state}")
+    rig.sh(f"touch /lab/release-{server.game_port}")
+    server.ready()
+    expect(server.told("state")["problem"] == "", "the problem is still shown")
+
+
+@check("full-disk", "On a full disk a crashed server comes back, a stop works and is remembered once there is room, and the page says what is wrong")
+def full_disk(rig):
+    server = rig.server(settings=f"type=tmpfs,dst={SETTINGS},tmpfs-size=262144").start().ready()
+    server.exec("sh", "-c", f"cat /dev/zero > {SETTINGS}/filler 2>/dev/null; true")
+    server.python(f"import os; os.kill({server.game()['pid']}, 9)")
+    server.becomes("failed", 10)
+    server.ready(30)
+    server.told("stop", when="now")
+    state = server.becomes("stopped", 10)
+    expect(state["problem_code"] == "settings" and "cannot write" in state["problem"], f"the page says nothing of the disk: {state['problem']}")
+    expect("also after a reboot" not in server.logs(), "the log promises what is not saved")
+    server.exec("rm", f"{SETTINGS}/filler")
+    wait_for(lambda: not server.told("state")["problem"], 45, "the problem going away")
+    expect(json.loads(server.exec("cat", f"{SETTINGS}/warhost.json"))["wanted"] == "stopped", "the stop was not saved")
+
+
+@check("plain-docker-volume", "A new named Docker volume gets the documented default lobby, and not the examples in Eugen's image")
+def plain_volume(rig):
+    volume = f"{rig.name}-{rig.turn}-plain"
+    docker("volume", "create", *rig.labels, volume)
+    server = rig.server(settings=f"type=volume,src={volume},dst={SETTINGS}").start().ready()
+    loaded = server.loaded()
+    expect((loaded.get("ServerName"), loaded.get("Map")) == (SEED["ServerName"], SEED["Map"]), f"the game server loaded {loaded}")
+
+
+@check("other-user", "A container that runs as another user, as with --user in Unraid's Extra Parameters, has its page, and Save and restart works")
+def other_user(rig):
+    server = rig.server(user="99:100")
+    rig.sh(f"chown -R 99:100 /lab/{server.key}/settings")
+    server.start().ready()
+    reply = server.page.save_and_restart(name="As 99")
+    expect(reply.ok, f"the restart was refused: {reply.error}")
+    server.ready()
+    expect(server.loaded().get("ServerName") == "As 99", f"the game server loaded {server.loaded()}")
 
 
 @check("taken-page-port", "A page port that something else holds does not stop the game server, and the log says so")
@@ -90,9 +145,9 @@ def taken_page_port(rig):
 
 
 def hold(rig, kind, port):
-    """Another program on the same host network holds a port."""
-    code = f"import socket,time; s=socket.socket(socket.AF_INET, socket.SOCK_{kind}); s.bind(('0.0.0.0', {port})); " + (
-        "s.listen(); " if kind == "STREAM" else "") + "print('held', flush=True); time.sleep(100000)"
+    """Another program on the same host network holds a port, until there is a file /lab/release-<port>."""
+    code = f"import os,socket,time; s=socket.socket(socket.AF_INET, socket.SOCK_{kind}); s.bind(('0.0.0.0', {port})); " + (
+        "s.listen(); " if kind == "STREAM" else "") + f"print('held', flush=True); [time.sleep(0.2) for _ in iter(lambda: os.path.exists('/lab/release-{port}'), True)]"
     rig.sh(f"python3 -I -c \"{code}\" > /lab/held-{port} 2>&1 & while ! grep -q held /lab/held-{port}; do sleep 0.1; done")
 
 
@@ -132,14 +187,17 @@ def stuck_name(rig):
     expect(server.page.lobby()["name"] == "[EU] Friday Night", "the page shows another name")
 
 
-@check("unreadable-settings", "A settings file nobody can read leaves the page up with an error, and a save from the page is refused")
+@check("unreadable-settings", "A line in the settings file that stops Eugen's server is named to the owner, and the next save makes it harmless and loses nothing")
 def unreadable_settings(rig):
     server = rig.server().start().ready()
-    server.write("variables.ini", "this is not a setting\n")
-    try:
-        lobby = server.page.lobby()
-    except Failed:
-        lobby = None
-    expect(server.page.answers() and lobby is None, f"the page shows a lobby that is not in the file: {lobby}")
-    reply = server.page.post_raw(b'{"action": "save"}')
-    expect(reply.status and not reply.ok and server.read() == "this is not a setting\n", f"a save over it was answered with {reply.status}")
+    server.write("variables.ini", server.read() + "this is not a setting\n")
+    note = server.told("state")["unsaved_note"]
+    expect("line 21 cannot be read" in note, f"the owner is told: {note}")
+    server.told("restart")
+    state = server.becomes("failed")
+    expect("ended by itself" in state["problem"] and "Line 21" in state["problem"], f"the problem is: {state['problem']}")
+    server.save(serverName="Mended")
+    expect("; this is not a setting\n" in server.read(), "the line is gone")
+    server.told("start")
+    server.becomes("lobby")
+    expect(server.loaded().get("ServerName") == "Mended", f"the game server loaded {server.loaded()}")

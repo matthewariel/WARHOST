@@ -9,7 +9,7 @@ LABEL org.opencontainers.image.source="https://github.com/matthewariel/WARHOST" 
 
 # DepotDownloader (GPL-2.0, https://github.com/SteamRE/DepotDownloader) fetches only
 # Config.ini for a bare Workshop id at start. Eugen's image supplies wget and
-# sha256sum. It does not supply python3, which the WebUI and this unpack need.
+# sha256sum. It does not supply python3, which the start code, the WebUI and this unpack need.
 # Workshop files are never stored in the image.
 ARG DEPOTDOWNLOADER_VERSION=3.4.0
 ARG DEPOTDOWNLOADER_SHA256=a999dec66b4850fc961bd50366696d23c2d0fad7b18790e6a5647b2f19097a53
@@ -23,10 +23,25 @@ RUN apt-get update \
  && ln -s /opt/depotdownloader/DepotDownloader /usr/local/bin/DepotDownloader \
  && rm /tmp/depotdownloader.zip
 
+# Eugen's image lets everybody replace the program that root runs next. Nothing below /server is anybody else's to change.
+RUN useradd --system --user-group --no-create-home --shell /usr/sbin/nologin warhost-web \
+ && chmod go-w /server/warno-server
+
 COPY entrypoint-unraid.sh /server/entrypoint-unraid.sh
+COPY warhost /server/warhost
 COPY webui /server/webui
-RUN chmod 755 /server/entrypoint-unraid.sh /server/webui/launch.sh \
- && useradd --system --user-group --no-create-home --shell /usr/sbin/nologin warhost-web
+# The release number, for the log and the page. A build by hand has none.
+ARG WARHOST_VERSION=
+# Eugen's own sample decks. An owner's settings folder hides the file they come in. Without them a lobby against
+# AI needs a deck of the owner's on both sides, so an image of his without that file must not stop the build.
+# Then his examples go: Docker copies what is in this folder into a new named volume, and WARHOST would take them for the owner's.
+# /run/warhost is there for a container that runs as another user. PID 1 closes it when it is root.
+RUN printf '%s\n' "$WARHOST_VERSION" > /server/warhost/version.txt \
+ && { cp /server/settings/params_for_ai.json /server/warhost/sample_decks.json || echo 'No sample decks in this image.'; } \
+ && rm -f /server/settings/params_for_ai.json /server/settings/variables.ini \
+ && install -d -m 1777 /run/warhost \
+ && chmod -R go-w,a+rX /server/warhost /server/webui /server/entrypoint-unraid.sh \
+ && chmod 755 /server/entrypoint-unraid.sh
 
 WORKDIR /server
 ENTRYPOINT ["/server/entrypoint-unraid.sh"]

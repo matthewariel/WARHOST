@@ -51,6 +51,11 @@ def ids(text):
     return text.split()
 
 
+def moment(text):
+    """One of Docker's times as a number. It has more digits than Python reads."""
+    return datetime.datetime.fromisoformat(text[:19] + "+00:00").timestamp() + float("0" + text[19:-1])
+
+
 class Rig:
     def __init__(self, image, upgrade_from, run, out):
         self.image, self.upgrade_from, self.run, self.out = image, upgrade_from, run, pathlib.Path(out)
@@ -58,7 +63,8 @@ class Rig:
         self.labels = ["--label", SCOPE, "--label", f"warhost-lab.run={run}", "--label", f"warhost-lab.pid={os.getpid()}"]
         self.servers, self.numbers, self.notes, self.pictures = [], {}, [], []
         self.check, self.turn, self.removals = "setup", 0, []
-        self.next_port = 10400
+        # 10400 to 10409 are for the checks about several servers. Only pages at 11400 to 11409 look out for each other.
+        self.next_port = 10409
 
     # Life of the lab
 
@@ -145,6 +151,13 @@ print(" ".join(out))
         self.next_port += 1
         return self.next_port
 
+    def neighbourhood(self, count, **options):
+        """Servers on the ports an owner would use, so that their pages find each other without help. Not started yet."""
+        # The ones of the check before may still be going, and they would be remembered as switched off.
+        for removal in self.removals:
+            removal.wait(60 * PATIENCE)
+        return [self.server(f"s{number + 1}", game_port=10400 + number, **options) for number in range(count)]
+
     def server(self, name="a", **options):
         server = Server(self, name, **options)
         self.servers.append(server)
@@ -159,10 +172,10 @@ print(" ".join(out))
                 (folder / f"{server.name}.log").write_text(server.old_logs + server.logs())
                 if failed:
                     files = self.sh(f"cd /lab/{server.key}/settings 2>/dev/null && ls -la && for f in variables.ini params_for_ai.json"
-                                    " .warhost-status .warhost-webui.log; do echo; echo \"== $f\"; tail -n 200 \"$f\"; done; true")
+                                    " warhost.json .warhost-status.log; do echo; echo \"== $f\"; tail -n 200 \"$f\"; done; true")
                     (folder / f"{server.name}-settings.txt").write_text(files)
-        # Docker takes seconds to remove a container, so that goes on beside the next check. Names, ports and
-        # folders are never used twice, and close() waits for it.
+        # Docker takes seconds to remove a container, so that goes on beside the next check. Names, folders and
+        # most ports are never used twice. neighbourhood() and close() wait for it.
         names = [server.container for server in self.servers]
         if names:
             self.removals.append(subprocess.Popen(["docker", "rm", "-f", *names], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
@@ -173,14 +186,16 @@ print(" ".join(out))
 class Server:
     """One WARHOST container with its own settings folder. A new container can take over the same folder."""
 
-    def __init__(self, rig, name, image=None, stub=False, env=None, folder=None, game_port=None, web_port=None):
+    def __init__(self, rig, name, image=None, stub=False, env=None, folder=None, game_port=None, web_port=None, settings=None, user=None):
+        """`settings` are docker's words for another settings folder than the one in the lab's volume. read() and write() do not know that one."""
+        self.settings_mount, self.user = settings, ["--user", user] if user else []
         self.rig, self.name, self.stub, self.extra = rig, name, stub, env or {}
         self.image = image or rig.image
         self.key = f"{rig.turn}-{folder or name}"
         self.game_port = game_port or rig.ports()
         self.web_port = web_port or self.game_port + 1000
         self.container = f"{rig.name}-{rig.turn}-{name}"
-        self.old_logs = ""
+        self.old_logs, self.page = "", None
         self.steam = Steam(self)
         rig.sh(f"mkdir -p /lab/{self.key}/settings /lab/{self.key}/steam /lab/{self.key}/stub && chmod 777 /lab/{self.key}/steam")
 
@@ -188,7 +203,7 @@ class Server:
         env = {"EXPOSEDIP": PUBLIC_IP, "EXPOSEDPORT": self.game_port, "WEB_PORT": self.web_port, "WEB_UI": "true",
                "WRITE_CONFIG": "true", "EUGEN_LOGIN": LOGIN, "EUGEN_DEDICATED_KEY": KEY, **self.extra}
         fakes = HERE / "fakes"
-        mounts = ["--mount", f"type=volume,src={self.rig.name},dst={SETTINGS},volume-subpath={self.key}/settings,volume-nocopy",
+        mounts = ["--mount", self.settings_mount or f"type=volume,src={self.rig.name},dst={SETTINGS},volume-subpath={self.key}/settings,volume-nocopy",
                   "--mount", f"type=volume,src={self.rig.name},dst=/lab-steam,volume-subpath={self.key}/steam,volume-nocopy"]
         for tool in ("wget", "DepotDownloader"):
             mounts += ["-v", f"{fakes / tool}:/usr/local/bin/{tool}:ro"]
@@ -197,11 +212,11 @@ class Server:
                        "-v", f"{fakes}:/lab-stub:ro", "-v", f"{fakes / 'entrypoint2.sh'}:/server/entrypoint2.sh:ro"]
         docker("run", "-d", "--pull", "never", "--name", self.container, *self.rig.labels, "--label", f"warhost-lab.server={self.name}",
                "--network", f"container:{self.rig.name}", "--cpus", "1", "--cpu-shares", "256", "--memory", "512m",
-               "--memory-swap", "512m", "--pids-limit", "512", "--log-opt", "max-size=20m", *mounts,
+               "--memory-swap", "512m", "--pids-limit", "512", "--log-opt", "max-size=20m", *self.user, *mounts,
                *[part for key, value in env.items() for part in ("-e", f"{key}={value}")], self.image)
         self.lobbies = 0
         client = page.Page if self.image == self.rig.image else page.OldPage
-        self.page = client(f"http://{self.rig.ip}:{self.web_port}")
+        self.page = client(f"http://{self.rig.ip}:{self.web_port}", self.web_port, self.page.cookie if self.page else "")
         return self
 
     def replace(self, image=None):
@@ -230,8 +245,7 @@ class Server:
         begin = time.time()
         docker("stop", "-t", seconds, self.container)
         state = self.state()
-        ended = datetime.datetime.fromisoformat(state["FinishedAt"][:19] + "+00:00").timestamp() + float("0" + state["FinishedAt"][19:-1])
-        return state["ExitCode"], max(0.0, ended - begin)
+        return state["ExitCode"], max(0.0, moment(state["FinishedAt"]) - begin)
 
     def stopped_cleanly(self):
         """Stops the server and fails unless it ended by itself in time."""
@@ -287,6 +301,10 @@ class Server:
 
     def python(self, code, user="0:0"):
         return self.exec("python3", "-I", "-", stdin=code.encode(), user=user)
+
+    def given(self, pid):
+        """The command line and the variables a process was started with. The kernel shows those of the page to nobody without extra rights."""
+        return docker("exec", "--privileged", self.container, "sh", "-c", f"tr '\\0' '\\n' < /proc/{pid}/cmdline; tr '\\0' '\\n' < /proc/{pid}/environ")
 
     def processes(self):
         return json.loads(self.python((HERE / "inside.py").read_text()))
@@ -351,7 +369,47 @@ class Server:
 
     def status(self):
         """The status file the game server keeps, or {} before its first write."""
-        return dict(line.split("=", 1) for line in (self.read(".warhost-status") or "").splitlines() if "=" in line)
+        return dict(line.split("=", 1) for line in self.status_text().splitlines() if "=" in line)
+
+    def status_text(self):
+        """Since 1.30 the status file is in the container, so that the owner's disks can sleep."""
+        if self.image != self.rig.image:
+            return self.read(".warhost-status") or ""
+        return self.exec("sh", "-c", "cat /run/warhost/status 2>/dev/null; true")
+
+    # PID 1's control socket
+
+    def ask(self, command, **fields):
+        """One question to PID 1, asked as the page's user and in the page's way."""
+        text = self.exec("python3", "-I", "-", "--json", json.dumps({"command": command, **fields}), user="warhost-web",
+                         stdin=(REPO / "tests/control_client.py").read_bytes())
+        try:
+            return json.loads(text)
+        except ValueError:
+            raise Failed(f"{command} got no answer: {text.strip()[-300:]}") from None
+
+    def told(self, command, **fields):
+        """ask() for something that has to work."""
+        answer = self.ask(command, **fields)
+        expect(answer["ok"], f"{command} was refused: {answer.get('error')}")
+        return answer
+
+    def becomes(self, state, seconds=START):
+        """Waits for a state in the page's words, and returns the whole answer."""
+        def there():
+            try:
+                answer = self.ask("state")
+            except Infra:
+                # A container that has just started has no socket yet.
+                self.still_up()
+                return None
+            return answer if answer["state"] == state else not self.still_up()
+        return wait_for(there, seconds, f"the state {state}", every=0.5)
+
+    def save(self, **changes):
+        """Saves these fields of the lobby over the socket."""
+        now = self.told("state")
+        return self.told("save", lobby={**now["saved"], **changes}, revision=now["revision"])
 
     def play(self, players, state=0, frozen=False):
         """Tells the stub game server what to report."""
@@ -373,9 +431,8 @@ class Steam:
 
     def publish(self, mod, version, updated):
         """The author's current Version, and when Steam says it was updated."""
-        details = {"response": {"result": 1, "resultcount": 1, "publishedfiledetails": [{
-            "publishedfileid": str(mod), "result": 1, "consumer_app_id": 1611600,
-            "description": 'Patch notes "time_updated":5', "time_created": 1790955484, "time_updated": updated, "visibility": 0}]}}
+        details = {"publishedfileid": str(mod), "result": 1, "consumer_app_id": 1611600, "title": f"Fixture {mod}",
+                   "description": 'Patch notes "time_updated":5', "time_created": 1790955484, "time_updated": updated, "visibility": 0}
         config = (f"[Properties]\nName = Fixture\nID = {mod} ; Mod Steam ID, do not modify\nVersion = {version} ; Value to increment\n"
                   "DeckFormatVersion = 0 ; At least 1 for Gameplay mods\nModGenVersion = 201602 ; ModGen revision, do not modify\n")
         self._do(f"cat > {mod}.json", json.dumps(details, separators=(",", ":")).encode())

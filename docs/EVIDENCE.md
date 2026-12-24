@@ -79,6 +79,30 @@ All runs used the real `warno-server` of Eugen's 2026-11-13 image in containers 
 - `CoopVsAI = 1` or `2` needs at least one deck on both sides of `params_for_ai.json`. With one side empty, the server logs `you have not specified deck for some alliances, ai won't be available` and sets `CoopVsAI` to `0`. The page asks for one side only, so a PvE lobby saved from it opens as PvP.
 - With decks on both sides, `CoopVsAI = 1` puts the AI on side 0 and `CoopVsAI = 2` on side 1. The page assumes the reverse. The number of AI players follows `NbMaxPlayer` (4 gives 4, 6 gives 6, 8 gives 8, 20 gives 19). Where a human lands has not been seen in a real lobby.
 
+## What `variables.ini` may look like, and computer players, 2026-12-24
+
+All runs used the real `warno-server` of Eugen's 2026-11-13 image in containers with no network. `tests/lobby_test.py` holds WARHOST to these rules.
+
+- `NbMaxPlayer=6`, `  NbMaxPlayer  =  6  `, `NbMaxPlayer = 6 ; six`, `NbMaxPlayer = "6"`, Windows line ends, and a byte order mark are all read as 6. `ModList =` with nothing behind it is no list. Keys are read in their exact case. `nbmaxplayer = 6` does nothing.
+- `;` starts a comment, `#` does not: `# hash` ends the server with `Fatal error: Line 1: Invalid key name: '# hash'`. So does any line without `=`. A key that is there twice ends it with `.INI parsing error, duplicate key 'NbMaxPlayer' in section ''`. Settings below a `[Section]` line are ignored.
+- Without the lines, the server takes `NbMaxPlayer` 20, `NbMinPlayer` 10, `MaxTeamSize` 10, `DeltaMaxTeamSize` 10, `InitMoney` 750, `TimeLimit` 1200, `ScoreLimit` 2000, `CombatRule` 2, `IncomeRate` 3, `Upkeep` 0.
+- `-listenport=32767` works. `32768` ends it with `ERROR: failed validation of new value '32768' for flag 'listenport'`.
+- With `CoopVsAI = 1` and `NbMaxPlayer` 2, 3, 6, 8, 10, 16, and 19, each with `MaxTeamSize` 1, 2, 4, and 10, computer players were added up to `NbMaxPlayer`. The team size changed nothing. At 20 the log says `Cannot add new IA since there won't be one slot for a player`. `NbIA = 2` in the file changes nothing. With `CoopVsAI = 2` every one of them gets `PlayerAlliance` 1. A deck with a `name` works like one without. `CoopVsAI = 3` gives them `PlayerAlliance` 2.
+- `AutoFillAI = 1` alone added no computer player in 2 seconds.
+
+## The page and five servers, 2026-12-24
+
+Measured by the lab in the image of `3643108`, on a machine with 12 cores and other work on it (load 12 to 31), with Eugen's real server offline:
+
+- One idle server with its page 0.48 % of one core and 41 MiB. The same one stopped, so only WARHOST and the page, 0.38 % and 34 MiB. Five side by side, each looking out for the other four, 0.75 % each and 143 MiB together.
+- The page answers 0.97 s after the start of the container.
+- The full state of a server through the page, from the lab's side: 5.6 ms in the middle of 50.
+- Stop from the page 0.73 s. `docker stop` 0.24 s.
+- Eight mods that were never looked up and a Steam that never answers: 81.5 s to the open lobby at load 19, and 100.3 s at load 28. The 80 seconds of waiting leave little of the promised 90 on a busy machine.
+- Soak with 5 starts, 15 restarts, and 5 idle minutes: memory from 24.8 to 27.4 MiB over the restarts, and 4.6 MiB more over the idle minutes. In a second run of 15 idle minutes it went down by 5.3 MiB, so nothing piles up.
+
+Also seen on the real server that day: `CoopVsAI = 1` with decks on one side only is set to 0. A deck of `iaLevel` 0 and one with a name of 90 characters play. `CoopVsAI = "1"`, `NbMaxPlayer = "6"`, `Map` and `ModList` in quotes are read.
+
 ## DepotDownloader measurements
 
 Measured on 2026-10-10 with DepotDownloader 3.4.0 and no Steam account:
