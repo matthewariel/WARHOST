@@ -1,0 +1,77 @@
+# From a push to an image
+
+`.github/workflows/rebuild-image.yml` does it, with the scripts in `scripts/pipeline/`. An image is built once, tested, and only then gets a name that servers follow. When anything fails, `:dev` and `:latest` stay where they are.
+
+```text
+plan ----> build -------------------> lab, in four parts ----> publish (:dev, or a new image of Eugen)
+  what is    into the registry,        scripts/lab.sh           or release (tag, GitHub release, :latest) -> demo
+  there to   without a name            on exactly that image
+  do         checks: scripts/check_repo.sh, beside build and lab
+```
+
+- `dev` gives `:dev`. `main` gives a release, when something changed that a host runs or sees in Unraid (`scripts/release_scope.py`). Push `main` only after the owner's yes.
+- Once a day the run asks whether Eugen has a new image. If so, it builds the code that is out now on it, not what waits on the branch. The number stays.
+
+## The names of an image
+
+| Name | Moves |
+| --- | --- |
+| `:latest`, `:dev` | with every image that passed |
+| `:1.30` | when Eugen has a new image: still WARHOST 1.30, on the newer server |
+| `:1.30-20261224` | never. The second image of one day is `:1.30-20261224-2` |
+
+To go back, set Repository in Unraid to such a name, and back to `:latest` later. A container on a fixed name gets no updates.
+
+## What happens when
+
+Each line but the last two is a test in `tests/pipeline_test.py`.
+
+| Case | Built and tested | Afterwards |
+| --- | --- | --- |
+| Push to `dev`, the image changes | yes | `:dev` moves |
+| Push to `dev`, only docs | no | nothing |
+| Push to `dev`, only tests, the pipeline, or workflows | the lab runs on the `:dev` that is out | `:dev` stays |
+| Push to `dev` while an older one is still running | yes, one after the other | those in between are left out, the newest gets `:dev` |
+| Push to `main`, product change | yes | draft, `:1.30-20261224`, `:1.30`, git tag and public release, `:latest`, in this order. Then the demo |
+| Push to `main`, only the Unraid form, `VERSION`, or the license | yes | the same. The release needs an image with its number |
+| Push to `main`, only README, docs, tests, or workflows | no | nothing |
+| Push to `main` without words in `scripts/release_notes.py` | no, the plan stops | nothing |
+| The lab or the checks are red after a push | yes | nothing moves, there is no tag and no release. The next push to `main` gets the same number |
+| Daily run, Eugen's image is the same | no | nothing. An open issue is closed |
+| Daily run, new image of Eugen | yes | `:latest`, `:1.30` and a new fixed name. No new release. The same for `:dev` |
+| Daily run, new image of Eugen, red | yes, again every day | nothing moves. One issue says what broke. It is brought up to date every day and closed when it passes |
+| Daily run while a release is red on `main` | yes, the code of the last release | as above. The red release waits for its repair |
+| Daily run while `:latest` is still 1.22 | no, its tests do not fit this lab | nothing, until 1.30 is out |
+| The registry is away | three tries | the run fails, nothing moves |
+| The registry or GitHub goes away in the middle of a release | done already | `:latest` stays. **Re-run failed jobs** finishes the rest with the same image |
+| An old run is started again | no, or its image is refused | an older commit never replaces a newer one, nor an older build of the same commit |
+| **Run workflow** by hand | when something is new, or `force` is on | as after a push, otherwise as the daily run |
+| Two runs on one branch at once | one after the other | GitHub's `queue: max` keeps every waiting run |
+| A work branch, or a pull request from a fork | the lab on an image of its own, without any secret | nothing is published |
+
+## What it may do
+
+Each job has only the rights it needs, and the test lab has none but reading. The lab pulls the image without signing in, as a server does. The release is published with the `RELEASE_TOKEN` secret, which has to belong to `matthewariel`; without the secret it is published as `github-actions`. Without it GitHub may also refuse to publish a draft when the workflow files on `main` have changed since its commit. Then publish the draft by hand on the Releases page and press **Re-run failed jobs**. Only GitHub's own actions are used, each pinned to a commit.
+
+GitHub turns a schedule off in a public repository after [60 days without activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). The daily run turns itself on again each day, which starts that count anew. This is how [keepalive tools](https://github.com/PhrozenByte/gh-workflow-immortality) do it; GitHub's documentation does not promise it.
+
+## The demo
+
+`.github/workflows/pages.yml` calls `python3 scripts/build_demo.py FOLDER` from the newest release and puts the folder on GitHub Pages. While Pages is off it does nothing. To turn it on: Settings, Pages, Source: GitHub Actions. Then Actions, Demo, Run workflow, or wait for the next release.
+
+## Checking a change to the pipeline
+
+```sh
+python3 tests/pipeline_test.py
+actionlint -ignore 'unexpected key "queue"'
+```
+
+`scripts/check_repo.sh` runs the first one. actionlint 1.7.12 [does not know `queue` yet](https://github.com/rhysd/actionlint/issues/657). The same cases with real builds and a real registry:
+
+```sh
+docker run -d --name warhost-registry --label scope=warhost-pipeline -p 127.0.0.1:5999:5000 registry:2
+docker buildx create --name warhost-pipeline --driver docker-container --driver-opt network=host --use
+python3 tests/pipeline_test.py --registry localhost:5999/warhost
+docker buildx rm warhost-pipeline
+docker rm -f -v warhost-registry
+```
