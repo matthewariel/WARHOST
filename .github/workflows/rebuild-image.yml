@@ -1,4 +1,4 @@
-# From a push, or from a new image of Eugen, to :dev and :latest. docs/RELEASING.md explains it with a table of all cases.
+# From a push, a new image of Eugen, or fresh Debian packages once a month, to :dev and :latest. docs/RELEASING.md explains it with a table of all cases.
 #
 #   plan -> build (into the registry, without a name) -> the test lab on exactly that image -> the names move
 #
@@ -12,7 +12,7 @@ on:
       - main
       - dev
   schedule:
-    # Has Eugen published a new image?
+    # Has Eugen published a new image? Is ours older than 30 days?
     - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
@@ -45,6 +45,7 @@ jobs:
       channel: ${{ steps.plan.outputs.channel }}
       build: ${{ steps.plan.outputs.build }}
       because: ${{ steps.plan.outputs.because }}
+      fresh: ${{ steps.plan.outputs.fresh }}
       commit: ${{ steps.plan.outputs.commit }}
       lab_commit: ${{ steps.plan.outputs.lab_commit }}
       version: ${{ steps.plan.outputs.version }}
@@ -105,7 +106,7 @@ jobs:
           COMMIT: ${{ needs.plan.outputs.commit }}
           VERSION: ${{ needs.plan.outputs.version }}
           UPSTREAM: ${{ needs.plan.outputs.upstream }}
-          FRESH: ${{ inputs.force }}
+          FRESH: ${{ needs.plan.outputs.fresh }}
         run: |
           docker buildx create --name warhost --driver docker-container --use
           sh scripts/pipeline/build.sh product
@@ -129,7 +130,7 @@ jobs:
     with:
       image: ${{ needs.plan.outputs.image }}:dev
 
-  # :dev, or :latest with the same number on a new image of Eugen.
+  # :dev, or :latest with the same number on a new image of Eugen or fresh packages.
   publish:
     needs: [plan, checks, build, lab]
     if: >-
@@ -186,7 +187,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/pages.yml
 
-  # One issue for as long as Eugen's new image does not work here.
+  # One issue for as long as the code that is out does not work on Eugen's new image or with fresh packages.
   tell:
     needs: [plan, build, lab, publish]
     if: >-
@@ -216,6 +217,7 @@ jobs:
         if: needs.plan.outputs.build == 'true' && needs.lab.result != 'success'
         env:
           VERSION: ${{ needs.plan.outputs.version }}
+          BECAUSE: ${{ needs.plan.outputs.because }}
           STAGE: ${{ needs.build.result == 'success' && 'tests' || 'build' }}
           UPSTREAM: ${{ needs.plan.outputs.upstream }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -227,7 +229,7 @@ jobs:
         run: python3 scripts/pipeline/eugen_issue.py works
 
   # A schedule only starts on main, so main starts the daily run of dev. And GitHub turns a schedule off when nobody has
-  # worked in the repository for 60 days. Turning it on again every day starts that count anew.
+  # worked in the repository for 60 days. Turning it on again every day starts that count anew, here and for the weekly look.
   every-day:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-24.04
@@ -239,7 +241,10 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Stay switched on
-        run: gh api --method PUT "repos/${GH_REPO}/actions/workflows/rebuild-image.yml/enable"
+        run: |
+          for name in rebuild-image.yml outside.yml; do
+            gh api --method PUT "repos/${GH_REPO}/actions/workflows/${name}/enable"
+          done
       - name: The same for dev
         if: "!cancelled()"
         run: gh workflow run rebuild-image.yml --ref dev -f daily=true

@@ -44,7 +44,7 @@ class World:
         self.folder, self.count = pathlib.Path(folder), 0
         self.image = f"{REGISTRY}-{os.getpid()}-{time.monotonic_ns()}" if REGISTRY else "ghcr.io/somebody/warhost"
         self.file = self.folder / "world.json"
-        self.write(tags={}, images={}, releases={}, issues=[], log=[], away="", github_fails="", token_of="matthewariel")
+        self.write(tags={}, images={}, releases={}, issues=[], pulls=[], log=[], away="", github_fails="", token_of="matthewariel")
         self.origin, self.work = self.folder / "origin.git", self.folder / "work"
         programs = self.folder / "bin"
         programs.mkdir()
@@ -53,11 +53,12 @@ class World:
             (programs / "docker").symlink_to(FAKES / "fake_docker.py")
             clock = self.folder / "clock"
             clock.write_text("0")
+            self.clock = clock
             (programs / "date").write_text(f'#!/bin/sh\nhour=$(cat "{clock}")\necho $((hour + 1)) > "{clock}"\n'
                                            'exec /usr/bin/env -i /bin/date -u -d "2026-12-24 00:00 UTC +$hour hours" +%Y-%m-%dT%H:%M:%SZ\n')
             (programs / "date").chmod(0o755)
         self.env = {**os.environ, "PATH": f"{programs}:{os.environ['PATH']}", "FAKE_WORLD": str(self.file), "PIPELINE_WAITS": "0 0",
-                    "IMAGE": self.image, "GIT_CONFIG_GLOBAL": os.devnull, "OWN_TOKEN": "true",
+                    "IMAGE": self.image, "GH_REPO": "somebody/warhost", "GIT_CONFIG_GLOBAL": os.devnull, "OWN_TOKEN": "true",
                     "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.org", "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.org"}
         for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
             self.env.pop(name, None)
@@ -136,6 +137,9 @@ class World:
         found = self.look(tag)
         return found and found[0]
 
+    def days_later(self, days):
+        self.clock.write_text(str(int(self.clock.read_text()) + 24 * days))
+
     def issues(self):
         return self.read()["issues"]
 
@@ -150,7 +154,7 @@ class Run:
         if commit:
             run("git", "checkout", "-q", commit, cwd=self.checkout)
         env = {"BRANCH": branch, "EVENT": event, "UPSTREAM": eugen or OLD, "FORCE": str(force).lower(), "BEFORE": before}
-        self.eugen, self.force = eugen or OLD, force
+        self.eugen = eugen or OLD
         self.built = self.published = self.error = None
         done, self.plan = self.script("plan.py", **env)
         if done.returncode:
@@ -174,7 +178,7 @@ class Run:
         product = self.checkout / "product"
         run("git", "clone", "-q", self.world.origin, product)
         run("git", "checkout", "-q", self.plan["commit"], cwd=product)
-        done, out = self.script("build.sh", product, COMMIT=self.plan["commit"], VERSION=self.plan["version"], UPSTREAM=self.plan["upstream"], FRESH=str(self.force).lower())
+        done, out = self.script("build.sh", product, COMMIT=self.plan["commit"], VERSION=self.plan["version"], UPSTREAM=self.plan["upstream"], FRESH=self.plan["fresh"])
         self.build_output = done.stderr
         self.built = out.get("digest")
         if REGISTRY and not self.built:
@@ -192,7 +196,7 @@ class Run:
         reports.mkdir(parents=True)
         (reports / "report.json").write_text(json.dumps(self.lab))
         env = {"CHANNEL": self.plan["channel"], "VERSION": self.plan["version"], "UPSTREAM": self.eugen, "RUN_URL": "https://example.org/run",
-               "STAGE": "tests" if self.built else "build"}
+               "STAGE": "tests" if self.built else "build", "BECAUSE": self.plan["because"]}
         if self.plan["build"] == "true" and (not self.built or self.lab["exit"]):
             done, _ = self.script("eugen_issue.py", "broken", "reports", **env)
         elif self.plan["build"] != "true" or self.published:
@@ -441,6 +445,7 @@ class Cases(unittest.TestCase):
         self.assertStays("latest")
         issue, = self.world.issues()
         self.assertEqual((issue["open"], issue["edits"]), (True, 2))
+        self.assertEqual(issue["assignee"], "somebody")  # so that GitHub sends a mail
         self.assertIn("still version 1.22", issue["body"])
         self.assertIn("An empty settings folder gives a running server", issue["body"])
         self.assertIn("`no 'warno-server' process, says @nobody`", issue["body"])  # as code, so it calls nobody
@@ -476,8 +481,64 @@ class Cases(unittest.TestCase):
         """One part of the lab broke before it had a report, and the others passed."""
         done = Run(self.world, "main", event="daily", eugen=NEW, lab=FAIL)
         (done.checkout / "reports/lab-1/x/report.json").write_text(json.dumps(PASS))
-        done.script("eugen_issue.py", "broken", "reports", CHANNEL="latest", VERSION="1.22", STAGE="tests", UPSTREAM=NEW, RUN_URL="https://example.org/run")
+        done.script("eugen_issue.py", "broken", "reports", CHANNEL="latest", VERSION="1.22", BECAUSE="eugen", STAGE="tests", UPSTREAM=NEW, RUN_URL="https://example.org/run")
         self.assertIn("did not get to their end", self.world.issues()[0]["body"])
+
+    # Once a month
+
+    def test_an_old_image_is_built_again_with_fresh_packages(self):
+        if REGISTRY:
+            self.skipTest("only the stand-in's clock can be moved")
+        first = Run(self.world, "main", event="manual", force=True)  # an image that says when it was built
+        self.world.push("main", "README.md")
+        self.world.days_later(28)
+        self.assertEqual(Run(self.world, "main", event="daily").plan["build"], "false")
+        self.world.days_later(2)
+        again = Run(self.world, "main", event="daily")
+        self.assertEqual((again.plan["because"], again.plan["fresh"], again.plan["commit"], again.plan["version"]), ("debian", "true", first.plan["commit"], "1.22"))
+        self.assertEqual(self.world.read()["log"][-4:], ["build 1.22 without the layers of before", "image 1.22-20270123", "image 1.22", "image latest"])
+        self.assertOut("latest", again)
+        self.assertEqual(self.world.digest("1.22-20261224"), first.built)  # the old one keeps its name
+        self.assertEqual(list(self.world.read()["releases"]), ["v1.22"])
+        self.assertEqual(Run(self.world, "main", event="daily").plan["build"], "false")
+        self.assertStays("dev")
+
+    def test_dev_gets_fresh_packages_as_well(self):
+        if REGISTRY:
+            self.skipTest("only the stand-in's clock can be moved")
+        commit = self.world.push("dev", "warhost/engine.py")
+        Run(self.world, "dev")
+        self.world.push("dev", "README.md")
+        self.world.days_later(31)
+        done = Run(self.world, "dev", event="daily")
+        self.assertOut("dev", done)
+        self.assertEqual((done.plan["because"], done.plan["commit"]), ("debian", commit))
+        self.assertStays("latest")
+
+    def test_an_image_that_does_not_say_its_age_waits_for_the_next_release(self):
+        if REGISTRY:
+            self.skipTest("only the stand-in's clock can be moved")
+        self.world.days_later(400)
+        self.assertEqual(Run(self.world, "main", event="daily").plan["build"], "false")
+
+    def test_fresh_packages_that_break_something(self):
+        if REGISTRY:
+            self.skipTest("only the stand-in's clock can be moved")
+        Run(self.world, "main", event="manual", force=True)
+        self.before["latest"] = self.world.digest("latest")
+        self.world.days_later(31)
+        for day in range(2):
+            Run(self.world, "main", event="daily", lab=FAIL)
+        self.assertStays("latest")
+        issue, = self.world.issues()
+        self.assertIn("Debian packages", issue["title"])
+        self.assertNotIn("Eugen published", issue["body"])
+        # Eugen's next image takes the same issue over, and it closes when that one passes.
+        Run(self.world, "main", event="daily", eugen=NEW, lab=FAIL)
+        issue, = self.world.issues()
+        self.assertIn("Eugen's new server image", issue["title"])
+        self.assertOut("latest", Run(self.world, "main", event="daily", eugen=NEW))
+        self.assertFalse(self.world.issues()[0]["open"])
 
     # The registry
 
@@ -518,6 +579,13 @@ class Files(unittest.TestCase):
 
     def test_only_the_pipeline_can_write_images(self):
         self.assertEqual(sorted(name for name, text in self.workflows.items() if "packages: write" in text), ["rebuild-image.yml", "release.yml"])
+
+    def test_schedules_are_kept_alive(self):
+        """GitHub turns a schedule off after 60 quiet days. The daily run turns every one of them on again."""
+        daily = self.workflows["rebuild-image.yml"]
+        for name, text in self.workflows.items():
+            if re.search(r"(?m)^  schedule:", text):
+                self.assertIn(name, re.search(r"for name in (.*); do", daily)[1].split())
 
     def test_parts_of_the_lab(self):
         sys.path.insert(0, str(ROOT / "tests/lab"))
