@@ -53,6 +53,7 @@ const until = (page, selector, pattern, timeout = 12000) => page.waitForFunction
 }, [selector, pattern.source], { timeout }).then(() => true, () => false);
 // Waits only until it is there, not until it is in view. The tile of a second server comes a moment after the page.
 const click = (page, selector) => page.locator(selector).first().evaluate((el) => el.click());
+const tiles = (page, count) => page.waitForFunction((all) => document.querySelectorAll(".tile").length === all, count); // the others come one by one, in any order
 const calm = (page) => page.waitForTimeout(660); // the page takes no presses for 0.6 s after the save bar or the question was used
 const pick = (page, id) => page.evaluate((map) => {
   const button = document.querySelector(`[data-id="${map}"]`);
@@ -93,7 +94,7 @@ groups.looks = async ({ own, machine, ok, note, part: palette }) => {
       await page.keyboard.press("Enter");
       await isRead(page);
       await page.waitForTimeout(400);
-      await page.waitForSelector(`#srv-${own + 3}`);
+      await tiles(page, 5);
       await measure("lobby", true);
       await host.tell({ server: 3, page: "off" }); // looked at below, once the page has noticed
       await pick(page, "_3x3_WFuldaMalkes_3v3_CONQ");
@@ -170,7 +171,7 @@ groups.sizes = async ({ own, machine, ok, part: count }) => {
   const host = await machine({ states: ["lobby", "match", "failed", "stopped", "ai"].slice(0, count) });
   for (const screen of Object.keys(SCREENS)) {
     const page = await open(host, screen), wide = [], small = [];
-    if (count > 1) await page.waitForSelector(`#srv-${own + count - 1}`);
+    if (count > 1) await tiles(page, count);
     for (let server = 0; server < count; server += 1) {
       if (count > 1) {
         await click(page, `#srv-${own + server}`);
@@ -195,7 +196,7 @@ groups.sizes = async ({ own, machine, ok, part: count }) => {
 groups.layout = async ({ own, machine, ok }) => {
   const host = await machine({ states: ["lobby", "stopped", "stopped", "stopped", "stopped"] });
   let page = await open(host, "laptop");
-  await page.waitForSelector(`#srv-${own + 4}`);
+  await tiles(page, 5);
   ok("a tile and its button are two controls, not one inside the other", await page.evaluate(() => [...document.querySelectorAll(".tile")].every((tile) => { const [open, go] = [tile.querySelector(".t-open"), tile.querySelector(".go")]; return !open.contains(go) && !go.contains(open); })));
   await page.click(`#srv-${own + 3}`);
   await isRead(page);
@@ -243,7 +244,7 @@ groups.layout = async ({ own, machine, ok }) => {
   await close(page);
 
   page = await open(host, "phone");
-  await page.waitForSelector(`#srv-${own + 4}`);
+  await tiles(page, 5);
   const phone = await page.evaluate(() => ({ rows: [...document.querySelectorAll(".tile")].map((tile) => tile.offsetHeight), strip: document.getElementById("strip").getBoundingClientRect().bottom, map: document.querySelector("#wall [data-id]").getBoundingClientRect().top }));
   ok("phone: five servers are five even rows, and they and the strip are on the first screen", Math.max(...phone.rows) <= 62 && Math.max(...phone.rows) - Math.min(...phone.rows) <= 1 && phone.strip <= 844, JSON.stringify(phone));
   await host.tell({ server: 0, mod: { id: "3705706772", latest: 14 } });
@@ -811,7 +812,7 @@ groups.browser = async ({ own, machine, ok }) => {
 
 groups.keyboard = async ({ own, machine, ok }) => {
   const host = await machine({ states: ["lobby", "stopped", "stopped"], step: 0.4 }), page = await open(host), at = () => page.evaluate(() => document.activeElement.id || document.activeElement.className);
-  await page.waitForSelector(`#srv-${own + 2}`);
+  await tiles(page, 3);
   await page.focus("#look-open");
   const order = [];
   for (let i = 0; i < 8; i += 1) {
