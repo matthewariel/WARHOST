@@ -89,6 +89,29 @@ def stop_when_empty(rig):
     expect(server.told("state")["state"] == "stopped", "it came back after a reboot")
 
 
+@check("restart-when-empty", "Restart when everyone has left: the match goes on, the next map is there once the last one has left, and it can be called off", BOTH)
+def restart_when_empty(rig):
+    server = rig.server(stub=True)
+    server.play(4, state=1)
+    server.start().ready()
+    server.becomes("match", 40)
+    before, state = server.game()["pid"], server.told("state")
+    new = {**{name: value for name, value in state["saved"].items() if name not in ("ai", "other")}, "map": "_2x3_Ripple_2vs2_DEST", "combatRule": 1}
+    state = server.told("restart", when="empty", lobby=new, revision=state["revision"])
+    expect(state["restart_asked"] and state["restarts_when_empty"] and state["state"] == "match", f"the state is {state}")
+    expect(not server.told("keep_running")["restart_asked"], "it could not be called off")
+    server.told("restart", when="empty")
+    time.sleep(25)
+    expect(server.game()["pid"] == before, "the match was ended")
+    server.play(0)
+    wait_for(lambda: (game := server.game()) and game["pid"] != before, 60, "the restart of the empty server")
+    server.becomes("lobby")
+    expect(server.settings()["Map"] == "_2x3_Ripple_2vs2_DEST" and server.told("state")["running"]["map"] == "_2x3_Ripple_2vs2_DEST", "the old map is back")
+    before = server.game()["pid"]
+    time.sleep(25)
+    expect(server.game()["pid"] == before, "it restarted a second time")
+
+
 @check("stop-when-empty-and-someone-comes", "When everyone has left: people who came in just before the button was pressed are not thrown out")
 def someone_comes(rig):
     server = rig.server(stub=True).start().ready()

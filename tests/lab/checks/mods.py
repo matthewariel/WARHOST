@@ -50,6 +50,32 @@ def mod_turned_on(rig):
     loads(server, f"{RAMSTEIN}/14", "turned on from the page")
 
 
+@check("mods-looked-up-for-the-page", "A stopped server asks Steam about every mod once somebody looks at them, by itself never, and starts with what it found")
+def looked_up_for_the_page(rig):
+    server = rig.server().start().ready()
+    server.told("stop", when="now")
+    server.becomes("stopped", 10)
+    for number, mod in enumerate(LISTED):
+        server.steam.publish(mod, 60 + number, 1000)
+    server.steam.forget_calls()
+    time.sleep(5)
+    expect(not server.steam.calls(), "it asked Steam although nobody looked")
+    expect(server.told("check_mods")["state"] == "stopped", "the look changed the state")
+
+    def latest():
+        return [mod["latest"] for mod in server.told("state")["mods"] if mod["id"] in LISTED]
+    wait_for(lambda: None not in latest(), 60, "the newest version of every mod")
+    expect(sorted(latest()) == [60 + number for number in range(len(LISTED))], f"the state says {latest()}")
+    server.steam.forget_calls()
+    server.told("check_mods")
+    time.sleep(3)
+    expect(not server.steam.calls(), "a second look right after the first asked Steam again")
+    state = server.told("state")
+    server.told("restart", lobby={"mods": [OSLO]}, revision=state["revision"])
+    server.ready()
+    loads(server, f"{OSLO}/{60 + LISTED.index(OSLO)}", "after the look")
+
+
 @check("mod-pinned", "A number the owner typed stays, and the log says when Steam is ahead of it")
 def mod_pinned(rig):
     server = rig.server()

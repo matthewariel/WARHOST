@@ -172,6 +172,27 @@ const flows = {
     await server.waitForState("Stopped");
   },
 
+  // The next map is ready while a match goes on, and comes once everyone has left.
+  async "next-map"({ page, server }) {
+    await server.waitForState("4 of 4");
+    await server.search(asked.map);
+    await server.pickMap(asked.map);
+    await server.saveAndRestart();
+    expect((await server.answers()).join("|") === "Restart when everyone has left|Save and restart now|Cancel", `the answers are ${await server.answers()}`);
+    await picture(page, "next-map");
+    await server.restartWhenEveryoneHasLeft();
+    await server.waitForNotice("restarts once everyone has left.*4 people are in the match");
+    expect(await server.unsaved() === "", `still not saved: ${await server.unsaved()}`);
+    await server.callOffRestart();
+    await server.restartLaterFromNotice();
+    await server.waitForNotice("restarts once everyone has left");
+    await picture(page, "next-map-waits");
+    await server.waitForState("In a match");
+    await lab("everyone leaves");
+    await server.waitUntilNoNotice();
+    await server.waitForState("In lobby");
+  },
+
   // The usual evening: a prepared server is off, gets another map, and starts with it.
   async "prepared"({ server }) {
     await server.waitForState("Stopped");
@@ -187,10 +208,9 @@ const flows = {
   async failed({ page, server }) {
     await server.waitForState("Problem");
     const why = await server.notices();
-    expect(/could not start/.test(why) && why.includes(asked.mod) && /Mods tab/.test(why), `the page says: ${why}`);
+    expect(/could not start/.test(why) && why.includes(asked.mod) && !/DepotDownloader/.test(why), `the page says: ${why}`);
     await picture(page, "could-not-start");
-    await server.switchOff(asked.mod);
-    await server.saveAndStart();
+    await server.switchItOffAndStart();
     await server.waitForState("In lobby");
     expect(!/could not start/.test(await server.notices()), "the old problem is still shown");
     await lab("the game dies");
