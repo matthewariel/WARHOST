@@ -116,7 +116,7 @@ h1:focus-visible, h2:focus-visible { outline: 0; } /* headings only take the foc
 
 
 /* with fewer servers a tile grows, but not across half the table */
-.tiles[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tiles[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 520px)); }
+@media (min-width: 861px) { .tiles[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tiles[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 520px)); } }
 
 /* strip */
 .strip { position: relative; background: var(--bar); color: var(--on-bar); border-top: 2px solid var(--rule); border-bottom: 1px solid var(--rule); --focus: var(--on-bar); }
@@ -509,7 +509,9 @@ select.text { padding-right: 8px; }
   .facts > div { grid-template-columns: 92px minmax(0, 1fr); }
   .ask-in { flex-wrap: wrap; }
 }
+#slip-off { display: none; }
 @media (max-width: 860px) {
+  #slip-off { display: inline-flex; }
   :root { --gut-l: max(16px, env(safe-area-inset-left, 0px)); --gut-r: max(16px, env(safe-area-inset-right, 0px)); --strip-h: 64px; }
   html { scroll-padding-top: calc(var(--strip-now) + 64px); }
   .top { padding-block: 0; } .top .link { min-height: 44px; } .top-actions { gap: 16px; }
@@ -553,7 +555,7 @@ select.text { padding-right: 8px; }
   .c-seats .n, .c-seats small, .c-seats.wide-only, .only-l { display: none; } .only-s { display: inline; }
   .c-seats { position: absolute; left: 0; right: 0; bottom: 0; } .scale-box { margin: 0; } .scale-box .end { display: none; }
   .scale, .rise { width: 100%; height: 6px; border-width: 1px 0 0; margin: 0; gap: 2px; } .rise li { height: 6px; border-width: 1px 0 0; }
-  .acts-main { grid-area: go; } .acts-main .quiet { display: none; } .acts-main .quiet.stay { display: inline-flex; align-items: center; min-height: 48px; font-size: var(--t-s); }
+  .acts-main { grid-area: go; } .acts-main .quiet { display: none; }
   .big { min-width: 98px; min-height: 48px; padding-inline: 12px; font-size: 1.0625rem; } .big.long { font-size: var(--t-s); padding-inline: 9px; gap: 7px; }
   .drain-row { grid-area: left; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--bar-line); font-size: var(--t-s); } .drain-row .quiet { min-height: 44px; padding-inline: 16px; }
   .away-word { max-width: 132px; font-size: var(--t-xs); }

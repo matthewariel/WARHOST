@@ -111,7 +111,7 @@ class Page:
 
     def every_address(self):
         """Every address a curious visitor could try. Used to look for secrets."""
-        return ("/", "/index.html", "/app.js", "/scenarios.json", "/api/hello", "/api/servers", self.address("state"), self.address("state") + "?file=login.ini",
+        return ("/", "/index.html", "/js/main.js", "/scenarios.json", "/api/hello", "/api/servers", self.address("state"), self.address("state") + "?file=login.ini",
                 "/api/s/../login.ini", "/login.ini", "/settings/login.ini", "/../settings/login.ini", "/fonts/../../settings/login.ini",
                 "/fonts/%2e%2e/%2e%2e/settings/login.ini", "/api/login", "/variables.ini", "/server.py", "/proc/self/environ", "/api/lobby")
 

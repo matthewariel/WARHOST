@@ -392,13 +392,11 @@ case $effort_err in
   *"--effort must be"*) ;;
   *) echo "scripts/ask_claude.sh did not reject --effort huge: $effort_err" >&2; exit 1 ;;
 esac
-sh -n webui/test_page.sh
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/upstream_digest.py").read_text(), "scripts/upstream_digest.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/next_version.py").read_text(), "scripts/next_version.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/release_notes.py").read_text(), "scripts/release_notes.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/release_scope.py").read_text(), "scripts/release_scope.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/list_workshop_mods.py").read_text(), "scripts/list_workshop_mods.py", "exec")'
-python3 -c 'import pathlib; compile(pathlib.Path("scripts/extract_map_previews.py").read_text(), "scripts/extract_map_previews.py", "exec")'
 echo "syntax ok"
 
 expect_version() {
@@ -457,11 +455,17 @@ if ! grep -q 'RELEASE_TOKEN' .claude/skills/publish/SKILL.md; then
   echo "publish skill does not name the RELEASE_TOKEN secret" >&2
   exit 1
 fi
-python3 scripts/extract_map_previews.py --self-test
 
 python3 tests/lobby_test.py
 python3 tests/engine_test.py
 sh tests/entrypoint_test.sh
 python3 tests/start_code_test.py
 python3 tests/differential.py --fast
-sh webui/test_page.sh
+python3 webui/make_catalog.py --check
+python3 -B tests/page_files_test.py
+# What the page does needs a browser: tests/ui/page_test.mjs and the lab, see docs/TESTING.md. Here only its syntax is read.
+if command -v node > /dev/null; then
+  for script in webui/look.js webui/js/*.js tests/ui/*.mjs; do
+    node --check "$script"
+  done
+fi

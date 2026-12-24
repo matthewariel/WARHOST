@@ -176,6 +176,8 @@ class Engine:
                 self.begin()
             elif command == "stop" and message.get("when") == "empty" and self.players:
                 self.leaves = True
+            elif command == "stop" and self.state in ("failed", "stopped"):
+                self.set("stopped")
             elif command == "stop":
                 self.set("stopping")
                 self.later(("stopped", ""))

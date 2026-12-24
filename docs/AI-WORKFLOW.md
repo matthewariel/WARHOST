@@ -32,7 +32,6 @@ This repository is worked on with two tools: Cursor's Agent and Claude Code (the
 | `/slop-review` | A rare, long review of everything that ships. Start a new Cursor chat on your strongest model; Claude Opus reviews in parallel |
 | `/credential-review` | An adversarial review of the Eugen login and key handling |
 | `/workshop-mods` | Compare the local Steam Workshop library with the README |
-| `/map-previews` | Extract map pictures from a local WARNO install into `webui/previews/` |
 | `/unraid-script` | Print the Unraid terminal commands for `main`, `dev`, and a clean slate |
 | `/publish` | Cursor only, on an explicit request: merge `dev` into `main` |
 | `/project-help` | You are unsure which workflow fits a task |
@@ -77,4 +76,4 @@ Then install the template and confirm the container stays up, the key is only in
 
 ## Reusing this setup
 
-Generic, ready to copy into another game-server template repository: `.cursor/rules/unraid-template.mdc`, `.claude/agents/reviewer.md` (replace its project specifics), the skills except `credential-review`, `workshop-mods`, and `map-previews` (replace the project-specifics section of `slop-review`), `scripts/ask_claude.sh`, `.cursor/rules/cursor-to-claude.mdc`, `docs/UNRAID-TEMPLATE-GUIDE.md`, and `scripts/print_template_fetch.sh`. `CLAUDE.md` mixes the workflow with WARNO facts; keep its structure and replace the facts.
+Generic, ready to copy into another game-server template repository: `.cursor/rules/unraid-template.mdc`, `.claude/agents/reviewer.md` (replace its project specifics), the skills except `credential-review` and `workshop-mods` (replace the project-specifics section of `slop-review`), `scripts/ask_claude.sh`, `.cursor/rules/cursor-to-claude.mdc`, `docs/UNRAID-TEMPLATE-GUIDE.md`, and `scripts/print_template_fetch.sh`. `CLAUDE.md` mixes the workflow with WARNO facts; keep its structure and replace the facts.

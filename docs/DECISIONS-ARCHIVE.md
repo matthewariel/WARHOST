@@ -99,3 +99,33 @@ Replaced the same day by the next entry, after those catalogs moved to `README.m
 **Decision:** `VERSION` is `1.10`. The release workflow tags this publish `v1.10`. The Docker form keeps the settings folder, Eugen login, dedicated key, public WAN IP, WebUI, Game Port, and Write Config From Form. Server name, map, player counts, combat rule, and workshop mods stay in the WebUI. The merged template `<Repository>` is `ghcr.io/matthewariel/warhost:latest`. The `dev` template stays on `ghcr.io/matthewariel/warhost:dev`.
 
 **Rationale:** The WebUI is the place those lobby fields are edited. A Docker form edit cannot update a `variables.ini` the page already seeded, and the form was harder to read than the page. `1.10` is the two-digit form of 1.1, the same way `1.0` is `v1.00`. The latest tag before this file was `v1.07`. A `VERSION` of `1.01` is below that tag, so the workflow would ignore it and tag `v1.08`.
+
+## 2026-10-11 — WebUI credits the workshop author on the checklist
+
+**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. Each workshop checkbox is the catalog name and, when `author` is non-empty, `by` plus that name in the same label. The string is the Steam Workshop "Created by" display name stored in `webui/scenarios.json` by `webui/make_catalog.py`. A missing or blank author, including an id that is not in the catalog, shows the name only. The credit is not written to `variables.ini` and is not read from `Config.ini`.
+
+**Rationale:** The checklist names the mod and not the person who published it. `Config.ini` in the local Steam library has no author key (checked 2026-10-11). The Workshop page shows the creator. Those eight names were read the same day and stored in the catalog so the page does not call Steam. A later rename on Steam stays on the old credit until the catalog is updated. Red Dragon's description credits Eugen Systems for the original assets; the Workshop creator field is Zim, and that is the name on the checkbox.
+
+## 2026-10-11 — Map packs and other workshop mods are separate checklists
+
+**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. The WebUI workshop section has two checklists above the map list. The left one keeps the heading Workshop mods and lists catalog groups that have a `modList`. Those are the map packs. The right one is headed Full conversions and other mods and lists the catalog `mods` array, which `webui/make_catalog.py` fills from README workshop rows that are not those packs. An id already in `variables.ini` that is in neither list is a checkbox on the right, labeled Workshop id and that id. Checked ids from both lists are still one `mods` array. Their order stays the previous `ModList` order, and a newly checked id is appended. A save still writes catalog ids as bare ids.
+
+**Rationale:** Map packs are the common case and stay in the existing list. Galactic Divide and A World in Flames are already stored in `mods` because they are not scenario groups. The page uses that split, so a later mod follows the catalog instead of a name list. An id the catalog does not know is not a map pack, so it stays on the right. Moving a checkbox between the lists does not change the ids written to `variables.ini`.
+
+## 2026-10-12 — Map pictures stay out of the published image
+
+**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. Pictures from the game never enter the repository or the image. A script could copy them from a local WARNO install into a gitignored folder, and the page of v1.22 showed them there.
+
+**Rationale:** Putting them in git or in `ghcr.io/matthewariel/warhost` would redistribute Eugen's art.
+
+## 2026-10-12 — PvP and PvE setup
+
+**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. The WebUI setup control sits above Game parameters. Its labels are PvP and PvE setup. PvP uses the existing Max players, Team size, and Minimum players save. That save does not add `CoopVsAI` when the key is absent, and it does not write `params_for_ai.json`. PvE setup hides those three fields. It writes `CoopVsAI` `1` or `2`, sets `NbMinPlayer` to the human count, `NbMaxPlayer` to the human count plus the AI count, `MaxTeamSize` to the larger of those counts, and `DeltaMaxTeamSize` to the difference. It requires at least one deck on the AI side in `params_for_ai.json`. Switching back to PvP sets `CoopVsAI` to `0` and `DeltaMaxTeamSize` to `0`, and leaves the deck file. With Write Config true, a start rewrites `login.ini` and seeds `params_for_ai.json` only when that file is missing or a symlink. An existing regular file is kept. The Hesse seed does not gain `CoopVsAI`. `AutoFillAI` is not written.
+
+**Rationale:** The PvP form already works, and mixing AI counts into those three fields would change it. Eugen's Docker Hub page, cited in `docs/ARCHITECTURE.md`, documents `CoopVsAI` and one `MaxTeamSize` for each team. A 2-human and 4-AI lobby therefore cannot cap the human side at 2. Spawning that extra AI is still untested. On 2026-10-12 the operator reported a `params_for_ai.json` failure on every container start. The wrapper was rewriting two empty deck lists on every start. The `warno-server` sentence was not copied. Keeping the file stops that rewrite. A PvE setup save is what replaces the empty lists.
+
+## 2026-10-12 — The map checklist is Workshop Maps
+
+**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. The left WebUI checklist heading is Workshop Maps. It still lists the catalog map packs. The right checklist stays Full conversions and other mods.
+
+**Rationale:** The left list is only map packs. Workshop mods named both lists. The 2026-10-11 entry "Map packs and other workshop mods are separate checklists" used the old heading.

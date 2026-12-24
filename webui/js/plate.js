@@ -125,7 +125,7 @@ function renderFacts(server) {
   byId("facts").replaceChildren(
     row("Game port", String(server.gamePort || "Not known"), "Forward TCP and UDP in your router"),
     row("WARNO online", online),
-    ...(versions.game ? [row("Game", (versions.game_name ? versions.game_name + ", " : "") + "v" + versions.game, "The lists of maps and mods are for this one")] : []),
+    ...(versions.game ? [row("Game", (versions.game_name ? versions.game_name + ", " : "") + "v" + versions.game, "Maps and mods are checked for it")] : []),
     ...(versions.warhost ? [row("WARHOST", "Version " + versions.warhost)] : []));
 }
 

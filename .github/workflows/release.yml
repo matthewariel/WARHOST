@@ -17,9 +17,7 @@ on:
       - icon.png
       - samples/**
       - tests/**
-      - webui/test_page.sh
       - webui/make_catalog.py
-      - webui/previews/**
       - webui/run/**
 
 permissions:

@@ -226,9 +226,9 @@ export function drawMap(map, how, { zones = true, beside = false } = {}) {
   return drawing;
 }
 
-// An empty frame, for a sheet on the wall that is not near the screen.
-export function blankSheet() {
-  const height = BOX_HEIGHT.wall, drawing = s("svg", { class: "map", viewBox: "0 0 200 " + height, "aria-hidden": "true" },
+// An empty frame, for a sheet on the wall that is not near the screen, and for a server whose map nobody knows.
+export function blankSheet(how = "wall") {
+  const height = BOX_HEIGHT[how], drawing = s("svg", { class: "map" + (how === "mini" ? " mini" : ""), viewBox: "0 0 200 " + height, "aria-hidden": "true" },
     s("rect", { class: "ground", x: 4, y: 4, width: 192, height: height - 8 }), s("rect", { class: "fr", x: 2, y: 2, width: 196, height: height - 4 }));
   drawing.style.setProperty("aspect-ratio", "200 / " + height);
   return drawing;

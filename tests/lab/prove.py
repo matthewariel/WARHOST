@@ -18,8 +18,6 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
-from checks import BROWSER  # noqa: E402
-
 # name, what an owner would suffer, file in the image, old text, new text, checks that have to turn red
 BUGS = [
     ("restart-does-nothing", "Save and restart says restarted, and the old game process goes on with the old settings",
@@ -76,9 +74,12 @@ BUGS = [
     ("dead-server-is-silent", "The log says nothing about a game process that died",
      "/server/warhost/engine.py", "            say(f\"The dedicated server ended by itself {words}, so", "            str(f\"The dedicated server ended by itself {words}, so",
      ("game-dies-no-page",)),
-    ("list-does-not-scroll", "The lower rows of the map lists cannot be reached",
-     "/server/webui/index.html", ".list { flex: 1 1 0; min-height: 8rem; overflow: auto;", ".list { flex: 1 1 0; min-height: 8rem; overflow: hidden;",
+    ("page-does-not-scroll", "The lower maps and rules cannot be reached",
+     "/server/webui/app.css", "html { overflow-anchor: none;", "html { overflow: hidden;",
      ("ui-lists",)),
+    ("save-forgets-the-map", "The page saves the match rules and forgets the map that was picked",
+     "/server/webui/js/settings.js", "const FIELDS = [\"serverName\", \"map\", ", "const FIELDS = [\"serverName\", ",
+     ("ui-save",)),
 ]
 
 
@@ -94,10 +95,6 @@ def main():
     missed = stale = 0
     for name, harm, path, old, new, checks in BUGS:
         if options.only and name not in options.only:
-            continue
-        checks = [check for check in checks if BROWSER or not check.startswith("ui-")]
-        if not checks:
-            print(f"LEFT OUT  {name}: only the browser could see it, see BROWSER in tests/lab/checks/__init__.py")
             continue
         done = run("docker", "run", "--rm", "--network", "none", "--label", "scope=warhost-lab", "--entrypoint", "cat", options.image, path)
         if done.returncode or done.stdout.count(old) != 1:

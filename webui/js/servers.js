@@ -144,7 +144,7 @@ function takeSaved(server, theirs, revision) {
 
 // ---------- looking ----------
 
-let timer = 0, lastAnswer = 0, visibleSince = 0;
+let timer = 0, lastAnswer = 0, visibleSince = 0, signedInAt = 0;
 const onTheWay = new Set();
 
 // One question at a time per address. Returns what `take` makes of the answer.
@@ -159,7 +159,7 @@ async function once(address, take, fail) {
   } catch (trouble) {
     if (!(trouble instanceof Trouble)) throw trouble;
     if (trouble.code !== "offline") heard();
-    if (trouble.code === "sign_in") leave();
+    if (trouble.code === "sign_in" && askedAt >= signedInAt) leave(); // not when it was asked before the sign-in
     else fail(trouble, askedAt);
   } finally {
     onTheWay.delete(address);
@@ -217,7 +217,7 @@ export function begin() {
 
 export function comeBack() { // after a sign-in
   page.signedOut = false;
-  lastAnswer = performance.now();
+  lastAnswer = signedInAt = performance.now();
   look();
 }
 

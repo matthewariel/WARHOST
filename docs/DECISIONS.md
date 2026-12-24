@@ -33,15 +33,10 @@ Durable choices for this repository. Dates are the commit date or the day the de
 - 2026-10-11 Placeholder server name: the seed server name was `WARHOST - default server name`. The 2026-11-06 entry capitalizes it.
 - 2026-10-11 WebUI owns the lobby: lobby fields left the Docker form; the WebUI edits `variables.ini`, seeded once when missing.
 - 2026-10-11 The dev template installs a dev image: `dev` publishes `:dev` and its template points there; a publish switches to `:latest`.
-- 2026-10-11 WebUI credits the workshop author on the checklist: checklist labels add `by` and the Workshop creator from the catalog.
 - 2026-10-11 A catalog map keeps its combat rule: only the scenario's own combat rule is offered and saved.
 - 2026-10-11 Save and restart re-execs the wrapper: `SIGUSR1` makes the PID-1 wrapper re-exec itself; no Docker socket.
 - 2026-10-11 Player limits stay editable: choosing a map fills the player counts; they stay editable within Eugen's limits. The minimum of 2 was replaced on 2026-10-31.
-- 2026-10-11 Map packs and other workshop mods are separate checklists: map packs on the left, full conversions and other mods on the right, one `ModList`.
-- 2026-10-12 Map pictures stay out of the published image: previews come from a local install into gitignored `webui/previews/`.
 - 2026-10-12 Release notes say what a host would notice: written summaries in `scripts/release_notes.py` for `v0.90` through `v1.13`. A tag with no summary does not publish.
-- 2026-10-12 PvP and PvE setup: PvE writes `CoopVsAI` and AI counts; `params_for_ai.json` is seeded only when missing.
-- 2026-10-12 The map checklist is Workshop Maps: the left checklist heading is Workshop Maps.
 - 2026-10-13 Community Applications is the main install route: the README and install guide lead with Apps, search WARHOST, Install; the flash-drive copy stays for `dev`.
 - 2026-10-13 Shared agent files for Cursor and Claude Code: `CLAUDE.md`, `.claude/agents/`, and `.claude/skills/` serve both tools; one `reviewer`; `claude -p` via `scripts/ask_claude.sh`.
 - 2026-10-13 Claude handoff effort is set per task: `effort` is `low` through `max`; routine calls use `medium`, and `/slop-review` uses `high`.
@@ -63,6 +58,7 @@ Durable choices for this repository. Dates are the commit date or the day the de
 - 2026-12-24 The start code is Python: `warhost/` replaces the shell script with the same files, log lines, and exit codes, compared case by case with v1.22; Save and restart no longer re-execs.
 - 2026-12-24 PID 1 owns everything and the page only asks: Start and Stop, restarts that check first, mod updates on an empty server, one checked socket instead of a root helper and signals.
 - 2026-12-24 The page only passes on: the WebUI's backend has no rights and no settings of its own; PID 1 checks and writes everything; one sign-in covers all servers on a machine.
+- 2026-12-24 One page for all servers, drawn by us: up to five servers on one page, our own map drawings with zones, five looks, plain JavaScript modules, and nothing saved over somebody else's changes.
 - 2026-12-21 One moved image at the old name: `ghcr.io/suchamoneypit/warhost:latest` gets one hand-pushed image that prints the move, then starts WARHOST; it is not kept updated.
 
 ## 2026-10-09 — Wrap Eugen's image
@@ -239,12 +235,6 @@ Durable choices for this repository. Dates are the commit date or the day the de
 
 **Rationale:** The dev template no longer sends `MAP`. Images from `main` before v1.10 stop when Map is unset, so that WebUI never starts. After **Rebuild WARHOST image** finishes for that publish, `ghcr.io/matthewariel/warhost:latest` starts with Map unset and serves the page. A pull of the dev template was still `ghcr.io/matthewariel/warhost:latest`, so the container kept the old entrypoint. The `:dev` tag is the image whose entrypoint seeds `_2x2_Hesse_2vs2_CONQ` when `variables.ini` is missing and keeps an existing file.
 
-## 2026-10-11 — WebUI credits the workshop author on the checklist
-
-**Decision:** Each workshop checkbox is the catalog name and, when `author` is non-empty, `by` plus that name in the same label. The string is the Steam Workshop "Created by" display name stored in `webui/scenarios.json` by `webui/make_catalog.py`. A missing or blank author, including an id that is not in the catalog, shows the name only. The credit is not written to `variables.ini` and is not read from `Config.ini`.
-
-**Rationale:** The checklist names the mod and not the person who published it. `Config.ini` in the local Steam library has no author key (checked 2026-10-11). The Workshop page shows the creator. Those eight names were read the same day and stored in the catalog so the page does not call Steam. A later rename on Steam stays on the old credit until the catalog is updated. Red Dragon's description credits Eugen Systems for the original assets; the Workshop creator field is Zim, and that is the name on the checkbox.
-
 ## 2026-10-11 — A catalog map keeps its combat rule
 
 **Decision:** The Combat rules menu offers only the rule stored on the selected scenario. A save whose combat rule differs is rejected with `That map is Conquest only.` or `That map is Destruction only.` A map that is not in the catalog and already in `variables.ini` still accepts Destruction `1` or Conquest `2`.
@@ -263,35 +253,11 @@ Durable choices for this repository. Dates are the commit date or the day the de
 
 **Rationale:** Hosts run a larger lobby on a smaller map, such as 8 and 4 on a 2v2 scenario, and a smaller lobby, such as max 2, team size 1, and minimum 2 for a 1v1 on that same map. Eugen's `variables.ini` page, already cited in `docs/ARCHITECTURE.md`, does not tie `NbMaxPlayer` or `MaxTeamSize` to the size token in the scenario ID. `NbMinPlayer` is the minimum key already written by the seed. Whether an 8-player lobby opens on a 2v2 scenario is still untested on a running server.
 
-## 2026-10-11 — Map packs and other workshop mods are separate checklists
-
-**Decision:** The WebUI workshop section has two checklists above the map list. The left one keeps the heading Workshop mods and lists catalog groups that have a `modList`. Those are the map packs. The right one is headed Full conversions and other mods and lists the catalog `mods` array, which `webui/make_catalog.py` fills from README workshop rows that are not those packs. An id already in `variables.ini` that is in neither list is a checkbox on the right, labeled Workshop id and that id. Checked ids from both lists are still one `mods` array. Their order stays the previous `ModList` order, and a newly checked id is appended. A save still writes catalog ids as bare ids.
-
-**Rationale:** Map packs are the common case and stay in the existing list. Galactic Divide and A World in Flames are already stored in `mods` because they are not scenario groups. The page uses that split, so a later mod follows the catalog instead of a name list. An id the catalog does not know is not a map pack, so it stays on the right. Moving a checkbox between the lists does not change the ids written to `variables.ini`.
-
-## 2026-10-12 — Map pictures stay out of the published image
-
-**Decision:** `scripts/extract_map_previews.py` copies each battlefield's Overview and Preview pictures from a local WARNO install into `webui/previews/`. The WebUI shows Overview as Scenic view and Preview as Tactical zones when `index.json` names that map. The same pair is used for every scenario ID that starts with that map stem. `webui/previews/` is gitignored and listed in `.dockerignore`. The published image keeps the text labels.
-
-**Rationale:** On 2026-10-12 the local install stored those pictures as WebP or PNG inside `Maps/*_Details.dat`, including `_2x2_Hesse_Details.dat` and Red Dragon's `RDPort_JungleLaw_Details.dat`. The `.tgv` files in `*_Assets.dat` are a second copy and are not used. A public wiki does not publish a current set. Putting the files in git or in `ghcr.io/matthewariel/warhost` would redistribute Eugen's art.
-
 ## 2026-10-12 — Release notes say what changed
 
 **Decision:** Each GitHub Release body is what a host would notice in that version, then the compare link. `scripts/release_notes.py` holds that summary for `v0.90` through `v1.13`. A version with no change to the server, the Unraid form, or the WebUI says so in one line. A tag with no written summary fails the release job before the tag is pushed. `.github/workflows/release.yml` publishes that text. `python3 scripts/release_notes.py --apply` writes these summaries onto the releases already on GitHub.
 
 **Rationale:** `gh release create --generate-notes` wrote only the compare link. On 2026-10-12 the twelve releases from `v0.90` through `v1.11` were that link, except a one-line note added by hand on `v1.02`. This repository publishes by pushing `main`, and those generated notes listed none of the commits. The earlier tags mix host changes with wording commits, so their pages use a written summary. On 2026-10-13 the `v1.12` and `v1.13` pages were the commit subjects, including a test file and agent setup. A later tag does not list commit subjects.
-
-## 2026-10-12 — PvP and PvE setup
-
-**Decision:** The WebUI setup control sits above Game parameters. Its labels are PvP and PvE setup. PvP uses the existing Max players, Team size, and Minimum players save. That save does not add `CoopVsAI` when the key is absent, and it does not write `params_for_ai.json`. PvE setup hides those three fields. It writes `CoopVsAI` `1` or `2`, sets `NbMinPlayer` to the human count, `NbMaxPlayer` to the human count plus the AI count, `MaxTeamSize` to the larger of those counts, and `DeltaMaxTeamSize` to the difference. It requires at least one deck on the AI side in `params_for_ai.json`. Switching back to PvP sets `CoopVsAI` to `0` and `DeltaMaxTeamSize` to `0`, and leaves the deck file. With Write Config true, a start rewrites `login.ini` and seeds `params_for_ai.json` only when that file is missing or a symlink. An existing regular file is kept. The Hesse seed does not gain `CoopVsAI`. `AutoFillAI` is not written.
-
-**Rationale:** The PvP form already works, and mixing AI counts into those three fields would change it. Eugen's Docker Hub page, cited in `docs/ARCHITECTURE.md`, documents `CoopVsAI` and one `MaxTeamSize` for each team. A 2-human and 4-AI lobby therefore cannot cap the human side at 2. Spawning that extra AI is still untested. On 2026-10-12 the operator reported a `params_for_ai.json` failure on every container start. The wrapper was rewriting two empty deck lists on every start. The `warno-server` sentence was not copied. Keeping the file stops that rewrite. A PvE setup save is what replaces the empty lists.
-
-## 2026-10-12 — The map checklist is Workshop Maps
-
-**Decision:** The left WebUI checklist heading is Workshop Maps. It still lists the catalog map packs. The right checklist stays Full conversions and other mods.
-
-**Rationale:** The left list is only map packs. Workshop mods named both lists. The 2026-10-11 entry "Map packs and other workshop mods are separate checklists" used the old heading.
 
 ## 2026-10-13 — Community Applications is the main install route
 
@@ -367,7 +333,7 @@ Durable choices for this repository. Dates are the commit date or the day the de
 
 ## 2026-11-08 — A README edit does not cut a release
 
-**Decision:** A push to `main` gets a version tag only when `scripts/release_scope.py` prints `release`. That is when no version tag exists yet, when this commit already has a version tag, or when the tree differs from the latest version tag in `Dockerfile`, `entrypoint-unraid.sh`, `templates/`, a shipped file under `webui/`, `VERSION`, or `LICENSE`. Shipped WebUI files are everything under `webui/` except `test_page.sh`, `make_catalog.py`, `previews/`, and `run/`. `skip` does not choose a number and does not read `scripts/release_notes.py`. The job succeeds. `README.md`, `docs/`, `CLAUDE.md`, `.cursor/`, `.claude/`, `ca_profile.xml`, `icon.png`, `samples/`, `tests/`, and those unshipped WebUI paths do not start the workflow. `scripts/` and `.github/` still start it, and the script then skips the tag when the shipped paths are unchanged. `/publish` runs `python3 scripts/release_scope.py --publish` after the template `Repository` is `:latest`, and it writes the next summary only when that command prints `release`. This narrows "Number each publish to main."
+**Decision:** A push to `main` gets a version tag only when `scripts/release_scope.py` prints `release`. That is when no version tag exists yet, when this commit already has a version tag, or when the tree differs from the latest version tag in `Dockerfile`, `entrypoint-unraid.sh`, `templates/`, a shipped file under `webui/`, `VERSION`, or `LICENSE`. Shipped WebUI files are everything under `webui/` except `test_page.sh`, `make_catalog.py`, and `run/`. `skip` does not choose a number and does not read `scripts/release_notes.py`. The job succeeds. `README.md`, `docs/`, `CLAUDE.md`, `.cursor/`, `.claude/`, `ca_profile.xml`, `icon.png`, `samples/`, `tests/`, and those unshipped WebUI paths do not start the workflow. `scripts/` and `.github/` still start it, and the script then skips the tag when the shipped paths are unchanged. `/publish` runs `python3 scripts/release_scope.py --publish` after the template `Repository` is `:latest`, and it writes the next summary only when that command prints `release`. This narrows "Number each publish to main."
 
 **Rationale:** On 2026-11-08 the GitHub editor saved `README.md` twice (`e6cce66`, then `0f92472`). Each push ran the release workflow. [Actions run 42510827134](https://github.com/matthewariel/WARHOST/actions/runs/42510827134) and [Actions run 42510994374](https://github.com/matthewariel/WARHOST/actions/runs/42510994374) got through Decide version, which chose `1.20` because the latest tag was `v1.19` and `VERSION` was still `1.10`. Tag and publish GitHub Release then exited 1: `scripts/release_notes.py` has no summary for `v1.20`. The tag was not created. Community Apps reads `README.md` from `main` without a GitHub Release. A wording save is not a new server, and it should not fail the release job or spend the next number.
 
@@ -424,3 +390,9 @@ Durable choices for this repository. Dates are the commit date or the day the de
 **Decision:** The WebUI's backend runs as `warhost-web`, or not at all, and does two things: it checks who asks, and it passes the request to PID 1's socket or to the page of another WARHOST server on `127.0.0.1`. It holds no copy of the rules for a lobby. With `WEB_PASSWORD` set, PID 1 gives it a check value and a cookie key through a pipe. The key comes from the password and the Eugen key, so servers that share both accept each other's cookie, and nothing about sign-ins is stored. Without a password the page answers only to names that belong to a home network. A request that got no answer in time is reported as unknown, never as failed. The other servers it has seen are kept by PID 1 in `warhost.json`, because the page may write nowhere and `/run` is lost with every update.
 
 **Rationale:** The page is the only part that strangers can reach. Before, it could stay root after a failed drop, wrote its request log into the settings folder until the disk was full, and called a slow save a rejected one. A home page without a password can be reached by any website the owner visits, through a name that points to his own address, so a foreign name gets one sentence and nothing else.
+
+## 2026-12-24 — One page for all servers, drawn by us
+
+**Decision:** The page shows every WARHOST server of the machine with a Start or Stop button of its own, and one of them in full: its map, its mods, and its match rules. Maps are sheets on a wall instead of rows in a list, drawn by us from the game's map data, with command zones, their values, and both starting sides. No picture from the game is in the page, the repository, or the image, and the script that copied them from a local install is gone. A map without such a sheet is a sketch that says so. It is standard HTML, CSS, and JavaScript modules in `webui/`, with no framework, no build step, and nothing from the internet. Settings somebody else saved meanwhile are never overwritten: the page shows both sides and the owner chooses. It opens on the server whose container it belongs to. Players against AI has no number for people or for computer players, because Eugen's server has none and fills the whole lobby.
+
+**Rationale:** Most of the time the owner has all five servers stopped and starts one of a few prepared setups, so starting and stopping comes first. He knows a map by its look and wants to see its zones. The page is opened in a home network that may have no internet, and has to be readable for whoever takes it over. Two people can have the same page open on game night, and the settings can also be changed by hand in the folder. The page of v1.22 offered numbers of people and computer players that did not do what they said, see `docs/EVIDENCE.md`, 2026-12-23.

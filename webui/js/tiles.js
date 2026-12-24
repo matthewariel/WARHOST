@@ -1,7 +1,7 @@
 // The row of servers along the top. Each tile opens its server, and its own button starts or stops it.
 import { byId, glyph, h, setText } from "./dom.js";
 import { MODS, fromWords, groundOf, mapOf, sheetOf, shortPack } from "./catalog.js";
-import { drawMap } from "./sheet.js";
+import { blankSheet, drawMap } from "./sheet.js";
 import { facing, isDirty, page, playersIn, servers, stateOf } from "./servers.js";
 import { againstAi } from "./settings.js";
 import { mainAct, wordsOf } from "./words.js";
@@ -53,10 +53,10 @@ function render(tile, server) {
   setText(tile.name, name);
   tile.flag.hidden = !unsaved;
 
-  const drawn = map.id + "/" + Boolean(sheet && groundOf(sheet.sheet));
+  const drawn = known + map.id + "/" + Boolean(sheet && groundOf(sheet.sheet));
   if (tile.map.dataset.drawn !== drawn) {
     tile.map.dataset.drawn = drawn;
-    tile.map.replaceChildren(...(known ? [drawMap(map, "mini")] : []));
+    tile.map.replaceChildren(known ? drawMap(map, "mini") : blankSheet("mini"));
   }
   const ai = againstAi(settings), pack = map.mod ? shortPack(MODS.get(map.mod)) : null;
   tile.lines.replaceChildren(...(known ? [
@@ -112,7 +112,7 @@ export function renderTiles() {
       render(tile, server);
     });
   }
-  byId("servers").hidden = !several;
+  byId("servers").hidden = byId("all-five").hidden = !several;
   document.body.classList.toggle("single", !several);
   list.dataset.count = servers.length;
   setText(byId("wh-count"), several ? countWords() : "");

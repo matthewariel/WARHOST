@@ -51,7 +51,7 @@ function seats(server, settings, map) {
 function sideActs(server) {
   if (!isUp(server) && !(stateOf(server) === "failed" && server.now.starts_again_at)) return null;
   const busy = Boolean(server.doing || server.uncertain);
-  if (!isUp(server)) return h("button", { class: "quiet stay", type: "button", id: "stop-trying", disabled: busy, on: { click() { acts.stopNow(server); } } }, "Leave it off");
+  if (!isUp(server)) return h("button", { class: "quiet", type: "button", id: "stop-trying", disabled: busy, on: { click() { acts.stopNow(server); } } }, "Leave it off");
   if (server.now.stops_when_empty) return h("button", { class: "quiet", type: "button", id: "stop-now", disabled: busy, on: { click() { acts.stopNow(server); } } }, "Stop now");
   return h("button", { class: "quiet", type: "button", id: "restart", disabled: busy || isRestarting(server), on: { click(e) { acts.restart(server, "plain", e.currentTarget); } } }, isRestarting(server) ? "Restarting" : "Restart");
 }

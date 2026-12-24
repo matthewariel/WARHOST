@@ -30,8 +30,6 @@ def browse(rig, server, flow, **asked):
     if result["status"] == "infra":
         raise Infra(result["message"])
     expect(result["status"] != "fail", result["message"])
-    if result["status"] == "known":
-        rig.known = result["message"]
     return result
 
 
@@ -61,7 +59,7 @@ def ui_save(rig):
     expect(server.game()["pid"] == before, "Save replaced the game process")
 
 
-@check("ui-map-pack", "Turning a map pack on shows its maps, and picking one of them saves the map together with its mod")
+@check("ui-map-pack", "Picking a map of a pack switches the pack on, and both are saved")
 def ui_map_pack(rig):
     server = rig.server().start().ready()
     chosen = browse(rig, server, "map-pack", **PACK)["chosen"]
@@ -69,7 +67,7 @@ def ui_map_pack(rig):
     expect(settings["Map"] == chosen and settings.get("ModList", "").split("/")[0] == OSLO, f"variables.ini has {settings}")
 
 
-@check("ui-restart", "Save and restart in the browser asks, and after Yes the game server runs again with the new settings", BOTH)
+@check("ui-restart", "Save and restart in the browser asks nothing when nobody is in, and the game server runs again with the new settings", BOTH)
 def ui_restart(rig):
     server = rig.server().start().ready()
     before = server.game()["pid"]
@@ -79,19 +77,46 @@ def ui_restart(rig):
     expect(server.loaded().get("ServerName") == "Restarted by a click", f"the game server loaded {server.loaded().get('ServerName')!r}")
 
 
-@check("ui-cancel", "Cancel at the question before a restart changes nothing")
+@check("ui-cancel", "With people in, a restart asks first and names how many. Cancel changes nothing")
 def ui_cancel(rig):
-    server = rig.server().start().ready()
+    server = rig.server(stub=True)
+    server.play(3)
+    server.start().ready()
     before, text = server.game()["pid"], server.read()
-    browse(rig, server, "cancel", name="Never saved")
+    browse(rig, server, "cancel", name="Never saved", players=3)
     expect(server.game()["pid"] == before and server.read() == text, "Cancel still restarted the server or changed its settings")
 
 
-@check("ui-unreadable", "A settings file nobody can read shows an error in the page and turns saving off")
-def ui_unreadable(rig):
+@check("ui-stop-start", "Stop and Start in the browser stop and start the real game server", BOTH)
+def ui_stop_start(rig):
     server = rig.server().start().ready()
-    server.write("variables.ini", "this is not a setting\n")
-    browse(rig, server, "unreadable")
+    before = server.game()["pid"]
+    browse(rig, server, "stop-start")
+    expect(server.game()["pid"] != before, "the old game process still runs")
+    expect(server.told("state")["state"] == "lobby", "the server is not in its lobby again")
+
+
+@check("ui-five-servers", "Five real servers on one page: one sign-in, one stopped and another changed, all from the page of the first", limit=300)
+def ui_five_servers(rig):
+    servers = rig.neighbourhood(5, env={"WEB_PASSWORD": "one for all"})
+    for number, server in enumerate(servers, 1):
+        server.write("variables.ini", f"ServerName = Evening {number}\nMap = _2x2_Hesse_2vs2_CONQ\nNbMaxPlayer = 4\nNbMinPlayer = 2\nMaxTeamSize = 2\n")
+        server.start()
+    for server in servers:
+        server.ready(120)
+    browse(rig, servers[0], "several", password="one for all", ports=[server.web_port for server in servers], stop=servers[1].web_port,
+           rename=servers[3].web_port, name="Changed from afar")
+    servers[1].becomes("stopped", 10)
+    expect(servers[3].settings()["ServerName"] == "Changed from afar", f"the fourth server is called {servers[3].settings()['ServerName']}")
+
+
+@check("ui-broken-file", "A line in variables.ini that stops the game server is named in the page, and a save mends it")
+def ui_broken_file(rig):
+    server = rig.server().start().ready()
+    server.write("variables.ini", "this is not a setting\n" + server.read())
+    browse(rig, server, "broken-file", name="Mended")
+    expect(server.settings()["ServerName"] == "Mended", f"variables.ini has {server.settings()}")
+    server.again().ready()
 
 
 @check("ui-lists", "The last entry of every list can be reached with the mouse wheel and clicked, from 1366x650 down to a phone", limit=300)
@@ -99,7 +124,7 @@ def ui_lists(rig):
     browse(rig, rig.server().start().ready(), "lists", **PACK)
 
 
-@check("ui-accessibility", "axe-core finds no accessibility failure that is not on the list of known ones", limit=240)
+@check("ui-accessibility", "axe-core finds no accessibility failure, and the keyboard reaches the maps", limit=240)
 def ui_accessibility(rig):
     browse(rig, rig.server().start().ready(), "accessibility", **PACK)
 

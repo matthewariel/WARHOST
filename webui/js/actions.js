@@ -12,11 +12,11 @@ export const onChange = (listener) => { render = listener; };
 // ---------- double taps ----------
 // The save bar and the question go away when they are used, and the second tap of a double tap would land on whatever lies
 // under them. So the page takes no presses for a moment.
-let quietUntil = 0;
-export const hush = () => { quietUntil = Date.now() + 600; };
+let quietUntil = 0; // by the clock of the events, because a busy phone delivers a tap late
+export const hush = () => { quietUntil = performance.now() + 600; };
 export const unhush = () => { quietUntil = 0; };
 document.addEventListener("click", (e) => {
-  if (!e.isTrusted || Date.now() >= quietUntil) return;
+  if (!e.isTrusted || e.timeStamp >= quietUntil) return;
   e.preventDefault();
   e.stopPropagation();
 }, true);
@@ -121,7 +121,9 @@ export async function saveAnd(server, then) {
   Object.assign(server, { modSaid: null, showAll: false, wrongName: moved || server.wrongName });
   const done = servers.save(server, then);
   focusStrip();
-  if (await done && !then) say(servers.isUp(server) ? "Saved. Used at the next start." : "Saved.");
+  const well = await done;
+  hush(); // the bar goes away only now, with the server's answer
+  if (well && !then) say(servers.isUp(server) ? "Saved. Used at the next start." : "Saved.");
 }
 
 export function undo(server) {

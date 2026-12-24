@@ -1,7 +1,7 @@
 // The slips above the maps: what is wrong, what waits for the next start, and what somebody should know.
 import { byId, glyph, h, joinNames, people } from "./dom.js";
 import { modName } from "./catalog.js";
-import { press, wantRestart } from "./actions.js";
+import { press, stopNow, wantRestart } from "./actions.js";
 import { cannotGetOnline, isDirty, isRestarting, isUp, page, playersIn, stateOf } from "./servers.js";
 import { differences, isOn, settingsFrom } from "./settings.js";
 import { dockerPage, place, timeOf } from "./words.js";
@@ -26,7 +26,8 @@ function cannotStart(server) {
       again ? "You do not have to do anything. If it keeps ending, it stays off after the third time." : ended ? "Start it again. Most of the time that is all it needs." : null,
       ended ? "If it ends again, switch off the mod you added last and try once more." : code === "mod" ? "Switch that mod off on the Mods tab, or pick another map." : null,
       ended || code === "port" || !code ? "To see more: in " + place() + (page.host === "docker" ? " look at the log of " + container + "." : " open Docker, click " + container + " and choose Logs.") : null)],
-    acts: () => [button("slip-start", unsaved ? "Save and start" : again ? "Start it now" : "Start again", true, (e) => press(server, e.currentTarget), server.doing || server.conflict)] };
+    // On a phone the strip has no room for the second button.
+    acts: () => [again ? button("slip-off", "Leave it off", false, () => stopNow(server), server.doing) : "", button("slip-start", unsaved ? "Save and start" : again ? "Start it now" : "Start again", true, (e) => press(server, e.currentTarget), server.doing || server.conflict)] };
 }
 
 function cannotBeFound(server) {
@@ -53,11 +54,12 @@ function waitingFor(server) {
   if (!waiting.length && !news.length) return null;
   const inside = playersIn(server), match = stateOf(server) === "match";
   const now = inside ? " " + people(inside) + (inside === 1 ? " is" : " are") + (match ? " in the match now." : " in the lobby now.") : "";
-  const itself = server.now.restarts_when_empty ? "It restarts once everyone has left." + now
+  const itself = server.now.restarts_when_empty ? "It restarts once everyone has left."
     : server.now.counts_ai ? "Restart it when it suits you. WARNO counts the AI like people, so WARHOST cannot tell when nobody is in." : "The next start brings it.";
   const title = waiting.length ? "Waiting for the next start." : joinNames(news) + (news.length > 1 ? " are out." : " is out.");
   const text = waiting.length ? [...waiting, ...news.map((one) => one + " is out")].join(". ") + "." : itself;
-  return { key: ["waiting", title, text, server.doing, server.uncertain, isRestarting(server)].join(), title, body: () => h("p", {}, text), acts: () => [restartButton(server, "slip-restart", false)] };
+  return { key: ["waiting", title, text, now, server.doing, server.uncertain, isRestarting(server)].join(), title, 
+    body: () => h("p", {}, text, !waiting.length && server.now.restarts_when_empty ? h("span", { class: "only-l" }, now) : null), acts: () => [restartButton(server, "slip-restart", false)] };
 }
 
 export function renderNotices() {
