@@ -49,9 +49,9 @@ class Reading(unittest.TestCase):
     def test_every_spelling_eugens_server_takes(self):
         for text in ("NbMaxPlayer=6", "  NbMaxPlayer  =  6  ", "NbMaxPlayer = 6 ; six", "; note\n\nNbMaxPlayer = 6\r", "﻿NbMaxPlayer = 6", 'NbMaxPlayer = "6"'):
             with self.subTest(text):
-                self.assertEqual(ini.unquoted(value(text, "NbMaxPlayer")), "6")
+                self.assertEqual(value(text, "NbMaxPlayer"), "6")
         self.assertEqual(ini.read("a = 1\n[Section]\nNbMaxPlayer = 6\n")[0], {"a": "1"}, "the server does not look below a section")
-        self.assertEqual(value('ServerName = "x ; y" ; note', "ServerName"), '"x ; y"')
+        self.assertEqual((value('ServerName = "x ; y" ; note', "ServerName"), ini.spelled('ServerName = "x ; y" ; note', "ServerName")), ("x ; y", '"x ; y"'))
         self.assertEqual(ini.broken_lines("a = 1\n# note\nword\n[x\n"), [2, 3, 4])
 
     def test_missing_lines_have_the_servers_own_defaults(self):
@@ -123,7 +123,7 @@ class Saving(unittest.TestCase):
                                ({"map": "x y", "mods": ["1"]}, "from the list"), ({"map": RAMSTEIN_MAP}, "needs the mod Ramstein Air Base"), ({"setup": "both"}, "Setup"),
                                ({"players": 21}, "from 1 to 20"), ({"team": 5}, "from 1 to 4"), ({"players": "²"}, "whole number"), ({"players": True}, "whole number"),
                                ({"mods": "5"}, "mods cannot be read"), ({"mods": ["5", "5"]}, "twice"), ({"mods": ["5/6"]}, "mods cannot be read"), ({"decks": []}, "decks"),
-                               ({"decks": {"0": [{**DECK, "deckContent": "two words"}]}}, "one word"), ({"decks": {"0": [{**DECK, "iaLevel": 7}]}}, "from 1 to 6")):
+                               ({"decks": {"0": [{**DECK, "deckContent": "two words"}]}}, "one word"), ({"decks": {"0": [{**DECK, "iaLevel": 7}]}}, "from 0 to 6")):
             with self.subTest(changes):
                 self.refused(words, changes)
         self.assertEqual(value(save({"gameType": 3})[0], "GameType"), "3")
@@ -148,6 +148,33 @@ class Saving(unittest.TestCase):
         self.assertEqual(value(save({"serverName": "x"}, BY_HAND, **options)[0], "ModList"), f"{RAMSTEIN}/9")
         self.assertEqual(value(save({"mods": [RAMSTEIN, "5"]}, BY_HAND, **options)[0], "ModList"), f"{RAMSTEIN}/9-5/11")
         self.refused("no start looks it up", {"mods": [RAMSTEIN, "6"]}, BY_HAND, **options)
+
+    def test_without_write_config_a_mod_that_is_on_stays_as_it_is(self):
+        for listed in ("3999999998", RAMSTEIN, f"{RAMSTEIN}-3999999998/4"):
+            text = f"ServerName = x\nMap = {HESSE}\nModList = {listed}\n"
+            new = save({"serverName": "y"}, text, looked_up=False, known_version=lambda mod: "9" if mod == RAMSTEIN else "")[0]
+            self.assertEqual(value(new, "ModList"), listed)
+        new = save({"mods": ["3999999998", RAMSTEIN]}, f"ServerName = x\nMap = {HESSE}\nModList = 3999999998\n", looked_up=False, known_version=lambda mod: "9" if mod == RAMSTEIN else "")[0]
+        self.assertEqual(value(new, "ModList"), f"3999999998-{RAMSTEIN}/9")
+
+    def test_values_in_quotes(self):
+        """Eugen's server reads them, so the page shows them, and a save of the name alone leaves them as they are."""
+        plain = {**ini.read(BY_HAND)[0], "InitMoney": "2000", "CoopVsAI": "1"}
+        text = "".join(f'{key} = "{found}"\n' for key, found in plain.items())
+        decks = json.dumps({"0": [DECK], "1": [DECK]})
+        found = lobby.read(text, decks)
+        self.assertEqual((found["players"], found["initMoney"], found["map"], found["mods"], found["setup"], found["humanSide"]), (6, 2000, RAMSTEIN_MAP, [RAMSTEIN], "pve", 2))
+        self.assertEqual(save({"serverName": "New"}, text, decks)[:2], (text.replace('"Test lobby"', "New"), None))
+        self.assertEqual(save({"initMoney": 1500}, text, decks)[0], text.replace('"2000"', "1500"))
+
+    def test_a_mod_list_that_cannot_be_read_stays_until_the_mods_change(self):
+        for listed, shown in ((f"{RAMSTEIN}/14 - 5/27", [RAMSTEIN, "5"]), ("5/14-6/27,7/1", ["5"]), ("5/14 6/27", []), ('"5/14"', ["5"])):
+            text = f"ServerName = x\nMap = {HESSE}\nModList = {listed}\n"
+            self.assertEqual(lobby.read(text, None)["mods"], shown)
+            self.assertIn(f"ModList = {listed}\n", save({"serverName": "y"}, text)[0])
+            self.assertEqual("ModList in variables.ini has a part" in lobby.kept_unseen(text, None), listed.startswith("5"))
+            self.assertEqual(value(save({"mods": ["5", "8"]}, text)[0], "ModList").split("-")[1], "8")
+        self.assertEqual(value(lobby.with_mod("ModList = 5/14 - 6,7\n", "5", "3"), "ModList"), "5/3-6,7")
 
     def test_a_map_of_a_mod_this_image_does_not_know(self):
         self.assertEqual(value(save({"map": "_9x9_Mine_CONQ", "mods": ["3999999998"]})[0], "Map"), "_9x9_Mine_CONQ")
@@ -212,7 +239,48 @@ class PlayersAgainstAI(unittest.TestCase):
         there = json.dumps({"0": [odd, extra], "1": [], "note": "mine"})
         self.assertEqual(lobby.read(lobby.SEED, there)["decks"]["0"], [DECK])
         new = json.loads(save({"decks": {"0": [{**DECK, "name": "New"}, DECK], "1": []}}, decks=there)[1])
-        self.assertEqual(new, {"0": [{**DECK, "name": "New"}, extra, odd], "1": [], "note": "mine"})
+        self.assertEqual(new, {"0": [odd, {**DECK, "name": "New"}, extra], "1": [], "note": "mine"}, "what the page does not show keeps its place")
+
+    def test_more_decks_than_the_page_shows(self):
+        many = json.dumps({"0": [{**DECK, "name": f"Deck {number}"} for number in range(60)], "1": []})
+        self.assertEqual(len(lobby.read(lobby.SEED, many)["decks"]["0"]), 50)
+        self.assertIn("decks this page keeps but does not show", lobby.kept_unseen(lobby.SEED, many))
+        self.assertIsNone(save({"serverName": "x"}, decks=many)[1])
+        first = lobby.read(lobby.SEED, many)["decks"]
+        new = json.loads(save({"decks": {**first, "0": first["0"][1:]}}, decks=many)[1])
+        self.assertEqual([deck["name"] for deck in new["0"]][-10:], [f"Deck {number}" for number in range(50, 60)])
+        self.assertEqual(len(new["0"]), 59)
+
+    def test_decks_the_page_cannot_show_count_for_the_server(self):
+        """Measured on Eugen's server: all of these play."""
+        for odd in ({"deckContent": "ODD", "iaLevel": 0}, {"name": "x" * 90, "deckContent": "ODD", "iaLevel": 1}, {"name": 5, "deckContent": "ODD", "iaLevel": 1},
+                    {"deckContent": " ODD ", "iaLevel": 1}):
+            for sides in ({"0": [odd], "1": [DECK]}, {"0": [odd], "1": [odd]}):
+                text, decks = lobby.SEED + "CoopVsAI = 1\n", json.dumps(sides)
+                self.assertEqual((lobby.read(text, decks)["humanSide"], lobby.read(text, decks)["ai"]), (2, 4))
+                new = save({"serverName": "New"}, text, decks)
+                self.assertEqual(new[:2], (text.replace(lobby.DEFAULT_NAME, "New"), None))
+
+    def test_a_save_of_something_else_leaves_the_ai_alone(self):
+        for number, decks in (("1", "// mine\n" + json.dumps({"0": [DECK], "1": [DECK]})), ("3", json.dumps({"0": [DECK], "1": [DECK]})), ("2", EMPTY_DECKS)):
+            with self.subTest(number):
+                text = lobby.SEED.replace("DeltaMaxTeamSize = 0", "DeltaMaxTeamSize = 7") + f"CoopVsAI = {number}\n"
+                self.assertEqual(save({"serverName": "New"}, text, decks)[:2], (text.replace(lobby.DEFAULT_NAME, "New"), None))
+        text = lobby.SEED + "CoopVsAI = 3\n"
+        self.assertIn("CoopVsAI is 3, which this page cannot show. It stays until you change the setup.", lobby.kept_unseen(text, EMPTY_DECKS))
+        self.assertEqual(value(save({"setup": "pve", "humanSide": 1, "decks": {"1": [DECK]}}, text)[0], "CoopVsAI"), "2")
+        self.assertEqual(value(save({"players": 6}, lobby.SEED + "CoopVsAI = 2\n", json.dumps({"0": [DECK], "1": [DECK]}))[0], "DeltaMaxTeamSize"), "6")
+
+    def test_an_ai_without_decks_on_both_sides_is_off(self):
+        text = lobby.SEED + "CoopVsAI = 1\n"
+        for sides, words in (({"0": [], "1": [DECK]}, "Press Save and restart to repair it."), ({}, "Add a deck for the computer"),
+                             ({"0": [{**DECK, "iaLevel": 7}], "1": [DECK]}, "Press Save and restart")):
+            decks = json.dumps(sides)
+            self.assertEqual((lobby.read(text, decks)["ai"], lobby.counts_ai(ini.read(text)[0], decks)), (0, False))
+            self.assertIn(words, lobby.kept_unseen(text, decks))
+        self.assertIn("in params_for_ai.json.", lobby.why_no_ai(text, None, page=False))
+        # Eugen's server reads comments and this page does not, so nobody here can say that the AI is off.
+        self.assertTrue(lobby.counts_ai(ini.read(text)[0], "// mine\n{}"))
 
     def test_a_file_nobody_can_read_is_only_replaced_when_there_are_new_decks(self):
         self.assertIsNone(save({"serverName": "x"}, decks='{"0": [,]}')[1])

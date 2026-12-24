@@ -68,8 +68,8 @@ PAGE_LINES = re.compile(r"^(?:WebUI is off|warning: WebUI ).*\n", re.M)
 # Files that only one of the two leaves in the settings folder. WARHOST removes the ones of v1.22.
 INTENDED_FILES = ("warhost.json", ".warhost-status", ".warhost-supervisor.pid", ".warhost-upstream.pid", ".warhost-webui.pid", ".warhost-webui.ready",
                   ".warhost-webui.log")
-# Which advice follows a pin that is behind: the page can do it now.
-SAME_ADVICE = re.compile(r"(To follow updates, remove /[0-9]+ from ModList in variables\.ini).*")
+# Which advice follows a pin that is behind: the page can do it now, and saving the mod again no longer does.
+SAME_ADVICE = re.compile(r"((?:To follow updates, remove /[0-9]+ from ModList in variables\.ini)|(?:That pin is behind the Red Dragon pack\.)).*")
 
 # In place of the page of v1.22, which is not in this repository any more.
 OLD_PAGE = """#!/bin/sh
@@ -236,7 +236,7 @@ def written_cases():
                         ("UPSTREAM_ENTRYPOINT", "relative/entrypoint2.sh"), ("UPSTREAM_ENTRYPOINT", "/nowhere/entrypoint2.sh")):
         yield Case(f"form {name} {value!r}", env={name: value})
     for name, value in (("EXPOSEDIP", "my.name.example"), ("EXPOSEDIP", "http://1.2.3.4"), ("EXPOSEDIP", "1.2.3.4:10400"), ("EXPOSEDIP", "300.1.1.1"),
-                        ("EXPOSEDIP", "0.0.0.0"), ("EXPOSEDIP", "YOUR_PUBLIC_WAN_IP_HERE"), ("EXPOSEDIP", "192.168.1.50"),
+                        ("EXPOSEDIP", "0.0.0.0"), ("EXPOSEDIP", "YOUR_PUBLIC_WAN_IP_HERE"), ("EXPOSEDIP", "192.168.1.50"), ("EXPOSEDIP", "203.0.113.010"),
                         ("EXPOSEDPORT", "0"), ("EXPOSEDPORT", "32767"), ("EXPOSEDPORT", "32768"), ("EXPOSEDPORT", "65535"), ("EXPOSEDPORT", "65536")):
         yield Case(f"form {name} {value!r}", env={name: value}, differs="form")
     yield Case("form values that need care", env={"EUGEN_LOGIN": "$HOME`id`%s*é", "EUGEN_DEDICATED_KEY": "%d$(id)'%s!*"})
@@ -310,7 +310,7 @@ def written_cases():
     yield Case("zero bytes", files={"variables.ini": b"ServerName = [a\0b]\nMap = x\0\n"})
     yield Case("two mod lists", files={"variables.ini": lobby(OSLO, extra=f"ModList = {RAMSTEIN}\n")})
     for mods in ("not-an-id", "1/", "/1", "1--2", "-1", "1-", "1 - 2", "1/2/3", "1,2", "", " 5", "5 ", "none"):
-        yield Case(f"mod list {mods!r}", files={"variables.ini": lobby(mods)}, steam=AWAY, differs="spelling" if "5" in mods else None)
+        yield Case(f"mod list {mods!r}", files={"variables.ini": lobby(mods)}, steam=AWAY, differs="spelling" if "5" in mods or mods == "1 - 2" else None)
     yield Case("tags without mods", files={"variables.ini": lobby(tags="Maps-Scenarios")})
     yield Case("a mod map without mods", files={"variables.ini": lobby(map="_2x2_Oslo_Conquest", tags="Maps-Scenarios")})
     yield Case("a Red Dragon map without mods", files={"variables.ini": lobby(map=JUNGLE)})
@@ -438,6 +438,9 @@ def form_differs(case, new):
     said, address = new["raw"], case.env.get("EXPOSEDIP")
     if address == "192.168.1.50":
         return new["codes"] == [0] and "is an address inside a home network, so nobody can join from the internet." in said
+    if address == "203.0.113.010":
+        # Some programs read 010 as 8.
+        return new["codes"] == [0] and "EXPOSEDIP=203.0.113.10" in str(new)
     if address:
         return new["codes"] == [1] and ("still has the example text" if "YOUR" in address else "Public WAN IP is not an IP address.") in said
     if case.env["EXPOSEDPORT"] == "32767":
@@ -450,8 +453,8 @@ def spelling_differs(case, new):
     if "loose" in case.name:
         return new["codes"] == [1] and "variables.ini has ModList more than once." in new["raw"]
     if "mod list" in case.name:
-        # 5 is a mod nobody knows, and Steam is away.
-        return new["codes"] == [1] and "Could not read Version for Workshop item 5." in new["raw"]
+        # Nobody knows these mods, and Steam is away.
+        return new["codes"] == [1] and re.search(r"Could not read Version for Workshop item [15]\.", new["raw"])
     name = next(word for word in ("NATO", "leading", "Foo") if word in case.name)
     return new["codes"] == [0] and f"Kept variables.ini for {name} on port 10400." in new["raw"]
 

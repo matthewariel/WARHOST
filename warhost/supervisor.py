@@ -16,15 +16,15 @@ from warhost.control import Control, refusal
 from warhost.desk import Desk
 from warhost.engine import AFTER_DOCKER_STOP, Engine
 from warhost.game import Game
-from warhost.log import Refused, complain, say
+from warhost.log import Refused, complain, place_of, say
 from warhost.memory import Memory
 from warhost.signals import Signals
 from warhost.steam import Steam
 from warhost.updates import EMPTY_FOR, EVERY, Updates
 
 RUN = "/run/warhost"
-# Files of v1.22 that nothing reads any more.
-LEFT_OVER = (".warhost-supervisor.pid", ".warhost-upstream.pid", ".warhost-webui.pid", ".warhost-webui.ready", ".warhost-webui.log")
+# Files of v1.22 that nothing reads any more. This WARHOST never writes them.
+LEFT_OVER = (".warhost-status", ".warhost-supervisor.pid", ".warhost-upstream.pid", ".warhost-webui.pid", ".warhost-webui.ready", ".warhost-webui.log")
 
 
 def given_environment():
@@ -47,7 +47,9 @@ def run_folder(environment):
     path = environment.get("WARHOST_RUN_DIR") or RUN
     try:
         os.makedirs(path, exist_ok=True)
-        os.chmod(path, 0o755)
+        # The image leaves it open to everybody, for a container that an owner runs as another user.
+        if os.stat(path).st_uid == os.geteuid():
+            os.chmod(path, 0o755)
         probe = f"{path}/.probe"
         folder.remove_file(probe)
         folder.write_new(probe, "")
@@ -73,7 +75,7 @@ class Parts:
         self.heartbeat = seconds(environment.get("WARHOST_STATUS_HEARTBEAT", ""), 300)
         # Without this WARHOST does not write the numbers, so there is nothing to restart for.
         self.follows_mods = form.write_config
-        self.url = ""
+        self.url, self.pins, self.published = "", {}, None
 
     def where(self):
         return f": {self.url}" if self.url else ""
@@ -86,18 +88,29 @@ class Parts:
         return ports.taken(self.form.port, self.form.port_table)
 
     def port_problem(self):
-        return Refused(advice.port_in_use(self.form), "port")
+        return Refused(advice.port_in_use(self.form), "port", over=lambda: not self.port_taken())
+
+    def steam(self, called_off):
+        return Steam(self.form.settings, self.environment, called_off)
+
+    def job(self, function, kind):
+        """Runs beside the main thread, and comes back to it as an event."""
+        return work.Job(function, lambda job: self.put(kind, job))
 
     def prepare(self, has_page):
+        self.pins = self.memory.pins()
         about = {mod: dict(found) for mod, found in self.memory.mods.items()}
 
         def look(called_off):
-            lookup = mods.Lookup(self.form.settings, Steam(self.form.settings, self.environment, called_off), self.catalog, about, has_page)
-            return settings.prepare(self.form, lookup)
-        return work.Job(look, lambda job: self.put("prepared", job))
+            return settings.prepare(self.form, mods.Lookup(self.form.settings, self.steam(called_off), self.catalog, about, has_page))
+        return self.job(look, "prepared")
 
     def publish(self, new):
+        if self.memory.pins() != self.pins:
+            # The owner pinned a mod, or let one follow, while Steam was asked. `new` knows nothing of that.
+            raise settings.Changed
         settings.publish(self.form, new)
+        self.published = self._variables()
         for mod, found in new.found.items():
             about = self.memory.about(mod)
             about.pop("note", None)
@@ -108,13 +121,16 @@ class Parts:
         self.memory.save()
         advice.next_container(self.form, page.port_of(self.form)[0])
 
+    def is_current(self):
+        """Whether variables.ini still is what publish() left. A save in between may have brought a mod without its number."""
+        return not self.follows_mods or self._variables() == self.published
+
     def versions(self, new):
         return dict(mods.split(new.mods))
 
     def look_again(self, wanted):
         about = {mod: dict(self.memory.mods.get(mod, {})) for mod in wanted}
-        return work.Job(lambda called_off: mods.look_again(Steam(self.form.settings, self.environment, called_off), wanted, about),
-                   lambda job: self.put("checked", job))
+        return self.job(lambda called_off: mods.look_again(self.steam(called_off), wanted, about), "checked")
 
     def arrange(self):
         """The arguments of the next server, and what watches its status file."""
@@ -129,7 +145,9 @@ class Parts:
         text = self._variables()
         values = ini.read(text)[0]
         decks = folder.read_text(settings.path_of(self.form, settings.DECKS))
-        return Running(lobby.read(text, decks), dict(mods.split(values.get("ModList", ""))), lobby.counts_ai(values))
+        if no_ai := lobby.why_no_ai(text, decks, self.form.web_ui):
+            say(f"warning: {no_ai}")
+        return Running(lobby.read(text, decks), dict(mods.split(values.get("ModList", ""))), lobby.counts_ai(values, decks))
 
 
 class Supervisor:
@@ -139,14 +157,14 @@ class Supervisor:
         self.lock = folder.lock(form)
         folder.check_writable(form.settings)
         folder.sweep(form.settings)
-        for name in LEFT_OVER:
-            folder.remove_file(f"{form.settings}/{name}")
         lists = catalog.load(f"{home}/webui/scenarios.json")
         self.memory, place = Memory(form.settings), run_folder(environment)
+        self.memory.clear_older_release(LEFT_OVER if place else LEFT_OVER[1:])
         self.page = self.arrange_page(form, environment, home, place)
 
         # What only WARHOST reads stays here. The old lobby fields would reach nobody who wants them.
         for_game = {name: value for name, value in environment.items() if name not in (*unraid.OLD_LOBBY_FIELDS, "WARHOST_WEBUI_KEEP", "WEB_PASSWORD")}
+        for_game["EXPOSEDIP"] = form.address
         if "SETTINGS_DIR" in environment:
             for_game["SETTINGS_DIR"] = form.settings
         parts = Parts(form, arguments, environment, self.clock, self.memory, lists, place, self.put)
@@ -174,7 +192,8 @@ class Supervisor:
             say("warning: The WebUI was not found in this image. Update the container. The game server will still start.")
             return None
         if not place:
-            say(f"warning: WebUI did not start. {RUN} in the container is not writable. The game server will still start.")
+            what_to_do = " Remove --user from Extra Parameters, then start the container again." if os.geteuid() else ""
+            say(f"warning: WebUI did not start. {RUN} in the container is not writable.{what_to_do} The game server will still start.")
             return None
         socket, account = f"{place}/control.sock", page.user()
         try:
@@ -192,7 +211,7 @@ class Supervisor:
         key = form.key
         if not key:
             # With Write Config From Form off the key is only in the owner's own file.
-            key = ini.unquoted(ini.read(folder.read_text(f"{form.settings}/login.ini") or "")[0].get("dedicated_key", ""))
+            key = ini.read(folder.read_text(f"{form.settings}/login.ini") or "")[0].get("dedicated_key", "")
         return sign_in.derive(form.password, key or secrets.token_hex(32))
 
     def put(self, kind, what):
@@ -238,11 +257,7 @@ class Supervisor:
         now = self.clock.steady()
         if self.reported is None or now - self.reported >= 60:
             self.reported = now
-            where = problem.__traceback__
-            while where.tb_next:
-                where = where.tb_next
-            complain(f"warning: WARHOST had a problem of its own and goes on: {type(problem).__name__}: {problem} "
-                     f"({os.path.basename(where.tb_frame.f_code.co_filename)}, line {where.tb_lineno}).")
+            complain(f"warning: WARHOST had a problem of its own and goes on: {type(problem).__name__}: {problem} ({place_of(problem)}).")
 
     def take_events(self):
         while not self.events.empty():

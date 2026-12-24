@@ -10,7 +10,7 @@ Everything here runs on the main thread and returns at once. Slow work (asking S
 work.Job and comes back through prepared() and checked(). The clock, the game server and `parts` (files,
 ports, Steam) are given, so tests/engine_test.py runs all of this without waiting and without a server.
 """
-from warhost.log import Refused, complain, say
+from warhost.log import Refused, as_refused, complain, say
 from warhost.settings import Changed
 from warhost.updates import FRESH, Empty, Updates
 
@@ -27,6 +27,9 @@ PAUSES = (5, 20, 60)
 ENDS, WITHIN = 3, 600
 # A server that has run this long has proven itself, and the pauses start small again.
 STEADY = 3600
+
+# How often WARHOST looks whether a port is free again or a disk has room, and tries to save warhost.json again.
+AGAIN = 30
 
 KILL_TIME = 5
 PORT_TIME = 5
@@ -49,7 +52,7 @@ class Engine:
         self.job = self.check = None
         self.purpose, self.answer, self.reasons = START, nobody, {}
         self.then, self.ends, self.tries, self.retry_at = REST, [], 0, None
-        self.steam_was_silent = False
+        self.steam_was_silent, self.save_at = False, 0
         # `up` from the start of the process until its end has been dealt with.
         self.up, self.port_until, self.running = False, 0, None
         self._forget_server()
@@ -62,7 +65,11 @@ class Engine:
 
     def _turn(self, state, problem="", code=""):
         self.state, self.step, self.problem, self.problem_code = state, "", problem, code
-        self.since, self.retry_at, self.starts_again_at = int(self.clock.now()), None, None
+        self.since, self.retry_at, self.starts_again_at, self.over = int(self.clock.now()), None, None, None
+
+    def _try_in(self, seconds, over=None):
+        """For a failed server: starts it again by itself, and with `over` only once that says that nothing is in the way any more."""
+        self.retry_at, self.starts_again_at, self.over = self.clock.steady() + seconds, int(self.clock.now()) + seconds, over
 
     # What the owner and the container ask for. A Refused is the answer when it cannot be.
 
@@ -70,7 +77,12 @@ class Engine:
         """The container has started."""
         if self.has_page and self.memory.wanted == "stopped":
             self._want("stopped")
-            say(f"This server is stopped, as you left it. Press Start on its page{self.parts.where()}.")
+            if self.memory.broken:
+                stays_off = "warhost.json in the settings folder could not be read, so WARHOST does not know whether this server was running. It stays off until you press Start"
+                self._turn(STOPPED, f"{stays_off}.", "settings")
+                say(f"{stays_off} on its page{self.parts.where()}.")
+            else:
+                say(f"This server is stopped, as you left it. Press Start on its page{self.parts.where()}.")
         else:
             # Left from a time with a page. Without one nobody could start the server again.
             self.memory.stopping_when_empty = False
@@ -104,6 +116,8 @@ class Engine:
                           "Stop it now, or later when you know that nobody is in.", "counts_ai")
         self._call_off("The restart was called off, because the server is to stop once everyone has left.")
         self._want("stopped", when_empty=True)
+        # What was seen before may be old: somebody can have come in since. Two new reports have to say that nobody is in.
+        self.empty.forget()
         say("The dedicated server stops once everyone has left, as asked on the page.")
 
     def keep_running(self):
@@ -122,14 +136,15 @@ class Engine:
     def restart(self, answer=nobody):
         """`answer` is called with None once the server goes down, or with a Refused when the settings would not start."""
         self.need_no_restart()
-        self._want("running")
         if self.up and self.state != STOPPING:
+            # What is wanted changes once the old server goes down. A restart that is refused leaves "when everyone has left" as it was.
             if self.job:
                 # The settings are being looked at for a newer mod. The same look does for this.
                 self.purpose, self.answer = RESTART, answer
             else:
                 self._prepare(RESTART, answer)
             return
+        self._want("running")
         if self.state == STOPPING:
             self.then = BEGIN
         elif self.state == STARTING:
@@ -188,8 +203,8 @@ class Engine:
             except Changed:
                 self._prepare(self.purpose, self.answer)
                 return
-            except Refused as refused:
-                problem = refused
+            except Exception as fault:
+                problem = as_refused(fault)
         purpose, answer, self.answer = self.purpose, self.answer, nobody
         if purpose == START:
             if problem:
@@ -200,6 +215,7 @@ class Engine:
             if problem:
                 complain(f"The restart was not made, and the dedicated server goes on as it is: {problem}")
             else:
+                self._want("running")
                 self._stop_server(LAUNCH)
             answer(problem)
         elif problem:
@@ -209,11 +225,16 @@ class Engine:
             self._restart_for_update(self.parts.versions(job.result))
 
     def _refused(self, problem):
-        """This start cannot be. With a page the owner can repair it there."""
-        complain(str(problem))
-        self._turn(FAILED, str(problem), problem.code)
-        if problem.fatal or not self.has_page:
+        """This start cannot be. With a page the owner can repair it there, and what passes by itself needs nobody."""
+        text, stays = str(problem), self.has_page and not problem.fatal
+        if stays and problem.over:
+            text += f" WARHOST looks every {AGAIN} seconds, and starts the server by itself once that is over."
+        complain(text)
+        self._turn(FAILED, text, problem.code)
+        if not stays:
             self.exit_code = 1
+        elif problem.over:
+            self._try_in(AGAIN, problem.over)
 
     def _launch(self, wait):
         """`wait` is how long the port of the server before may need."""
@@ -228,14 +249,18 @@ class Engine:
             if now >= self.port_until:
                 self._refused(self.parts.port_problem())
             return
+        if not self.parts.is_current():
+            say("The settings were changed meanwhile, so they are looked at once more.")
+            self._begin()
+            return
         self._forget_server()
         try:
             arguments, self.reporter = self.parts.arrange()
             self.running = self.parts.running()
             self.game.start(arguments)
-        except Refused as problem:
+        except Exception as problem:
             self._forget_server()
-            self._refused(problem)
+            self._refused(as_refused(problem))
             return
         self.up, self.step, self.started = True, "opening", now
         self.open_by, self.look_at = now + OPEN_TIME, now + 0.1
@@ -281,7 +306,8 @@ class Engine:
             self.exit_code = AFTER_DOCKER_STOP
         elif self.then == REST:
             self._turn(STOPPED)
-            say("The dedicated server is stopped. It stays stopped until you press Start, also after a reboot.")
+            reboot = "" if self.memory.unsaved else ", also after a reboot"
+            say(f"The dedicated server is stopped. It stays stopped until you press Start{reboot}.")
         elif self.then == BEGIN:
             say(RESTARTING)
             self._begin()
@@ -301,17 +327,18 @@ class Engine:
             self.exit_code = self.game.exit_status()
             return
         said = f" It said: {fatal}." if fatal else ""
-        if self.memory.stopping_when_empty:
-            self._want("stopped")
-            say(f"The dedicated server ended by itself {words}. It was to stop anyway, so it stays stopped.")
-            self._turn(STOPPED)
-            return
         if self.job:
             # The settings are being looked at for a restart, so that is what comes next.
+            self._want("running")
             say(f"The dedicated server ended by itself {words}.")
             self._turn(STARTING)
             self.step, self.purpose, answer, self.answer = "mods", START, self.answer, nobody
             answer(None)
+            return
+        if self.memory.stopping_when_empty:
+            self._want("stopped")
+            say(f"The dedicated server ended by itself {words}. It was to stop anyway, so it stays stopped.")
+            self._turn(STOPPED)
             return
         now = self.clock.steady()
         self.ends = [end for end in self.ends if now - end < WITHIN] + [now]
@@ -323,7 +350,7 @@ class Engine:
             pause = PAUSES[min(self.tries, len(PAUSES)) - 1]
             problem = f"The game server ended by itself {words}.{said} WARHOST starts it again in {pause} seconds."
             self._turn(FAILED, problem, "ended")
-            self.retry_at, self.starts_again_at = now + pause, int(self.clock.now()) + pause
+            self._try_in(pause)
         say(problem.replace("game server", "dedicated server", 1))
 
     # Mods while the server runs
@@ -362,8 +389,7 @@ class Engine:
 
     def _restart_for_update(self, versions):
         """Everything is ready. Somebody may have come in while Steam was asked."""
-        self._look()
-        if self.state != RUNNING or not self.empty.sure():
+        if self.state != RUNNING or not self._still_empty():
             return
         runs = self.running.versions
         reasons = {mod: versions[mod] for mod in self.reasons if versions.get(mod) and versions[mod] != runs.get(mod)}
@@ -389,6 +415,11 @@ class Engine:
         if self.state == RUNNING and self.phase() != before:
             self.since = int(self.clock.now())
 
+    def _still_empty(self):
+        """Right before the server goes down, because the last look may be some seconds old."""
+        self._look()
+        return self.empty.sure()
+
     def phase(self):
         """The state in the page's words."""
         if self.state != RUNNING:
@@ -398,6 +429,9 @@ class Engine:
     def tick(self):
         """Does whatever is due. Called after every wait and every message."""
         now = self.clock.steady()
+        if self.memory.unsaved and now >= self.save_at:
+            self.save_at = now + AGAIN
+            self.memory.save()
         if self.state == STOPPING:
             self._stopping()
         elif self.up and not self.game.alive():
@@ -407,7 +441,10 @@ class Engine:
         elif self.state == STARTING and self.up and now >= self.open_by:
             self._turn(RUNNING)
         elif self.state == FAILED and self.retry_at is not None and now >= self.retry_at:
-            self._begin()
+            if self.over and not self.over():
+                self._try_in(AGAIN, self.over)
+            else:
+                self._begin()
         if self.exit_code is not None or not self.up or self.state == STOPPING:
             return
         if now >= self.look_at:
@@ -415,7 +452,8 @@ class Engine:
         if self.state != RUNNING:
             return
         if self.memory.stopping_when_empty:
-            if self.empty.sure():
+            # During the look before a restart somebody wants the server back, so that comes first.
+            if not self.job and self.empty.sure() and self._still_empty():
                 self._want("stopped")
                 say("Everyone has left, so the dedicated server stops, as asked on the page.")
                 self._stop_server(REST)
@@ -428,7 +466,7 @@ class Engine:
 
     def wait(self):
         """Seconds until tick() has something to do, when nothing else happens."""
-        due = []
+        due = [self.save_at] if self.memory.unsaved else []
         if self.state == STOPPING:
             due.append(self.clock.steady() + 0.25)
         elif self.state == STARTING and self.step == "starting":

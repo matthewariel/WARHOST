@@ -4,6 +4,7 @@ import json
 
 from warhost import folder, ini, lobby, mods, settings
 from warhost.engine import RUNNING, STARTING, STOPPING
+from warhost.form import is_number
 from warhost.log import Refused, say
 
 CHANGED = "Somebody else has changed these settings since this page was loaded. Look at them, then save again."
@@ -11,10 +12,14 @@ CHANGED = "Somebody else has changed these settings since this page was loaded. 
 MOST_MODS = 200
 # The first tries after a start often fail. After this long it is a problem.
 FAILING_FOR = 60
+OWN_ERROR = {"ok": False, "error": "WARHOST ran into an error of its own. The container log has more.", "error_code": "own"}
+NOT_SAVED = ("WARHOST cannot write into the settings folder, so after a restart of the container this server may not be in the state you left it in. "
+             "Check that the disk has free space. WARHOST goes on trying.")
 
 
 def whole(text):
-    return int(text) if text else None
+    """A number from one of the files, or None when it is none."""
+    return int(text) if text and is_number(text) else None
 
 
 class Desk:
@@ -25,15 +30,13 @@ class Desk:
     def handle(self, request):
         """Answers a control.Request, now or when a restart has been prepared."""
         try:
-            done = getattr(self, request.command)(request, **request.fields)
+            if getattr(self, request.command)(request, **request.fields) is not ANSWERED:
+                request.answer(self.picture())
         except Refused as problem:
             request.answer({"ok": False, "error": str(problem), "error_code": problem.code})
         except Exception:
-            request.answer({"ok": False, "error": "WARHOST ran into an error of its own. The container log has more.", "error_code": "own"})
+            request.answer(OWN_ERROR)
             raise
-        else:
-            if done is not ANSWERED:
-                request.answer(self.picture())
 
     # The commands. Their fields have the right types already.
 
@@ -58,7 +61,11 @@ class Desk:
 
         def answer(problem):
             if problem is None:
-                request.answer(self.picture())
+                try:
+                    request.answer(self.picture())
+                except Exception:
+                    request.answer(OWN_ERROR)
+                    raise
             else:
                 kept = "Your settings are saved. " if saved else ""
                 goes_on = "" if problem.code == "called_off" else "The restart was not made, and the server goes on as it is. "
@@ -73,17 +80,21 @@ class Desk:
             raise Refused("WARHOST remembers too many mods already.")
         if id in on and mode == "follow" and not self.form.write_config:
             raise Refused("Write Config From Form is off, so WARHOST never changes the Version of a mod. Change it in variables.ini, or pin it here.")
+        files = []
+        if id in on:
+            # A bare id is looked up at the next start. A number WARHOST wrote itself follows already.
+            saved = mods.read_saved(self.form.settings).get(id, mods.Saved())
+            number = version if mode == "pin" else on[id] if not mods.is_pin(on[id], saved) else ""
+            if number != on[id]:
+                files.append(("variables.ini", lobby.with_mod(text, id, number), settings.mode_for_owner(self.form)))
+        if mode == "pin" and (marked := mods.marked_as_pin(self.form.settings, id, version)):
+            files.append((mods.SAVED_FILE, marked, 0o600))
+        settings.replace(self.form, files)
         about = self.memory.about(id)
         if mode == "pin":
             about["pin"] = version
         else:
             about.pop("pin", None)
-        if id in on:
-            saved = mods.read_saved(self.form.settings).get(id, mods.Saved())
-            # A bare id is looked up at the next start. A number WARHOST wrote itself follows already.
-            number = version if mode == "pin" else on[id] if on[id] == saved.version and saved.mark != "pin" else ""
-            if number != on[id]:
-                self._write(lobby.with_mod(text, id, number), None)
         self.memory.save()
 
     def neighbours(self, request, servers=None):
@@ -149,6 +160,8 @@ class Desk:
         if engine.state == RUNNING and failing and not problem:
             problem, code = ("The server cannot reach Eugen's matchmaking, so nobody can find it. Check the Eugen login and dedicated key, whether more than "
                              "5 servers use them, and whether this host may open connections to the internet.", "eugen")
+        if self.memory.unsaved and not problem:
+            problem, code = NOT_SAVED, "settings"
         checked = [about["checked"] for about in self.memory.mods.values() if about.get("checked")]
         return {
             "ok": True, "state": engine.phase(), "since": engine.since, "step": engine.step, "restarting": engine.is_restarting(),
@@ -167,12 +180,12 @@ class Desk:
 
     def _mods(self, text, running):
         """Every mod of this image's lists and every other one that is on."""
-        on = {mod: number for mod, number in mods.split(ini.read(text or "")[0].get("ModList", "")) if mod.isascii() and mod.isdigit()}
+        on = dict(mods.split(ini.read(text or "")[0].get("ModList", "")))
         saved, runs = mods.read_saved(self.form.settings), running.versions if running else {}
         found = []
         for mod in dict.fromkeys([*self.catalog.mods, *on, *runs]):
             about, listed = self.memory.mods.get(mod, {}), self.catalog.mods.get(mod)
-            pinned = mods.is_pin(on[mod], saved.get(mod, mods.Saved()), about) if on.get(mod) else "pin" in about and mod not in on
+            pinned = mods.is_pin(on[mod], saved.get(mod, mods.Saved())) if on.get(mod) else "pin" in about and mod not in on
             latest = mods.newer(saved.get(mod, mods.Saved()), about)[1]
             found.append({
                 "id": mod, "name": listed.name if listed else about.get("title", ""), "author": listed.author if listed else "",

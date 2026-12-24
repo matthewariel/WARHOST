@@ -14,13 +14,25 @@ from warhost.steam import About
 SAVED_FILE = "warhost-workshop-versions.txt"
 
 
-def is_valid(mods):
-    return not mods or re.fullmatch(r"[0-9]+(/[0-9]+)?(-[0-9]+(/[0-9]+)?)*", mods) is not None
+def parts(mods):
+    """The entries of a ModList as text. Eugen's server takes spaces around them."""
+    return [part.strip(" \t") for part in mods.split("-")] if mods.strip(" \t") else []
+
+
+def entry(part):
+    """(id, number or "") of one entry, or None when it is not one."""
+    found = re.fullmatch(r"([0-9]{1,20})(?:/([0-9]{1,20}))?", part)
+    return (found[1], found[2] or "") if found else None
+
+
+def odd_parts(mods):
+    """The entries nobody can read, such as two mods with a comma between them."""
+    return [part for part in parts(mods) if not entry(part)]
 
 
 def split(mods):
-    """[(id, number or "")] of a ModList."""
-    return [(mod, number) for mod, _, number in (entry.partition("/") for entry in mods.split("-")) if mod] if mods else []
+    """[(id, number or "")] of a ModList. Entries nobody can read are left out."""
+    return [found for part in parts(mods) if (found := entry(part))]
 
 
 def join(entries):
@@ -44,9 +56,20 @@ def read_saved(settings):
     return found
 
 
-def is_pin(number, saved, about):
-    """Whether a number in ModList was typed by the owner, there or on the page. `about` is what warhost.json has on the mod."""
-    return bool(number) and (number != saved.version or saved.mark == "pin" or number == about.get("pin"))
+def is_pin(number, saved):
+    """Whether a number in ModList was typed by the owner, there or on the page."""
+    return bool(number) and (number != saved.version or saved.mark == "pin")
+
+
+def marked_as_pin(settings, mod, number):
+    """The saved file with the mark at this mod, or None when it needs none. Without it, a pin to the number that WARHOST
+    wrote itself would look like a followed mod. The mark is in this file because v1.22 knows it too."""
+    text = folder.read_text(f"{settings}/{SAVED_FILE}")
+    saved = read_saved(settings).get(mod)
+    if not saved or saved.version != number or saved.mark == "pin":
+        return None
+    lines = (line for line in text.split("\n") if line.split()[:1] != [mod])
+    return "\n".join([f"{mod} {saved.time} {number} pin", *lines])
 
 
 def newer(saved, about):
@@ -75,7 +98,7 @@ class Lookup:
         if not mods:
             return "", ""
         entries = split(mods)
-        pins = {(mod, number) for mod, number in entries if is_pin(number, self.saved.get(mod, Saved()), self.about.get(mod, {}))}
+        pins = {(mod, number) for mod, number in entries if is_pin(number, self.saved.get(mod, Saved()))}
         asked = [entry[0] for entry in entries if entry not in pins or self.steam.can_download()]
         new = [mod for mod in dict.fromkeys(asked) if mod not in self.details]
         if new:

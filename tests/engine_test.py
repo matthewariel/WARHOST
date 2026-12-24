@@ -127,8 +127,8 @@ class World(supervisor.Parts):
         (folder / "settings").mkdir(exist_ok=True)
         self.form = unraid.Form(upstream="/x", server_root=str(folder), settings=str(folder / "settings"), port=10400, web_port="", port_table="",
                                 write_config=True, web_ui=page, login="YOUR_EUGEN_LOGIN_HERE", key="YOUR_EUGEN_DEDICATED_KEY_HERE")
-        super().__init__(self.form, [], {}, clock, memory, CATALOG, None, None)
-        self.steam, self.taken, self.report, self.jobs, self.engine = Steam(), False, None, [], None
+        super().__init__(self.form, [], {}, clock, memory, CATALOG, None, lambda kind, job: getattr(self.engine, kind)(job))
+        self.on_steam, self.taken, self.report, self.jobs, self.engine = Steam(), False, None, [], None
 
     def port_taken(self):
         return self.taken
@@ -136,17 +136,11 @@ class World(supervisor.Parts):
     def arrange(self):
         return [], Reporter(self)
 
-    def prepare(self, has_page):
-        about = {mod: dict(found) for mod, found in self.memory.mods.items()}
-        lookup = mods.Lookup(self.form.settings, self.steam, CATALOG, about, has_page)
-        return self.job(lambda: settings.prepare(self.form, lookup), lambda job: self.engine.prepared(job))
+    def steam(self, called_off):
+        return self.on_steam
 
-    def look_again(self, wanted):
-        about = {mod: dict(self.memory.mods.get(mod, {})) for mod in wanted}
-        return self.job(lambda: mods.look_again(self.steam, wanted, about), lambda job: self.engine.checked(job))
-
-    def job(self, function, done):
-        self.jobs.append(Job(function, done))
+    def job(self, function, kind):
+        self.jobs.append(Job(lambda: function(None), lambda job: self.put(kind, job)))
         return self.jobs[-1]
 
 
@@ -157,7 +151,7 @@ class Test(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="warhost-engine-")
         self.addCleanup(folder.cleanup)
         self.folder, self.clock, self.game, self.said = pathlib.Path(folder.name), Clock(), Game(), []
-        for module in (machine, settings, mods, desk, memory_module, supervisor.advice, supervisor.unraid):
+        for module in (machine, settings, mods, desk, memory_module, supervisor, supervisor.advice, supervisor.unraid):
             for name in ("say", "complain"):
                 if hasattr(module, name):
                     self.patch(module, name, self.said.append)
@@ -175,13 +169,26 @@ class Test(unittest.TestCase):
         (self.folder / "settings").mkdir(exist_ok=True)
         self.memory = Memory(str(self.folder / "settings"))
         self.world = World(self.folder, self.clock, self.memory, self.has_page)
-        self.steam = self.world.steam = self.steam or self.world.steam
+        self.steam = self.world.on_steam = self.steam or self.world.on_steam
         self.engine = self.world.engine = machine.Engine(self.clock, self.memory, self.game, self.world, self.has_page)
         self.desk = desk.Desk(self.world.form, self.engine, self.memory, self.clock, CATALOG, None, "1.30", SAMPLE)
 
     @property
     def file(self):
         return self.folder / "settings/variables.ini"
+
+    @property
+    def decks(self):
+        return self.folder / "settings/params_for_ai.json"
+
+    def full_disk(self):
+        """No file can be written until the returned function is called."""
+        there = settings.folder.write_new
+
+        def full(*_):
+            raise OSError(28, "No space left on device")
+        self.patch(settings.folder, "write_new", full)
+        return lambda: setattr(settings.folder, "write_new", there)
 
     def lobby(self, mods_on="", **more):
         lines = {"ServerName": "Test", "NbMaxPlayer": 4, "NbMinPlayer": 2, "MaxTeamSize": 2, "Map": "_2x2_Hesse_2vs2_CONQ", **({"ModList": mods_on} if mods_on else {}), **more}
@@ -350,6 +357,23 @@ class WhenEveryoneHasLeft(Test):
         self.go(600)
         self.assertEqual(self.engine.state, "running")
 
+    def test_people_who_came_in_since_the_last_look_are_not_thrown_out(self):
+        """The press comes between two looks, and up to 10 seconds after Eugen's server wrote its file."""
+        for written in (1, -9):
+            with self.subTest(written):
+                self.boot()
+                self.go(60, report=EMPTY)
+                self.clock.pass_(1)
+                if written > 0:
+                    self.world.report = Report(int(self.clock.now()), True, 4, True)
+                self.answer("stop", when="empty")
+                self.engine.tick()
+                self.go(60, report=MATCH)
+                self.assertEqual((self.engine.phase(), self.game.lives), ("match", True))
+                self.go(20, report=EMPTY)
+                self.assertEqual(self.engine.state, "stopped")
+                self.answer("start")
+
     def test_it_can_be_called_off(self):
         self.boot()
         self.answer("stop", when="empty")
@@ -368,6 +392,7 @@ class WhenEveryoneHasLeft(Test):
 
     def test_with_computer_players_nobody_knows(self):
         self.lobby(CoopVsAI=1)
+        self.decks.write_text(SAMPLE)
         self.boot()
         self.go(60, report=EMPTY)
         answer = self.answer("stop", when="empty")
@@ -384,6 +409,42 @@ class WhenEveryoneHasLeft(Test):
         self.game.die()
         self.go(120)
         self.assertEqual((self.engine.state, self.game.runs), ("stopped", 1))
+
+
+    def test_a_restart_that_is_refused_does_not_call_it_off(self):
+        self.boot()
+        self.go(20, report=TWO_IN)
+        self.answer("stop", when="empty")
+        self.steam.away = True
+        state = self.answer("state")
+        request = self.ask("restart", lobby={**state["saved"], "mods": [UNLISTED]}, revision=state["revision"])
+        self.go(60, report=EMPTY)
+        self.assertEqual(self.engine.state, "running", "somebody waits for the restart, so that is decided first")
+        # Somebody comes in between the last look and the refusal.
+        self.world.report = Report(int(self.clock.now()), False, 1, True)
+        self.work()
+        self.assertFalse(request._answer["ok"])
+        self.assertEqual((self.answer("state")["stops_when_empty"], self.saved()["wanted"]), (True, "stopped"))
+        self.go(60, report=TWO_IN)
+        self.assertEqual(self.engine.state, "running")
+        self.go(20, report=EMPTY)
+        self.assertEqual(self.engine.state, "stopped")
+
+    def test_a_restart_that_is_made_calls_it_off(self):
+        for dies in (False, True):
+            with self.subTest(dies=dies):
+                self.boot()
+                self.go(20, report=TWO_IN)
+                self.answer("stop", when="empty")
+                self.ask("restart")
+                if dies:
+                    self.game.die()
+                    self.engine.tick()
+                self.work()
+                self.engine.tick()
+                self.opened()
+                self.go(60, report=EMPTY)
+                self.assertEqual((self.engine.state, self.answer("state")["stops_when_empty"], self.saved()["wanted"]), ("running", False, "running"))
 
 
 class Failures(Test):
@@ -467,6 +528,122 @@ class Failures(Test):
         self.assertIn("No space left on device", self.engine.problem)
         self.patch(settings.folder, "write_new", lambda *_: None)
 
+    def test_a_port_that_is_free_again_needs_nobody(self):
+        """v1.22 ended, and Docker started it again until the port was free."""
+        self.world.taken = True
+        self.engine.boot()
+        self.assertEqual(self.answer("state")["starts_again_at"], START + machine.AGAIN)
+        lines = len(self.said)
+        self.go(HOUR)
+        self.assertEqual((self.engine.state, self.game.runs, len(self.said), self.steam.asked, self.answer("state")["since"]), ("failed", 0, lines, 0, START))
+        self.assertGreater(self.answer("state")["starts_again_at"], START + HOUR - 1)
+        self.world.taken = False
+        self.go(31)
+        self.work()
+        self.assertEqual(self.game.runs, 1)
+
+    def test_a_stop_ends_the_wait_for_a_port(self):
+        self.world.taken = True
+        self.engine.boot()
+        self.answer("stop", when="now")
+        self.world.taken = False
+        self.go(HOUR)
+        self.assertEqual((self.engine.state, self.game.runs), ("stopped", 0))
+
+    def test_a_crash_on_a_full_disk_is_no_problem_when_nothing_has_to_be_written(self):
+        self.lobby(OSLO)
+        self.steam.mods[OSLO] = (1, 14)
+        self.boot()
+        self.new_container()
+        self.boot()
+        self.full_disk()
+        self.game.die()
+        self.engine.tick()
+        self.go(6, step=1)
+        self.work()
+        self.assertEqual((self.engine.state, self.game.runs), ("starting", 3))
+
+    def test_a_crash_on_a_full_disk_comes_back_once_there_is_room(self):
+        self.lobby(OSLO)
+        self.steam.mods[OSLO] = (1, 14)
+        self.boot()
+        room = self.full_disk()
+        self.steam.mods[OSLO] = (2, 15)
+        self.game.die()
+        self.engine.tick()
+        self.go(6, step=1)
+        self.work()
+        state = self.answer("state")
+        self.assertEqual((state["state"], state["problem_code"], state["starts_again_at"]), ("failed", "settings", int(self.clock.now()) + machine.AGAIN))
+        asked = self.steam.asked
+        self.go(HOUR)
+        self.assertEqual((self.engine.state, self.steam.asked), ("failed", asked), "Steam is left alone while the disk is full")
+        room()
+        self.go(31)
+        self.work()
+        self.assertEqual((self.engine.state, self.game.runs, self.engine.running.versions), ("starting", 2, {OSLO: "15"}))
+
+    def test_a_stop_on_a_full_disk_is_remembered_once_there_is_room(self):
+        self.boot()
+        room = self.full_disk()
+        self.answer("stop", when="now")
+        self.engine.tick()
+        state = self.answer("state")
+        self.assertEqual((state["state"], state["problem_code"]), ("stopped", "settings"))
+        self.assertIn("may not be in the state you left it in", state["problem"])
+        self.assertNotIn("also after a reboot", self.log())
+        self.go(HOUR)
+        self.assertEqual(self.log().count("Could not save warhost.json"), 1)
+        room()
+        self.go(31)
+        self.assertEqual((self.answer("state")["problem"], self.saved()["wanted"]), ("", "stopped"))
+        self.new_container()
+        self.boot()
+        self.assertEqual(self.engine.state, "stopped")
+
+    def test_a_file_that_cannot_be_made_readable_does_not_matter(self):
+        """variables.ini as a mount of its own, read-only."""
+        def refused(*_):
+            raise OSError(30, "Read-only file system")
+        self.lobby()
+        self.patch(settings.folder.os, "fchmod", refused)
+        self.boot()
+        self.assertEqual(self.engine.state, "running")
+
+    def test_an_error_nobody_thought_of_is_a_sentence(self):
+        def broken(*_):
+            raise ValueError("nobody thought of this")
+        there = settings.folder.make_readable
+        self.boot()
+        settings.folder.make_readable = broken
+        self.addCleanup(setattr, settings.folder, "make_readable", there)
+        request = self.ask("restart")
+        self.work()
+        self.assertIn("nobody thought of this", request._answer["error"])
+        self.assertEqual((self.engine.state, self.game.runs), ("running", 1))
+        self.game.die()
+        self.engine.tick()
+        self.go(6, step=1)
+        self.work()
+        self.assertEqual((self.engine.state, self.answer("state")["starts_again_at"]), ("failed", None))
+        self.assertIn("an error of its own (ValueError: nobody thought of this, engine_test.py, line", self.answer("state")["problem"])
+
+    def test_a_state_that_cannot_be_built_is_an_answer_too(self):
+        def broken(*_):
+            raise ValueError("nobody thought of this")
+        self.boot()
+        self.patch(desk.lobby, "kept_unseen", broken)
+        for ask in (lambda: self.ask("state"), lambda: self.ask("start")):
+            request = control.Request("state", {})
+            with self.assertRaises(ValueError):
+                self.desk.handle(request)
+            self.assertEqual(request._answer["error_code"], "own")
+        request = control.Request("restart", {})
+        self.desk.handle(request)
+        with self.assertRaises(ValueError):
+            self.work()
+        self.assertEqual((request._answer["error_code"], self.engine.state), ("own", "stopping"))
+
     def test_matchmaking_that_keeps_failing_is_a_problem_of_a_running_server(self):
         self.boot()
         for word in ("connecting", "failing", "connecting"):
@@ -547,6 +724,21 @@ class SaveAndRestart(Test):
         self.work()
         self.engine.tick()
         self.assertEqual(self.engine.running.lobby["serverName"], "Second")
+
+    def test_a_save_while_the_old_server_goes_down_is_looked_at_too(self):
+        """Without that the new server would run a mod without a number, and nobody could join."""
+        self.steam.mods[OSLO] = (1, 14)
+        self.boot()
+        self.game.stubborn = 2
+        self.ask("restart")
+        self.work()
+        self.assertEqual(self.engine.state, "stopping")
+        state = self.answer("state")
+        self.assertTrue(self.answer("save", lobby={**state["saved"], "mods": [OSLO]}, revision=state["revision"])["ok"])
+        self.go(4, step=0.25)
+        self.work()
+        self.opened()
+        self.assertEqual((self.engine.state, self.game.runs, self.engine.running.versions), ("running", 2, {OSLO: "14"}))
 
     def test_a_second_restart_is_refused_and_a_stop_calls_the_first_off(self):
         self.boot()
@@ -700,6 +892,7 @@ class ModUpdates(Test):
 
     def test_with_computer_players_there_is_no_restart(self):
         self.lobby(OSLO, CoopVsAI=2)
+        self.decks.write_text(SAMPLE)
         self.steam.mods[OSLO] = (1000, 14)
         self.boot()
         self.comes_out(17)
@@ -725,6 +918,77 @@ class ModUpdates(Test):
         self.go(200, report=EMPTY)
         self.work()
         self.assertEqual(self.mod()["running"], 17)
+
+    def test_a_pin_and_its_end_hold_when_they_come_during_a_look(self):
+        """Pinning to the number that stands in variables.ini already changes no line of that file."""
+        self.running_with(OSLO)
+        for mode in ("pin", "follow"):
+            self.ask("restart")
+            self.assertTrue(self.answer("mod", id=OSLO, mode=mode, **({"version": 14} if mode == "pin" else {}))["ok"])
+            self.work()
+            self.engine.tick()
+            self.work()
+            self.opened()
+            self.assertEqual((self.mod()["mode"], self.mod()["running"]), (mode, 14))
+            self.assertEqual(self.memory.pins(), {OSLO: "14"} if mode == "pin" else {})
+
+    def test_a_pin_during_the_look_for_an_update_keeps_the_server(self):
+        self.running_with(OSLO)
+        self.comes_out(17)
+        self.go(5, report=EMPTY)
+        self.work()
+        while not self.engine.job:
+            self.go(5, report=EMPTY)
+        self.answer("mod", id=OSLO, mode="pin", version=14)
+        self.work()
+        self.go(HOUR, report=EMPTY)
+        self.work()
+        self.assertEqual((self.game.runs, self.mod()["mode"], self.mod()["running"]), (1, "pin", 14))
+
+    def test_a_pin_that_v1_22_has_taken_off_does_not_come_back(self):
+        self.running_with(OSLO)
+        self.answer("mod", id=OSLO, mode="pin", version=14)
+        versions = self.folder / "settings" / mods.SAVED_FILE
+        self.assertEqual(versions.read_text(), f"{OSLO} 1000 14 pin\n", "the mark v1.22 knows stands there at once")
+        # What a save and a start of v1.22 leave behind when the mod follows again.
+        versions.write_text(f"{OSLO} 1000 14\n")
+        self.new_container()
+        self.boot()
+        self.assertEqual((self.mod()["mode"], self.memory.pins()), ("follow", {}))
+
+    def test_a_pin_that_cannot_be_written_is_refused(self):
+        self.running_with(OSLO)
+        self.full_disk()
+        self.assertFalse(self.answer("mod", id=OSLO, mode="pin", version=14)["ok"])
+        self.assertEqual((self.mod()["mode"], self.memory.pins()), ("follow", {}))
+
+    def test_a_mod_list_nobody_can_read_keeps_the_page(self):
+        for listed in (f"{OSLO}/14,{RAMSTEIN}/27", f"{OSLO}/14 {RAMSTEIN}/27", f"{OSLO}/x", "/-/", f'"{OSLO}/14,5"'):
+            with self.subTest(listed):
+                self.lobby(listed)
+                self.new_container()
+                self.boot()
+                state = self.answer("state")
+                self.assertEqual((state["state"], state["problem_code"], state["saved"]["mods"]), ("failed", "settings", []))
+                self.assertIn("ModList in variables.ini has a part that cannot be read", state["unsaved_note"])
+                self.assertIn("Workshop mod list must be", state["problem"])
+                self.answer("save", lobby={**state["saved"], "serverName": "Same mods"}, revision=state["revision"])
+                self.assertIn(f"ModList = {listed}\n", self.file.read_text())
+                state = self.answer("state")
+                self.answer("restart", lobby={**state["saved"], "mods": [OSLO]}, revision=state["revision"])
+                self.steam.mods[OSLO] = (1, 14)
+                self.work()
+                self.assertEqual(self.engine.running.versions, {OSLO: "14"})
+
+    def test_a_mod_list_in_quotes_or_with_spaces_is_a_mod_list(self):
+        self.steam.mods.update({OSLO: (1, 14), RAMSTEIN: (1, 9)})
+        for listed in (f'"{OSLO}-{RAMSTEIN}"', f"{OSLO} - {RAMSTEIN}"):
+            with self.subTest(listed):
+                self.lobby(listed)
+                self.new_container()
+                self.boot()
+                self.assertEqual(self.engine.running.versions, {OSLO: "14", RAMSTEIN: "9"})
+                self.assertIn(f"ModList = {OSLO}/14-{RAMSTEIN}/9\n", self.file.read_text())
 
     def test_a_pin_of_a_mod_that_is_off_is_used_once_it_is_on(self):
         self.boot()
@@ -826,6 +1090,38 @@ class Files(Test):
         self.assertIn("No space left on device", answer["error"])
         self.assertEqual({path.name: path.read_bytes() for path in (self.folder / "settings").iterdir()}, before)
 
+    def test_a_stopped_server_that_v1_22_has_run_since_runs(self):
+        self.boot()
+        self.answer("stop", when="now")
+        self.engine.tick()
+        for name, wanted in ((".warhost-status", "running"), ("nothing of it", "stopped")):
+            (self.folder / "settings" / name).write_text("GameState=0\n")
+            memory = Memory(str(self.folder / "settings"))
+            memory.clear_older_release(supervisor.LEFT_OVER)
+            self.assertEqual(memory.wanted, wanted)
+            self.assertFalse((self.folder / "settings/.warhost-status").exists())
+            memory.wanted = "stopped"
+            memory.save()
+
+    def test_a_lobby_against_ai_of_v1_22_is_known_as_one_without(self):
+        """Its page saved decks for one side only, and then Eugen's server opens a lobby for people."""
+        self.lobby(OSLO, CoopVsAI=1)
+        self.steam.mods[OSLO] = (1, 14)
+        self.decks.write_text(json.dumps({"0": [], "1": json.loads(SAMPLE)["1"]}))
+        self.boot()
+        self.go(20, report=EMPTY)
+        state = self.answer("state")
+        self.assertEqual((state["counts_ai"], state["players_known"], state["running"]["ai"], state["running"]["setup"]), (False, True, 0, "pve"))
+        for place in (state["unsaved_note"], self.log()):
+            self.assertIn("turns the AI off, because one side has no deck. Press Save and restart to repair it.", place)
+        self.ask("restart", lobby=state["saved"], revision=state["revision"])
+        self.work()
+        self.engine.tick()
+        self.opened()
+        state = self.answer("state")
+        self.assertEqual((state["counts_ai"], state["running"]["ai"], state["running"]["humanSide"], state["unsaved_note"]), (True, 4, 1, ""))
+        self.assertIn("CoopVsAI = 2\n", self.file.read_text())
+
     def test_a_save_keeps_a_copy_of_what_was_there(self):
         self.boot()
         before, state = self.file.read_text(), self.answer("state")
@@ -860,12 +1156,30 @@ class Files(Test):
 
     def test_a_warhost_json_nobody_can_read(self):
         path = self.folder / "settings/warhost.json"
-        for text in ("", "{", "[]", '{"wanted": 5, "mods": {"x": 1, "5": {"pin": "a", "checked": "b"}}, "restarts": [1, {"time": "x"}], "other_setup": [], '
-                     '"neighbours": [1, {"port": 0}]}', "[" * 5000):
+        for text in ("", "{", "[]", "[" * 5000, '{"mods": {}, "wanted": "sto'):
             path.write_text(text)
             self.new_container()
+            self.boot()
+            state = self.answer("state")
+            self.assertEqual((state["state"], self.game.lives, self.saved()["wanted"]), ("stopped", False, "stopped"), text[:30])
+            self.assertIn("does not know whether this server was running", state["problem"])
+            self.assertEqual((self.folder / "settings/warhost.json.broken").read_text(), text)
+        self.new_container()
+        self.boot()
+        self.assertEqual((self.engine.state, self.answer("state")["problem"]), ("stopped", ""), "from now on it is a stopped server like any other")
+        self.assertEqual(self.answer("start")["problem"], "")
+
+    def test_a_warhost_json_with_senseless_fields(self):
+        """json.loads takes NaN and numbers without an end, and a hand edit can hold anything."""
+        path = self.folder / "settings/warhost.json"
+        for text in ('{"wanted": 5, "mods": {"x": 1, "5": {"pin": "a", "checked": "b"}}, "restarts": [1, {"time": "x"}], "other_setup": [], "neighbours": [1, {"port": 0}]}',
+                     '{"mods": {"%s": {"checked": NaN}}, "restarts": [{"time": NaN, "mod": "5", "version": "1"}]}' % OSLO,
+                     '{"mods": {"%s": {"checked": 1e999, "version": "%s"}}, "restarts": [{"time": -1, "mod": "5", "version": "1"}]}' % (OSLO, "9" * 3000)):
+            path.write_text(text)
+            self.new_container()
+            self.boot()
             self.assertEqual((self.memory.wanted, self.memory.pins(), self.memory.restarts, self.memory.neighbours), ("running", {}, [], []))
-        self.assertIn("cannot be read, so WARHOST starts as if it were new", self.log())
+            self.assertTrue(self.answer("state")["ok"])
 
     def nothing_staged(self):
         self.assertEqual([path.name for path in (self.folder / "settings").iterdir() if "stage" in path.name], [])

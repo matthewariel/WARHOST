@@ -66,10 +66,10 @@ def prepare(form, lookup):
 def update(text, lookup):
     """What this start makes of the owner's variables.ini: mods get their numbers, and a name that would stop the server gets quotes."""
     values, repeated = ini.read(text)
-    name, wanted = values.get("ServerName", ""), values.get("ModList", "")
+    name, wanted = ini.spelled(text, "ServerName"), values.get("ModList", "")
     if "ModList" in repeated:
         raise Refused("variables.ini has ModList more than once. Leave one ModList line and start the container again.")
-    if not mods.is_valid(wanted):
+    if mods.odd_parts(wanted):
         raise Refused("Workshop mod list must be empty or Workshop ids such as 3811913066. Add /version only to pin a number, "
                       "such as 3811913066/27. Join mods with a hyphen, such as 3811913066-3474588989.")
     resolved, typed = lookup.resolve(wanted)
@@ -77,7 +77,7 @@ def update(text, lookup):
     result = ini.replace(text, "ModList", resolved) if resolved != wanted else text
     result = ini.with_quoted_name(result) if quote else result
     changed = quote or resolved != wanted
-    shown = ini.unquoted(ini.read(result)[0].get("ServerName", ""))
+    shown = ini.read(result)[0].get("ServerName", "")
     return Prepared(text, result if changed else None, shown, values.get("Map", ""), resolved, typed, values.get("ModTagList", ""), quote,
                     tuple(lookup.lines), lookup.found)
 
@@ -101,7 +101,8 @@ def publish(form, new):
         files.append((mods.SAVED_FILE, "".join(f"{line}\n" for line in new.lines), 0o600))
     if new.quoted:
         say("Put quotes around the server name in variables.ini. Eugen's server stops on [ ] or = in a name without them.")
-    replace(form, files)
+    # A start that changes nothing writes nothing, so it also works on a disk that is full.
+    replace(form, [(name, text, mode) for name, text, mode in files if not folder.is_exactly(path_of(form, name), text, mode)])
     if form.web_ui:
         folder.make_readable(variables)
         folder.make_readable(path_of(form, DECKS))
@@ -110,25 +111,31 @@ def publish(form, new):
     with_mods = f" ModList {new.mods}." if new.mods else ""
     say(f"{what} {new.name} on port {form.port}. Map {new.map}.{with_mods} Key last 4 {key_tail(form)}.")
     if new.map or new.mods or new.tags:
-        advice.about_mods(new.typed_mods, new.map, new.tags)
+        advice.about_mods(new.typed_mods, new.map, new.tags, form.web_ui)
 
 
 def replace(form, files):
     """Puts (name, text, mode) files in place, all of them staged before the first one is replaced."""
+    if not files:
+        return
     try:
         stage = folder.make_stage(form.settings)
-    except OSError:
-        raise Refused(folder.NO_STAGE.format(form.settings)) from None
+    except OSError as problem:
+        raise not_written(form, problem) if problem.errno in folder.FULL else Refused(folder.NO_STAGE.format(form.settings)) from None
     try:
         for name, text, mode in files:
             folder.write_new(f"{stage}/{name}", text, mode)
         for name, _, _ in files:
             folder.publish(f"{stage}/{name}", path_of(form, name))
     except OSError as problem:
-        raise Refused(f"Could not write the settings in {form.settings}: {problem.strerror}. Check that the settings folder is writable and has "
-                      "free space, then try again.") from None
+        raise not_written(form, problem) from None
     finally:
         folder.remove_stage(stage)
+
+
+def not_written(form, problem):
+    return Refused(f"Could not write the settings in {form.settings}: {problem.strerror}. Check that the settings folder is writable and has "
+                   "free space, then try again.", over=(lambda: folder.has_room(form.settings)) if problem.errno in folder.FULL else None)
 
 
 def leave_alone(form):

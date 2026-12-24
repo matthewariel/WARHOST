@@ -7,7 +7,7 @@ RED_DRAGON = "3811913066"
 OLD_RED_DRAGON = (f"{RED_DRAGON}/0", f"{RED_DRAGON}/15")
 
 
-def about_mods(mods, map_id, tags):
+def about_mods(mods, map_id, tags, page=True):
     """The game server does not log a refused player. A joining game compares the number after the slash
     with Version in the mod's Config.ini. `mods` is the list with looked-up numbers left out."""
     if not mods:
@@ -25,8 +25,9 @@ def about_mods(mods, map_id, tags):
         return
     for entry in entries:
         if entry in OLD_RED_DRAGON:
-            say(f"warning: Workshop Mod List contains {entry}. That pin is behind the Red Dragon pack. Save that mod again in the WebUI so the next "
-                "start reads the current Version. warno-server still starts and logs nothing about the rejected join.")
+            on_the_page = "Let this mod follow Steam on the page, or remove" if page else "Remove"
+            say(f"warning: Workshop Mod List contains {entry}. That pin is behind the Red Dragon pack. {on_the_page} /{entry.partition('/')[2]} from "
+                "ModList in variables.ini, then restart. warno-server still starts and logs nothing about the rejected join.")
 
 
 def next_container(form, page_port):

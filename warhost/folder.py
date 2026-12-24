@@ -12,6 +12,8 @@ import stat
 from warhost.log import Refused
 
 STAGE = ".warhost-stage."
+# What a disk or a share without free space answers.
+FULL = (errno.ENOSPC, errno.EDQUOT)
 NO_STAGE = ("Could not prepare a private folder under {}. Check that the Settings Folder exists and is writable, "
             "then start the container again.")
 
@@ -105,6 +107,30 @@ def write_whole(settings, name, text, mode=0o600):
         remove_stage(stage)
 
 
+def has_room(settings):
+    """Whether files can be written there again. Tried with more than all of WARHOST's files need."""
+    stage = None
+    try:
+        stage = make_stage(settings)
+        write_new(f"{stage}/room", "x" * 65536)
+    except OSError:
+        return False
+    finally:
+        if stage:
+            remove_stage(stage)
+    return True
+
+
+def is_exactly(path, text, mode):
+    """Whether this file is there already as WARHOST would write it. Then a full disk does not matter."""
+    file = open_regular(path)
+    if file is None:
+        return False
+    with file:
+        about = os.fstat(file.fileno())
+        return (about.st_mode & 0o7777, about.st_uid) == (mode, os.geteuid()) and file.read() == os.fsencode(text)
+
+
 def open_regular(path):
     """Opens a regular file for reading. None when the path is anything else, a link included."""
     try:
@@ -130,10 +156,10 @@ def read_text(path):
 
 
 def make_readable(path):
-    """Lets the page's user read a file. Anything but a regular file is left alone."""
+    """Lets everybody read a file, for the owner on a network share. No server needs that, so where it cannot be done it stays."""
     file = open_regular(path)
     if file:
-        with file:
+        with file, contextlib.suppress(OSError):
             os.fchmod(file.fileno(), 0o644)
 
 
@@ -146,6 +172,15 @@ def is_kept(path):
     if not os.path.isfile(path):
         raise Refused(f"{path} is not a regular file. Move it aside, then start the container again.")
     return True
+
+
+def clear(settings, names):
+    """Removes files of older releases. Returns whether there were any."""
+    there = [path for name in names if os.path.isfile(path := f"{settings}/{name}") or os.path.islink(path)]
+    for path in there:
+        remove_file(path)
+    # One that cannot be removed says nothing about today.
+    return any(not os.path.lexists(path) for path in there)
 
 
 def remove_file(path):

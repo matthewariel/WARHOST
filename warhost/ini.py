@@ -61,13 +61,18 @@ def settings(text):
 
 
 def read(text):
-    """All settings, and the names of those that are there more than once. The last one counts."""
+    """All settings as the server takes them, and the names of those that are there more than once. The last one counts."""
     values, repeated = {}, set()
     for _, line in settings(text):
         if line.key in values:
             repeated.add(line.key)
-        values[line.key] = line.value
+        values[line.key] = unquoted(line.value)
     return values, repeated
+
+
+def spelled(text, key):
+    """A value as it stands in the file, with its quotes, or ""."""
+    return next((line.value for _, line in reversed([*settings(text)]) if line.key == key), "")
 
 
 def broken_lines(text):

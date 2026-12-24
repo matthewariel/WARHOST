@@ -2,7 +2,7 @@
 import threading
 
 from warhost import programs
-from warhost.log import Refused
+from warhost.log import as_refused
 
 
 # The threads that still run. One that was called off needs a moment to end its program.
@@ -38,12 +38,9 @@ class Job:
             self.result = function(self.called_off)
         except programs.CalledOff:
             pass
-        except Refused as problem:
-            self.problem = problem
         except Exception as problem:
             # Whatever it is, the server that runs must not end because of it.
-            self.problem = Refused(f"WARHOST ran into an error of its own ({type(problem).__name__}: {problem}). "
-                                   "Try again. If it stays, open a GitHub issue.")
+            self.problem = as_refused(problem)
 
     def call_off(self):
         self.called_off.set()

@@ -31,6 +31,7 @@ class Form(NamedTuple):
     unraid: bool = False
     password: str = ""
     container: str = ""
+    address: str = ""
 
     @property
     def next_port(self):
@@ -80,7 +81,7 @@ def read(environment):
         raise Refused("Game port must be a whole number.")
     if not 1 <= int(port) <= LAST_GAME_PORT:
         raise Refused(f"Game port must be from 1 to {LAST_GAME_PORT}. Eugen's server does not take a higher one.")
-    check_address(address)
+    address = check_address(address)
 
     form = Form(upstream=upstream, server_root=server_root, settings=f"{server_root.rstrip('/')}/settings", port=int(port),
                 web_port=field("WEB_PORT"), port_table=field("WARHOST_PORT_TABLE", "/proc/net"),
@@ -88,7 +89,8 @@ def read(environment):
                 web_ui=yes_or_no("WebUI", field("WEB_UI", "false")),
                 login=field("EUGEN_LOGIN"), key=field("EUGEN_DEDICATED_KEY"),
                 # Unraid gives every container these two variables. Nothing else tells a container its own name.
-                unraid=field("HOST_OS") == "Unraid", container=field("HOST_CONTAINERNAME")[:100], password=field("WEB_PASSWORD"))
+                unraid=field("HOST_OS") == "Unraid", container=field("HOST_CONTAINERNAME")[:100], password=field("WEB_PASSWORD"),
+                address=address)
     if any(field(name) for name in OLD_LOBBY_FIELDS):
         say("Lobby settings on the Docker template are ignored. Change the server in the WebUI.")
     if form.write_config:
@@ -97,9 +99,12 @@ def read(environment):
 
 
 def check_address(text):
-    """The game server tells Eugen's matchmaking this address, and players connect to it."""
+    """The game server tells Eugen's matchmaking this address, and players connect to it. Returns it in its usual spelling."""
     if text.startswith("YOUR_"):
         raise Refused("Public WAN IP still has the example text. Put in the public IP address of your internet connection.")
+    if re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){3}", text):
+        # Some programs read 010 as 8, so the server gets the number its owner means.
+        text = ".".join(str(int(part)) for part in text.split("."))
     try:
         address = ipaddress.ip_address(text)
     except ValueError:
@@ -112,6 +117,7 @@ def check_address(text):
             "Put in the public address of your internet connection.")
     elif address.version == 6:
         say("warning: Public WAN IP is an IPv6 address. Eugen's server is only known to work with IPv4.")
+    return text
 
 
 def check_login(form):
