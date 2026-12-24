@@ -17,6 +17,7 @@ Every answer has `ok`. When it is `false`, `error` is a sentence for the owner a
 | `keep_running` | | calls that off |
 | `restart` | `lobby` and `revision` to save first, or neither | answers once the new settings are ready and the old server goes down, or with a refusal while it runs on. With new mods that can take minutes. On a stopped server it is a start |
 | `mod` | `id`, `mode` (`follow` or `pin`), `version` when pinned | used at the next start |
+| `neighbours` | `servers`, or nothing | keeps the other servers on this machine in `warhost.json` for the page, and answers `{"ok": true, "servers": [...]}`. At most 20, each with `port`, `game_port`, `container`, and `lobby`. Only the page itself asks this, no visitor can |
 
 Any other field is refused.
 
@@ -37,18 +38,23 @@ Any other field is refused.
  "state": "lobby|match|starting|stopping|stopped|failed",
  "since": 1766555555,              when this state began
  "step": "mods|starting|opening",  while starting
+ "restarting": false,
  "problem": "", "problem_code": "ended|mod|settings|eugen|port|",
+ "starts_again_at": 1766555575 or null,
  "stops_when_empty": false, "restarts_when_empty": false,
  "players": 2, "players_known": true, "counts_ai": false,
  "matchmaking": "connected|connecting|failing|unknown",
  "running": a lobby or null, "saved": a lobby, "revision": "...", "unsaved_note": "",
  "mods": [...], "last_mod_check": 1766555000 or null,
  "versions": {"warhost": "1.30", "game": 217301, "game_name": "Nemesis #9"},
- "ports": {"game": 10400, "page": 11400}, "address": "10.0.1.50", "host": "unraid|docker"
+ "ports": {"game": 10400, "page": 11400}, "address": "10.0.1.50", "host": "unraid|docker",
+ "container": "WARHOST-2" or ""
 }
 ```
 
-- `failed` with a `problem` that says "starts it again in 20 seconds" goes on by itself. Without that it waits for `start`.
+- `failed` with a time in `starts_again_at` goes on by itself. Without one it waits for `start`.
+- `restarting` is true from the wish for a restart until the old server is down. With `state` `lobby` or `match` the new settings are being looked at, and the server goes on if they would not start.
+- `container` is the name Unraid gave the container (`HOST_CONTAINERNAME`), empty elsewhere.
 - `problem` can also be set while the server runs: `eugen` once it could not reach Eugen's matchmaking for a minute.
 - `players` is what Eugen's server counts. With `counts_ai` computer players are in that number, so `players_known` is false.
 - `versions.game` and `game_name` are the update the map lists were checked against, from `webui/scenarios.json`. Eugen's server does not say its own.

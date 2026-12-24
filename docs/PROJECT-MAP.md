@@ -17,6 +17,8 @@ Unraid form (templates/warhost.xml)
        passes the server's output on, reads its status file, prints a lobby line, or the GameState number
        asks Steam about every 30 minutes, and restarts an empty server for a newer mod
   <- the page: state, save, start, stop, restart, mod. docs/CONTROL.md
+
+a visitor -> webui/ of one server -> that server's PID 1, or the page of another server on this machine (127.0.0.1)
 ```
 
 ## Files
@@ -29,18 +31,18 @@ Unraid form (templates/warhost.xml)
 | `entrypoint-unraid.sh` | A few lines that start `warhost/`. The image and old containers name this file |
 | `warhost/` | PID 1, called the wrapper in these docs. Python, standard library only. See the table below |
 | `webui/server.py` and the modules beside it | The page's backend. See "The page's backend" below |
-| `webui/index.html` | The page |
+| `webui/index.html` | The page of v1.22. It does not fit the backend any more, and the page of 1.30 replaces it |
 | `webui/scenarios.json`, `webui/make_catalog.py` | Map and mod catalog, built from the README tables |
 | `moved/Dockerfile`, `moved/moved.sh` | One-time image for the old name `ghcr.io/suchamoneypit/warhost:latest`: today's image plus a move notice at the top of the log. Pushed by hand, not by a workflow |
 | `samples/` | Placeholder shapes of the three settings files |
 | `tests/lobby_test.py`, `tests/engine_test.py` | The lobby files, the state machine and its guards, with a clock that is moved by hand. Seconds, not minutes |
 | `tests/start_code_test.py`, `tests/entrypoint_test.sh` | PID 1 as a real process against fakes; never start the real server |
 | `tests/control_client.py` | Asks PID 1 what the page asks, for the tests and by hand |
-| `webui/test_page.sh` | The page's lists and markup |
+| `webui/test_page.sh` | The lists and markup of `webui/index.html` |
 | `tests/page_backend_test.py`, `tests/fake_engine.py` | The page's backend against a stand-in for PID 1. The stand-in also starts five example servers with their pages by hand |
 | `tests/differential.py`, `tests/start-script-v1.22.sh` | Runs the shell script of v1.22 and `warhost/` on the same cases and compares all they do |
 | `scripts/check_repo.sh` | The one check to run: XML, invariants, syntax, both test suites |
-| `scripts/lab.sh`, `tests/lab/`, `tests/ui/` | The test lab: one image, the real game server offline, the page in a real browser. `tests/lab/checks/` holds the checks, `tests/lab/page.py` and `tests/ui/page-object.mjs` everything that knows today's page. See `docs/TESTING.md` |
+| `scripts/lab.sh`, `tests/lab/`, `tests/ui/` | The test lab: one image, the real game server offline, the page in a real browser. `tests/lab/checks/` holds the checks, `tests/lab/page.py` everything that knows the page's addresses, `tests/ui/` still the page of v1.22. See `docs/TESTING.md` |
 | `scripts/print_template_fetch.sh` | Prints the Unraid terminal command that downloads the template (`--branch`, `--private`, `--clean`) |
 | `scripts/list_workshop_mods.py` | Reads the local Steam Workshop folder and diffs it with the README |
 | `scripts/extract_map_previews.py` | Copies map pictures from a local WARNO install into gitignored `webui/previews/` |
@@ -56,7 +58,7 @@ Unraid form (templates/warhost.xml)
 | `supervisor.py` | PID 1: puts the parts together and hands every event to one main thread |
 | `engine.py` | The state machine: stopped, starting, running, stopping, failed. Start reading here |
 | `updates.py` | When Steam is asked while the server runs, when it counts as empty, and how often it may restart for a mod |
-| `memory.py` | `warhost.json`: wanted state, pins, what is known of the mods, the restarts of the last day |
+| `memory.py` | `warhost.json`: wanted state, pins, what is known of the mods, the restarts of the last day, the other servers on the machine |
 | `control.py`, `desk.py` | The socket for the page, and what the page may ask |
 | `lobby.py`, `ini.py`, `catalog.py` | The lobby in Eugen's two files, one line of `variables.ini`, the lists in `webui/scenarios.json` |
 | `settings.py` | What a start makes of the settings folder: `prepare` reads and looks up, `publish` writes |

@@ -1,6 +1,6 @@
 # Testing
 
-Two layers. `sh scripts/check_repo.sh` takes a few minutes, needs no Docker, and checks the files, PID 1, and the page against fakes. In it, `tests/engine_test.py` and `tests/lobby_test.py` need less than two seconds and are the ones to run while working: the state machine, the guards for mod updates (24 hours, 6 a day, 2 minutes empty, 3 ends in 10 minutes) with a clock that is moved by hand, and Eugen's two lobby files. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page in a real browser.
+Two layers. `sh scripts/check_repo.sh` takes a few minutes, needs no Docker, and checks the files, PID 1, and the page against fakes. In it, `tests/engine_test.py` and `tests/lobby_test.py` need less than two seconds and are the ones to run while working: the state machine, the guards for mod updates (24 hours, 6 a day, 2 minutes empty, 3 ends in 10 minutes) with a clock that is moved by hand, and Eugen's two lobby files. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page over the network. The checks with a real browser, all named `ui-…`, still know the page of v1.22. Until the page of 1.30 and its `tests/ui` are there, the switch `BROWSER` in `tests/lab/checks/__init__.py` keeps them out of every suite, and each report names them.
 
 ## Run the lab
 
@@ -33,9 +33,9 @@ The lab touches only containers, volumes, and networks with the label `scope=war
 - **Save and restart:** the question first, then a new game process with the new settings and nothing left behind. Save alone leaves the match running. Stopping takes less than 10 seconds.
 - **Mods:** updates followed at every start and restart and, on an empty server, while it runs, a typed number kept, Steam away, one refused mod, eight known and eight new mods with a Steam that never answers.
 - **Upgrade and rollback:** a folder from v1.20 with a mod number that stopped moving, and back to v1.20.
-- **The page:** answers after dropped connections, runs without rights, never shows the login or the key.
-- **Five servers** side by side on one network, and what an idle server costs.
-- **In the browser:** loading, search and filters, picking a map, a map pack, match settings, Save, Save and restart with its question, an unreadable settings file, the last entry of every list by mouse wheel at four window sizes, accessibility with axe-core, screenshots at 1440 and 390 pixels.
+- **The page:** answers after dropped connections, runs without rights, never shows the login, the key or the password. Every command works from it. Sign-in, wrong tries, a changed password, foreign names, and changes from other websites.
+- **Five servers** side by side on one network, and what an idle server costs. They find each other, one sign-in opens all, and each can be stopped, started and changed from the page of another. One whose container is off, one with an older WARHOST, one with a password of its own.
+- **In the browser, when the switch is on:** loading, search and filters, picking a map, a map pack, match settings, Save, Save and restart with its question, an unreadable settings file, the last entry of every list by mouse wheel at four window sizes, accessibility with axe-core, screenshots at 1440 and 390 pixels.
 
 ## Known to be broken
 
@@ -105,7 +105,8 @@ The lab proves none of these: that Eugen accepts a key, that a real player can j
 
 - Checks live in `tests/lab/checks/`. Each says in one sentence what an owner gets. Describe what WARHOST does, not how, so that the check survives a rewrite.
 - Checks about starting, stopping, and mods ask PID 1 with `server.ask()`, as the page's user and over the page's socket, so they do not depend on the page. `python3 - state < tests/control_client.py` inside a container does the same by hand.
-- Only `tests/lab/page.py` knows the page's addresses and fields, and only `tests/ui/page-object.mjs` its elements and labels. A redesign changes those two files and leaves the flows alone. `page.py` keeps `OldPage` for the release that the upgrade checks start from.
+- Only `tests/lab/page.py` knows the page's addresses and fields, and only `tests/ui/page-object.mjs` its elements and labels. A redesign changes those two files and leaves the flows alone. After it, set `BROWSER` to `True`. Naming a check with `--only` runs it whatever the switch says. `page.py` keeps `OldPage` for the release that the upgrade checks start from.
+- Pages look for each other only on ports 11400 to 11409. `rig.neighbourhood()` gives servers there, every other server of the lab has a higher port.
 - If WARHOST asks Steam in another way than `wget` and `DepotDownloader`, teach `tests/lab/fakes/` and the class `Steam` in `tests/lab/rig.py`.
 - `tests/lab/fakes/game_stub.py` stands in for the game server where a check needs players. `stub-matches-real` fails when Eugen changes the status file.
 - After a rewrite, write the bugs in `tests/lab/prove.py` again for the new code.
