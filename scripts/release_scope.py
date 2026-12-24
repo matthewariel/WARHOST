@@ -43,11 +43,9 @@ EXACT = (
 # Copied into the image by the Dockerfile, or shown on the Unraid form.
 # These WebUI paths are tests, the catalog generator, or gitignored output.
 UNSHIPPED_WEBUI = (
-    "webui/test_page.sh",
     "webui/make_catalog.py",
 )
 UNSHIPPED_WEBUI_PREFIXES = (
-    "webui/previews/",
     "webui/run/",
 )
 
@@ -82,7 +80,7 @@ def is_worthy(path):
         return False
     if normal in UNSHIPPED_WEBUI:
         return False
-    if normal in ("webui/previews", "webui/run"):
+    if normal == "webui/run":
         return False
     for prefix in UNSHIPPED_WEBUI_PREFIXES:
         if normal.startswith(prefix):
@@ -166,9 +164,7 @@ def self_test():
         (["--names", "scripts/release_notes.py"], "skip"),
         (["--names", ".github/workflows/release.yml"], "skip"),
         (["--names", "ca_profile.xml", "icon.png"], "skip"),
-        (["--names", "webui/test_page.sh"], "skip"),
         (["--names", "webui/make_catalog.py"], "skip"),
-        (["--names", "webui/previews/hesse.webp"], "skip"),
         (["--names", "webui/../README.md"], "skip"),
         (["--names", "Dockerfile"], "release"),
         (["--names", ".dockerignore"], "release"),

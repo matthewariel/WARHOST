@@ -1,1182 +1,172 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-palette="signal" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WARHOST WebUI</title>
-<style>
-  :root {
-    color-scheme: dark;
-    --bg: #140e0e;
-    --header: #241214;
-    --text: #f3e6e4;
-    --muted: #c4a8a6;
-    --panel: #1c1214;
-    --line: #4a2a2e;
-    --input: #120c0d;
-    --accent: #8e242c;
-    --accent-strong: #c4454c;
-    --selected: #4a1c22;
-    --focus: #e07a76;
-  }
-  html { height: 100%; }
-  body {
-    margin: 0;
-    height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    font: 16px/1.4 sans-serif;
-    background: var(--bg);
-    color: var(--text);
-  }
-  header, main { box-sizing: border-box; padding: 16px; }
-  header { flex: none; background: var(--header); color: var(--text); border-bottom: 3px solid var(--accent-strong); }
-  h1 { font-size: 1.25rem; margin: 0 0 8px; }
-  .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
-  .game { font-size: 0.85rem; opacity: 0.8; }
-  .game:empty { display: none; }
-  .ports { display: flex; flex-wrap: wrap; gap: 6px 52px; margin: 0; }
-  .ports:empty { display: none; }
-  .port { display: inline-flex; align-items: baseline; gap: 8px; }
-  .port-label, .port-hint { color: var(--muted); }
-  .port b { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.03em; }
-  .port-hint { font-size: 0.9rem; }
-  .note, .hint, #detail-meta, #detail-id { color: var(--muted); }
-  .note { margin: 0; max-width: 70rem; }
-  main { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
-  #status { flex: none; min-height: 0; margin: 0; }
-  #status:not(:empty) { min-height: 1.4em; margin: 0 0 8px; }
-  .layout {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(16rem, 1.4fr) minmax(16rem, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    gap: 16px;
-    align-items: start;
-  }
-  section { box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); padding: 12px; }
-  .maps {
-    align-self: stretch;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: auto;
-  }
-  .layout > section:last-child {
-    align-self: start;
-    max-height: 100%;
-    overflow: auto;
-  }
-  h2 { font-size: 1rem; margin: 0 0 8px; }
-  #detail-name { margin: 0; line-height: 1.1; }
-  #detail-meta, #detail-id { margin: 0; line-height: 1.15; }
-  .section-band {
-    margin: 32px -12px 0;
-    padding: 0 12px 4px;
-    border-top: 3px solid var(--accent-strong);
-  }
-  .section-band > h2 {
-    margin: 0 -12px 8px;
-    padding: 8px 12px;
-    background: var(--header);
-    border-bottom: 1px solid var(--line);
-  }
-  label { display: block; margin: 10px 0 4px; }
-  .filters { display: grid; grid-template-columns: 1.4fr 0.8fr 0.8fr; gap: 8px; align-items: end; }
-  .filters label { margin-top: 0; }
-  .filters input[type="text"],
-  .filters select {
-    height: 2.375rem;
-  }
-  .filters select {
-    appearance: none;
-    background-color: var(--input);
-    background-image: linear-gradient(45deg, transparent 50%, var(--text) 50%), linear-gradient(135deg, var(--text) 50%, transparent 50%);
-    background-position: calc(100% - 16px) calc(50% - 1px), calc(100% - 11px) calc(50% - 1px);
-    background-size: 5px 5px, 5px 5px;
-    background-repeat: no-repeat;
-    padding-right: 1.8rem;
-  }
-  input, select, button { font: inherit; color: var(--text); }
-  input[type="text"], input[type="number"], select {
-    width: 100%;
-    box-sizing: border-box;
-    background: var(--input);
-    border: 1px solid var(--line);
-    padding: 6px 8px;
-  }
-  input:focus, select:focus, button:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
-  tbody tr { cursor: pointer; }
-  tbody tr.plain { cursor: default; }
-  tbody tr[aria-selected="true"] { background: var(--selected); }
-  .list { flex: 1 1 0; min-height: 8rem; overflow: auto; margin-top: 8px; }
-  #modded:not([hidden]) {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-height: 0;
-  }
-  #modded .list { flex: 1 1 0; min-height: 8rem; }
-  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-  .lobby-band { margin-top: -12px; }
-  .lobby-band > h2:first-child { margin-bottom: 16px; }
-  .lobby-band #detail-name {
-    margin: 20px 0 2px;
-    padding: 0;
-    background: none;
-    border: 0;
-    font-size: 1.15rem;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    border: 0;
-  }
-  .shot {
-    min-height: 8rem;
-    border: 1px dashed var(--line);
-    display: grid;
-    place-items: center;
-    color: var(--muted);
-    background: #100a0b;
-    overflow: hidden;
-  }
-  .shot img {
-    width: 100%;
-    height: auto;
-    max-height: 16rem;
-    object-fit: contain;
-    display: block;
-  }
-  .workshop {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px;
-    margin: 0 0 12px;
-  }
-  .mods { margin: 0; }
-  .mods label { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-  .mods input { width: auto; }
-  .mod-author { color: var(--muted); }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  .save-block { margin-top: 20px; display: grid; gap: 12px; }
-  .save-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
-  .save-row .actions { margin-top: 0; }
-  .save-note {
-    flex: 1 1 18rem;
-    margin: 0;
-    padding: 2px 0 2px 10px;
-    border-left: 3px solid var(--accent-strong);
-    color: var(--muted);
-    font-size: 0.92rem;
-  }
-  .confirm { margin: 0; padding: 12px; border: 1px solid var(--accent-strong); background: var(--header); }
-  .faction-select { position: relative; }
-  .faction-native {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    opacity: 0;
-    pointer-events: none;
-  }
-  .faction-button {
-    width: 100%;
-    box-sizing: border-box;
-    text-align: left;
-    background: var(--input);
-    border: 1px solid var(--line);
-    color: var(--text);
-    padding: 6px 1.8rem 6px 8px;
-    cursor: pointer;
-    position: relative;
-  }
-  .faction-button::after {
-    content: "";
-    position: absolute;
-    right: 11px;
-    top: 50%;
-    width: 0;
-    height: 0;
-    border-left: 5px solid transparent;
-    border-right: 5px solid transparent;
-    border-top: 6px solid var(--text);
-    transform: translateY(-30%);
-  }
-  .faction-menu {
-    position: absolute;
-    z-index: 3;
-    left: 0;
-    right: 0;
-    margin-top: 4px;
-    background: var(--input);
-    border: 1px solid var(--line);
-    padding: 4px 0;
-  }
-  .faction-option {
-    display: block;
-    width: 100%;
-    text-align: left;
-    background: transparent;
-    border: 0;
-    color: var(--text);
-    padding: 6px 8px;
-    cursor: pointer;
-  }
-  .faction-option[aria-selected="true"],
-  .faction-option:hover { background: var(--selected); }
-  .side-nato { color: #5eb3ff; font-weight: 700; }
-  .side-pact { color: #ff4d4d; font-weight: 700; }
-  button {
-    padding: 8px 12px;
-    background: var(--accent);
-    border: 1px solid var(--accent-strong);
-    cursor: pointer;
-  }
-  @media (max-width: 800px) {
-    html { height: auto; }
-    body { display: block; height: auto; overflow: visible; }
-    main { display: block; }
-    .layout, .shots, .filters, .workshop { grid-template-columns: 1fr; }
-    .layout { display: grid; grid-template-rows: auto; height: auto; }
-    .maps { display: block; overflow: visible; height: auto; }
-    .layout > section:last-child { max-height: none; overflow: visible; }
-    .list, #modded .list { max-height: 50vh; flex: none; min-height: 0; }
-    #modded:not([hidden]) { display: block; }
-  }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WARHOST</title>
+<link rel="icon" id="icon" type="image/svg+xml" href="/icons/default.svg">
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/themes.css">
+<link rel="stylesheet" href="/app.css">
+<link rel="preload" href="/scenarios.json" as="fetch" crossorigin>
+<link rel="preload" href="/maps/index.json" as="fetch" crossorigin>
+<link rel="preload" href="/fonts/encode-sans.woff2" as="font" type="font/woff2" crossorigin>
+<!-- Every script the page is made of, so that the browser asks for all of them at once. tests/page_files_test.py keeps the list right. -->
+<link rel="modulepreload" href="/js/actions.js">
+<link rel="modulepreload" href="/js/address.js">
+<link rel="modulepreload" href="/js/api.js">
+<link rel="modulepreload" href="/js/appearance.js">
+<link rel="modulepreload" href="/js/catalog.js">
+<link rel="modulepreload" href="/js/dom.js">
+<link rel="modulepreload" href="/js/drafts.js">
+<link rel="modulepreload" href="/js/large.js">
+<link rel="modulepreload" href="/js/mods.js">
+<link rel="modulepreload" href="/js/notices.js">
+<link rel="modulepreload" href="/js/plate.js">
+<link rel="modulepreload" href="/js/question.js">
+<link rel="modulepreload" href="/js/rules.js">
+<link rel="modulepreload" href="/js/savebar.js">
+<link rel="modulepreload" href="/js/servers.js">
+<link rel="modulepreload" href="/js/settings.js">
+<link rel="modulepreload" href="/js/sheet.js">
+<link rel="modulepreload" href="/js/signin.js">
+<link rel="modulepreload" href="/js/sketch.js">
+<link rel="modulepreload" href="/js/strip.js">
+<link rel="modulepreload" href="/js/tiles.js">
+<link rel="modulepreload" href="/js/wall.js">
+<link rel="modulepreload" href="/js/words.js">
+<script type="module" src="/js/main.js"></script>
 </head>
 <body>
-<header>
-  <div class="title">
-    <h1>WARHOST WebUI</h1>
-    <span id="game" class="game"></span>
-  </div>
-  <p id="ports" class="ports"></p>
-</header>
-<main>
-  <p id="status" role="status"></p>
-  <div class="layout">
-    <section class="maps">
-      <div class="workshop">
-        <div>
-          <h2>Steam Workshop Maps</h2>
-          <div id="mod-checks" class="mods"></div>
-        </div>
-        <div>
-          <h2>Full conversions and other mods</h2>
-          <div id="other-checks" class="mods"></div>
-        </div>
-      </div>
-      <h2>Map list (scenario ID list)</h2>
-      <div class="filters">
-        <div>
-          <label for="filter">Search</label>
-          <input id="filter" type="text" autocomplete="off" placeholder="Map name or scenario ID">
-        </div>
-        <div>
-          <label for="size">Size</label>
-          <select id="size">
-            <option value="">Any</option>
-            <option value="2">1v1</option>
-            <option value="4">2v2</option>
-            <option value="6">3v3</option>
-            <option value="8">4v4</option>
-            <option value="20">10v10</option>
-          </select>
-        </div>
-        <div>
-          <label for="mode">Combat rule</label>
-          <select id="mode">
-            <option value="">Any</option>
-            <option value="2">Conquest</option>
-            <option value="1">Destruction</option>
-          </select>
-        </div>
-      </div>
-      <div class="list">
-        <table>
-          <thead><tr><th>Map</th><th>Size</th><th>Rule</th></tr></thead>
-          <tbody id="base-rows"></tbody>
-        </table>
-      </div>
-      <div id="mod-notes"></div>
-      <div id="modded" class="section-band" hidden>
-        <h2 id="modded-title">Modded maps</h2>
-        <div id="pack-wrap">
-          <label for="pack">Workshop mod</label>
-          <select id="pack"></select>
-        </div>
-        <div class="list">
-          <table>
-            <thead><tr><th>Map</th><th>Size</th><th>Rule</th></tr></thead>
-            <tbody id="mod-rows"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-    <section>
-      <div class="section-band lobby-band">
-      <h2>Map and lobby settings</h2>
-      <label class="sr-only" for="setup">Setup</label>
-      <select id="setup">
-        <option value="pvp">PvP</option>
-        <option value="pve">PvE setup</option>
-      </select>
-      <h2 id="detail-name">Game parameters</h2>
-      <p id="detail-meta"></p>
-      <p id="detail-id"></p>
-      <div class="shots">
-        <div class="shot" id="shot-overview"><span>Scenic view</span></div>
-        <div class="shot" id="shot-preview"><span>Tactical zones</span></div>
-      </div>
-      <label for="serverName">Server name</label>
-      <input id="serverName" type="text" maxlength="64">
-      <label for="upkeep">Command and control</label>
-      <select id="upkeep"></select>
-      <label for="combatRule">Combat rules</label>
-      <select id="combatRule"></select>
-      <label for="gameType-button">Opposition</label>
-      <div class="faction-select">
-        <select id="gameType" class="faction-native" tabindex="-1" aria-hidden="true"></select>
-        <button type="button" id="gameType-button" class="faction-button" aria-haspopup="listbox" aria-expanded="false" aria-controls="gameType-menu"><span class="faction-value"></span></button>
-        <div id="gameType-menu" class="faction-menu" role="listbox" hidden></div>
-      </div>
-      <label for="initMoney">Starting resources</label>
-      <select id="initMoney"></select>
-      <label for="incomeRate">Income rate factor</label>
-      <select id="incomeRate"></select>
-      <label for="scoreLimit">Score limit</label>
-      <select id="scoreLimit"></select>
-      <label for="timeLimit">Time limit</label>
-      <select id="timeLimit"></select>
-      </div>
-      <div id="pvp-slots" class="section-band">
-      <h2>Player and team settings</h2>
-      <label for="players">Max players</label>
-      <input id="players" type="number" min="1" max="20" step="1" inputmode="numeric">
-      <label for="team">Team size</label>
-      <input id="team" type="number" min="1" max="20" step="1" inputmode="numeric">
-      <label for="minPlayers">Minimum players</label>
-      <input id="minPlayers" type="number" min="1" max="20" step="1" inputmode="numeric">
-      </div>
-      <div id="pve-setup" hidden>
-        <label for="humanSide">Humans play as</label>
-        <select id="humanSide"></select>
-        <label for="humans">Human players</label>
-        <input id="humans" type="number" min="1" max="19" step="1" inputmode="numeric" value="2">
-        <label for="ai">AI opponents</label>
-        <input id="ai" type="number" min="1" max="19" step="1" inputmode="numeric" value="2">
-        <p id="pve-note" class="hint">Eugen documents one team cap, so the human side can fill up to that cap until the slots are full. A larger AI side has not been confirmed on a running server.</p>
-        <h2>AI decks</h2>
-        <p class="hint">The AI picks one of these decks at random. Difficulty is 1, the easiest, through 6, the hardest. Paste a deck code from the game.</p>
-        <div id="deck-rows"></div>
-        <button id="add-deck" type="button">Add deck</button>
-      </div>
-      <div class="save-block">
-        <div class="save-row">
-          <div class="actions">
-            <button id="save" type="button">Save</button>
-            <button id="restart" type="button">Save and restart</button>
-          </div>
-          <p class="save-note">Save leaves the current match running (applied on the next restart or match). Save and restart immediately restarts the server to apply the new settings. If this page cannot restart the container, restart it in Unraid.</p>
-        </div>
-        <div id="confirm-box" class="confirm" hidden>
-          <p id="confirm-text"></p>
-          <div class="actions">
-            <button id="confirm-yes" type="button">Restart</button>
-            <button id="confirm-no" type="button">Cancel</button>
-          </div>
-        </div>
-      </div>
-    </section>
-  </div>
+<noscript><p class="waiting">This page needs JavaScript.</p></noscript>
+<!-- Symbols, used by name everywhere. -->
+<svg class="defs" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="g-stopped" viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13"/></symbol>
+    <symbol id="g-starting" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" stroke-dasharray="4 3.85"/></symbol>
+    <symbol id="g-stopping" viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" stroke-dasharray="3.4 3.1"/></symbol>
+    <symbol id="g-lobby" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/></symbol>
+    <symbol id="g-match" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3.2" fill="currentColor"/></symbol>
+    <symbol id="g-drain" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M7.5 7.5h5v5h-5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="g-problem" viewBox="0 0 20 20"><path d="M10 2.5L18.5 17.5H1.5Z M10 8v5 M10 14.6v1.4"/></symbol>
+    <symbol id="g-away" viewBox="0 0 20 20"><path d="M3.500 6h13v10.500h-13z M2 18L18 2"/></symbol>
+    <symbol id="g-info" viewBox="0 0 20 20"><path d="M2.5 2.5h15v15h-15z M10 9v5.5 M10 5.400v1.8"/></symbol>
+    <symbol id="g-conq" viewBox="0 0 16 16"><path d="M8 1.5l5.8 3.3v6.4L8 14.5l-5.8-3.3V4.8Z M4 12L12.5 3.5 M3 8L8 3 M8 13L13 8"/></symbol>
+    <symbol id="g-dest" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke-width="2.6"/></symbol>
+    <symbol id="g-play" viewBox="0 0 12 12"><path d="M2 .5L11.500 6 2 11.500Z"/></symbol>
+    <symbol id="g-stop" viewBox="0 0 12 12"><path d="M1 1h10v10H1z"/></symbol>
+    <symbol id="g-up" viewBox="0 0 16 16"><path d="M2.500 10.500L8 5l5.500 5.500"/></symbol>
+    <symbol id="g-large" viewBox="0 0 12 12"><path d="M7 1h4v4M5 11H1V7M11 1L7 5M1 11l4-4"/></symbol>
+    <symbol id="g-tick" viewBox="0 0 16 16"><path d="M2.500 8.500l3.800 3.800L13.500 4"/></symbol>
+    <symbol id="g-older" viewBox="0 0 20 20"><path d="M10 17V4.500 M4.500 10L10 4.500l5.500 5.500"/></symbol>
+    <symbol id="g-locked" viewBox="0 0 20 20"><path d="M3.500 9h13v8.500h-13z M6.500 9V6.500a3.500 3.500 0 0 1 7 0V9"/></symbol>
+    <symbol id="g-silent" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" stroke-dasharray="2.4 2.312"/><path d="M10 6v5 M10 12.600v1.700"/></symbol>
+    <symbol id="g-asking" viewBox="0 0 20 20"><path d="M3 10h2.500 M8.750 10h2.500 M14.500 10H17"/></symbol>
+    <symbol id="wordmark" viewBox="0 -1.200 589.640 102.400"><path d="M14.46 100 0 0H28.88L35.17 69.3H36.59L45.67 0H77.39L86.76 69.3H88.17L93.58 0H122.33L107.78 100H69.65L61.78 42.59H60.46L52.59 100ZM117.83 100 139.55 0H181.02L202.73 100H173.76L170.96 83.73H148.92L146.17 100ZM152.95 62.05H166.87L160.45 24.63H159.32ZM207.23 100V0H249.71Q258.9 0 264.52 2.13Q270.14 4.26 272.96 8.54Q275.79 12.82 276.74 19.05Q277.69 25.28 277.69 33.52Q277.69 40.17 277.03 45.72Q276.37 51.27 274.27 55.48Q272.17 59.7 267.98 62.55L279.96 100H250.2L240.42 62.88L245.31 66.19Q244.42 66.74 243.36 66.87Q242.3 66.99 240.2 66.99H236.22V100ZM236.22 45.67H240.93Q243.61 45.67 245.17 45.27Q246.74 44.87 247.48 43.69Q248.21 42.51 248.41 40.13Q248.61 37.74 248.61 33.92Q248.61 29.97 248.46 27.65Q248.32 25.34 247.63 24.18Q246.95 23.02 245.36 22.61Q243.77 22.2 240.88 22.2H236.22ZM286.46 0h21.5v100h-21.5zM344.96 0h21.5v100h-21.5zM307.56 25.5h37.8v13h-37.8zM329.96 28.9v6.2h11v-6.2zM307.56 43.5h37.8v13h-37.8zM329.96 46.9v6.2h11v-6.2zM307.56 61.5h37.8v13h-37.8zM329.96 64.9v6.2h11v-6.2zM409.76 101.16Q399.51 101.16 392.78 99.94Q386.05 98.71 382.05 95.55Q378.05 92.38 376.08 86.61Q374.12 80.84 373.54 71.86Q372.96 62.89 372.96 50Q372.96 37.11 373.54 28.14Q374.12 19.16 376.08 13.39Q378.05 7.62 382.05 4.45Q386.05 1.29 392.78 0.06Q399.51 -1.16 409.76 -1.16Q420.01 -1.16 426.79 0.06Q433.56 1.29 437.59 4.45Q441.61 7.62 443.56 13.39Q445.5 19.16 446.1 28.14Q446.7 37.11 446.7 50Q446.7 62.89 446.1 71.86Q445.5 80.84 443.56 86.61Q441.61 92.38 437.59 95.55Q433.56 98.71 426.79 99.94Q420.01 101.16 409.76 101.16ZM409.76 78.66Q412.07 78.66 413.52 78.32Q414.97 77.98 415.83 76.63Q416.68 75.27 417.03 72.25Q417.37 69.23 417.47 63.82Q417.57 58.41 417.57 50Q417.57 41.59 417.47 36.18Q417.37 30.77 417.03 27.75Q416.68 24.73 415.83 23.37Q414.97 22.02 413.52 21.68Q412.07 21.34 409.76 21.34Q407.45 21.34 406 21.68Q404.55 22.02 403.77 23.37Q402.98 24.73 402.61 27.75Q402.24 30.77 402.17 36.18Q402.1 41.59 402.1 50Q402.1 58.41 402.17 63.82Q402.24 69.23 402.61 72.25Q402.98 75.27 403.77 76.63Q404.55 77.98 406 78.32Q407.45 78.66 409.76 78.66ZM485.51 101.16Q480.47 101.16 474.7 100.8Q468.92 100.44 463.49 99.81Q458.06 99.18 453.96 98.45V77.48Q458.78 77.83 463.01 78.14Q467.24 78.46 470.79 78.56Q474.35 78.66 476.8 78.66Q481.03 78.66 483.75 78.44Q486.48 78.22 487.4 77.22Q488.03 76.54 488.32 75.77Q488.61 74.99 488.73 73.74Q488.85 72.49 488.85 70.81Q488.85 68.08 488.51 66.49Q488.17 64.91 487.14 64.03Q486.11 63.14 483.96 62.61Q481.81 62.08 478.28 61.5L464.25 59.23Q460.68 58.65 458.28 56.43Q455.89 54.22 454.4 50.5Q452.92 46.78 452.31 41.51Q451.7 36.24 451.7 29.6Q451.7 19.53 454.34 13.4Q456.97 7.28 461.63 4.13Q466.29 0.98 472.43 -0.09Q478.58 -1.16 485.75 -1.16Q491.2 -1.16 496.41 -0.73Q501.63 -0.29 506.11 0.32Q510.6 0.92 513.45 1.61V22.57Q510.28 22.13 506.57 21.86Q502.85 21.59 499.06 21.47Q495.27 21.34 491.64 21.34Q488.06 21.34 485.88 21.49Q483.7 21.63 482.54 22.55Q481.47 23.37 481.05 24.78Q480.64 26.2 480.64 28.73Q480.64 31.57 480.98 33.16Q481.32 34.74 482.74 35.44Q484.16 36.13 487.29 36.72L499.57 38.7Q503.07 39.23 505.91 40.34Q508.74 41.45 511.09 43.56Q513.43 45.66 515.15 49.6Q516.07 51.53 516.63 54.24Q517.2 56.96 517.49 60.25Q517.79 63.53 517.79 67.59Q517.79 75.44 516.62 81.17Q515.46 86.91 512.97 90.73Q510.49 94.55 506.67 96.85Q502.86 99.16 497.59 100.16Q492.32 101.16 485.51 101.16ZM540.65 100V23.44H520.79V0H589.64V23.44H569.73V100Z"/></symbol>
+  </defs>
+</svg>
+
+<main id="gate" class="gate on-sheet" hidden>
+  <svg id="gate-map" class="map cover s1" viewBox="0 0 192 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"></svg>
+  <form id="gate-form" novalidate>
+    <div><h1><svg class="wordmark" role="img" aria-label="WARHOST"><use href="#wordmark"/></svg></h1><p class="small" id="gate-line"></p></div>
+    <div>
+      <label class="field-label" for="pw">Password</label>
+      <div class="row"><input class="text" id="pw" type="password" autocomplete="current-password" aria-describedby="pw-err"><button class="btn" type="submit">Sign in</button></div>
+      <p class="err" id="pw-err" role="alert"></p>
+    </div>
+    <div class="small"><p>One sign-in covers all your WARHOST servers on this machine for 30 days.</p><p id="gate-kept" hidden></p></div>
+  </form>
 </main>
-<script>
-const MENUS = {
-  upkeep: [[0, "0 %"], [5, "5 %"], [7, "7 %"]],
-  combatRule: [[2, "Conquest"], [1, "Destruction"]],
-  gameType: [[0, "NATO vs PACT"], [1, "NATO vs NATO"], [2, "PACT vs PACT"]],
-  initMoney: [500, 750, 1000, 1500, 2000, 2500, 3000].map((n) => [n, n + " PTS"]),
-  incomeRate: [[0, "None"], [1, "x0.5"], [2, "x0.75"], [3, "x1"], [4, "x1.5"], [5, "x2"]],
-  scoreLimit: [1000, 2000, 4000].map((n) => [n, n + " PTS"]),
-  timeLimit: [[1200, "20 min"], [1800, "30 min"], [2400, "40 min"], [3600, "60 min"], [0, "No time limit"]]
-};
-const EXTRA = { gameType: "PACT vs NATO", initMoney: " PTS", timeLimit: " sec", upkeep: " %", scoreLimit: " PTS", incomeRate: "" };
-const SIZES = { 2: "1v1", 4: "2v2", 6: "3v3", 8: "4v4", 20: "10v10" };
-let catalog = [];
-let extraMods = [];
-let previews = {};
-let selected = "";
-let decks = { "0": [], "1": [] };
-let modList = "";
-let modTags = "";
-let packChoice = "";
 
-function ruleName(rule) { return Number(rule) === 1 ? "Destruction" : "Conquest"; }
+<div id="app">
+  <header class="top">
+    <p class="brand"><svg class="wordmark" role="img" aria-label="WARHOST"><use href="#wordmark"/></svg><span id="wh-version"></span><span class="count" id="wh-count"></span></p>
+    <div class="top-actions">
+      <button class="link" id="look-open" type="button" aria-expanded="false" aria-controls="look">Appearance</button>
+      <button class="link" id="signout" type="button" hidden>Sign out</button>
+    </div>
+    <section class="look" id="look" aria-label="Appearance" hidden>
+      <fieldset><legend>Light or dark</legend><div class="seg" id="look-light"></div></fieldset>
+      <fieldset><legend>Theme</legend><div class="palettes" id="look-pal"></div></fieldset>
+    </section>
+  </header>
 
-function sizeLabel(players) { return SIZES[players] || (players + " players"); }
+  <div class="head" id="head" hidden>
+    <nav id="servers" aria-label="Your servers"><ul class="tiles" id="tiles"></ul></nav>
+    <section class="strip" id="strip" aria-label="Server status">
+      <div class="strip-in">
+        <button class="all-five" id="all-five" type="button"><svg class="glyph" aria-hidden="true" focusable="false"><use href="#g-up"/></svg><span id="all-word"></span><span class="sr"> servers</span></button>
+        <h1 id="srv-name" tabindex="-1"></h1>
+        <div class="cell c-state"><span class="state" id="srv-state"></span><small id="srv-state-sub"></small></div>
+        <div class="cell c-seats" id="srv-seats"></div>
+        <div class="cell c-map"><small id="srv-map-l"></small><strong id="srv-map"></strong></div>
+        <div class="acts-main" id="acts-main"></div>
+        <div class="drain-row" id="drain-row" hidden><span id="drain-n"></span><button class="quiet" type="button" id="stop-now-s">Stop now</button></div>
+      </div>
+    </section>
+    <section class="ask" id="ask" aria-labelledby="ask-title" hidden></section>
+  </div>
 
-function layoutNote(size) {
-  const text = String(size || "").toLowerCase();
-  const notes = [];
-  if (text.includes("no sidespawn")) notes.push("no sidespawn");
-  if (text.includes("duel")) notes.push("duel");
-  if (text.includes("training")) notes.push("training");
-  if (text.includes("assault")) notes.push("assault");
-  if (text.includes("6p")) notes.push("6P");
-  if (text.includes("land & sea") || text.includes("land and sea")) notes.push("land & sea");
-  return notes.join(", ");
-}
+  <main>
+    <p class="waiting" id="waiting" hidden>WARHOST does not answer yet. This page keeps trying.</p>
+    <div class="slips" id="slips"></div>
+    <div class="room" id="room" hidden>
+      <section class="plate" id="plate" aria-labelledby="plate-title">
+        <div class="print on-sheet">
+          <div class="plate-top"><h2 id="plate-title"></h2><span class="now" id="plate-now"></span></div>
+          <button class="enlarge" id="enlarge" type="button"><span id="plate-map"></span><span class="tag"><svg class="glyph" aria-hidden="true" focusable="false"><use href="#g-large"/></svg><span class="tag-t">Larger</span></span></button>
+          <div><p class="plate-name" id="plate-name"></p><p class="plate-meta"><span id="plate-meta"></span><span class="series" id="plate-series"></span></p>
+            <p class="plate-zones" id="plate-zones" hidden></p><label class="switch" id="plate-zsw"><input type="checkbox" role="switch" id="zones-on" checked><span class="sl" aria-hidden="true"></span><span><span class="sr">Show </span><span id="plate-zn"></span></span></label></div>
+          <button class="link facts-toggle" id="facts-toggle" type="button" aria-expanded="false" aria-controls="facts">More<span class="sr">: port, versions and restart</span></button>
+        </div>
+        <div class="plate-foot">
+          <div id="plate-memos"></div>
+          <dl class="facts" id="facts"></dl>
+          <div class="plate-restart"><button class="btn" id="restart-plain" type="button">Restart this server</button></div>
+        </div>
+      </section>
 
-function sizeText(scenario) {
-  const note = layoutNote(scenario.size);
-  const label = sizeLabel(scenario.players);
-  return note ? label + " · " + note : label;
-}
+      <section class="shut" id="shut" aria-labelledby="shut-title" hidden></section>
+      <div class="table" id="table">
+        <div class="tabs" role="tablist" aria-label="What to change">
+          <button class="tab" role="tab" type="button" id="tab-maps" aria-controls="view-maps">Maps</button>
+          <button class="tab" role="tab" type="button" id="tab-mods" aria-controls="view-mods">Mods</button>
+          <button class="tab" role="tab" type="button" id="tab-rules" aria-controls="view-rules">Match rules</button>
+        </div>
 
-function packId(group) {
-  if (!group.modList) return "";
-  return group.modList.split("/")[0];
-}
+        <section id="view-maps" role="tabpanel" aria-labelledby="tab-maps">
+          <form class="filters" id="filters" role="search" aria-label="Find a map">
+            <div class="f-search"><label class="field-label" for="q">Search maps</label><input class="text" id="q" type="search" placeholder="Map or pack name" autocomplete="off"></div>
+            <div class="f-size" role="radiogroup" aria-labelledby="l-size"><span class="field-label" id="l-size">Size</span><div class="seg" id="f-size"></div></div>
+            <div class="f-rule" role="radiogroup" aria-labelledby="l-rule"><span class="field-label" id="l-rule">Rule</span><div class="seg" id="f-rule"></div></div>
+            <div class="packs" id="f-packs" role="radiogroup" aria-label="Where the map comes from"></div>
+            <div class="pack-select"><label class="field-label" for="f-src">From</label><select class="text" id="f-src"></select></div>
+          </form>
+          <div class="wall-box">
+          <p class="found" id="found"><span><strong id="found-n"></strong> <span id="found-w"></span></span><button class="link" id="clear" type="button" hidden>Clear filters</button><span class="key" id="wall-key"></span></p>
+          <p class="sr" id="wall-help">Use the arrow keys to move between maps and Enter to pick one.</p>
+          <div id="wall"></div>
+          </div>
+          <div class="none" id="none" hidden><p id="none-text"></p><button class="btn" id="none-clear" type="button">Clear filters</button></div>
+        </section>
 
-function enabledIds() {
-  if (!modList) return [];
-  return modList.split("-").map((part) => part.split("/")[0]).filter((id) => /^[0-9]+$/.test(id));
-}
+        <section id="view-mods" role="tabpanel" aria-labelledby="tab-mods" hidden>
+          <div class="ledger mods"><div class="l-head"><h3>Map packs<span>Add maps</span></h3><div class="heads" aria-hidden="true"><span>Running</span><span>Latest</span><span>Built for</span></div></div><div id="mods-maps"></div></div>
+          <div class="ledger mods"><div class="l-head"><h3>Gameplay mods<span>Change units and rules</span></h3><div class="heads" aria-hidden="true"><span>Running</span><span>Latest</span><span>Built for</span></div></div><div id="mods-play"></div></div>
+          <p class="calm mods-checked" id="mods-checked"></p>
+        </section>
 
-function mapPackMods() {
-  const mods = [];
-  catalog.forEach((group) => {
-    const id = packId(group);
-    if (!id) return;
-    mods.push({ id: id, name: group.name, author: group.author || "" });
-  });
-  return mods;
-}
+        <section id="view-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+          <form id="rules" novalidate></form>
+        </section>
+      </div>
+    </div>
+  </main>
 
-function otherMods() {
-  const mods = [];
-  extraMods.forEach((mod) => {
-    if (!mod.id) return;
-    mods.push({ id: String(mod.id), name: mod.name, author: mod.author || "" });
-  });
-  return mods;
-}
-
-function creditText(author) {
-  const text = String(author || "").trim();
-  return text ? "by " + text : "";
-}
-
-function fillChecks(box, known, unknownIds) {
-  const enabled = enabledIds();
-  const extra = new Set(unknownIds);
-  const rows = [];
-  enabled.forEach((id) => {
-    const found = known.find((mod) => mod.id === id);
-    if (!found && !extra.has(id)) return;
-    rows.push({
-      id: id,
-      name: found ? found.name : "Workshop id " + id,
-      author: found ? found.author : ""
-    });
-  });
-  known.forEach((mod) => {
-    if (enabled.indexOf(mod.id) === -1) rows.push(mod);
-  });
-  box.replaceChildren();
-  rows.forEach((row) => {
-    const label = document.createElement("label");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.value = row.id;
-    input.checked = enabled.indexOf(row.id) !== -1;
-    const name = document.createElement("span");
-    name.className = "mod-name";
-    name.textContent = row.name;
-    label.append(input, name);
-    const credit = creditText(row.author);
-    if (credit) {
-      const author = document.createElement("span");
-      author.className = "mod-author";
-      author.textContent = credit;
-      label.append(author);
-    }
-    box.appendChild(label);
-  });
-}
-
-function renderChecks() {
-  const packs = mapPackMods();
-  const others = otherMods();
-  const known = new Set(packs.concat(others).map((mod) => mod.id));
-  const unknown = enabledIds().filter((id) => !known.has(id));
-  fillChecks(document.getElementById("mod-checks"), packs, []);
-  fillChecks(document.getElementById("other-checks"), others, unknown);
-}
-
-function fillSelect(id, current) {
-  const select = document.getElementById(id);
-  select.replaceChildren();
-  const rows = MENUS[id].map(([value, label]) => [value, label]);
-  const currentNumber = Number(current);
-  const seen = rows.some(([value]) => Number(value) === currentNumber);
-  if (!seen && current !== undefined && current !== "") {
-    const extra = [current, String(current) + (EXTRA[id] || "")];
-    const index = id === "initMoney" && Number.isFinite(currentNumber)
-      ? rows.findIndex(([value]) => Number(value) > currentNumber)
-      : -1;
-    if (index === -1) rows.push(extra);
-    else rows.splice(index, 0, extra);
-  }
-  rows.forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = String(value);
-    option.textContent = label;
-    select.appendChild(option);
-  });
-  select.value = String(current);
-  if (id === "gameType") paintFactionSelect();
-}
-
-function factionParts(text) {
-  const frag = document.createDocumentFragment();
-  String(text).split(/(NATO|PACT)/).forEach((part) => {
-    if (part === "NATO" || part === "PACT") {
-      const side = document.createElement("span");
-      side.className = part === "NATO" ? "side-nato" : "side-pact";
-      side.textContent = part;
-      frag.appendChild(side);
-    } else if (part) {
-      frag.appendChild(document.createTextNode(part));
-    }
-  });
-  return frag;
-}
-
-function closeFactionMenu() {
-  const menu = document.getElementById("gameType-menu");
-  const button = document.getElementById("gameType-button");
-  menu.hidden = true;
-  button.setAttribute("aria-expanded", "false");
-}
-
-function paintFactionSelect() {
-  const select = document.getElementById("gameType");
-  const chosen = select.options[select.selectedIndex];
-  const value = document.querySelector("#gameType-button .faction-value");
-  const menu = document.getElementById("gameType-menu");
-  value.replaceChildren(factionParts(chosen ? chosen.textContent : ""));
-  menu.replaceChildren();
-  Array.from(select.options).forEach((option) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "faction-option";
-    item.setAttribute("role", "option");
-    item.setAttribute("aria-selected", option.selected ? "true" : "false");
-    item.appendChild(factionParts(option.textContent));
-    item.addEventListener("click", () => {
-      select.value = option.value;
-      select.dispatchEvent(new Event("change"));
-      closeFactionMenu();
-      paintFactionSelect();
-    });
-    menu.appendChild(item);
-  });
-}
-
-function lockCombatRule(rule) {
-  const select = document.getElementById("combatRule");
-  select.replaceChildren();
-  const option = document.createElement("option");
-  option.value = String(rule);
-  option.textContent = ruleName(rule);
-  select.appendChild(option);
-  select.value = String(rule);
-  select.disabled = true;
-}
-
-function unlockCombatRule() {
-  const select = document.getElementById("combatRule");
-  const current = select.value;
-  select.disabled = false;
-  fillSelect("combatRule", current);
-}
-
-function findScenario(id) {
-  for (const group of catalog) {
-    for (const scenario of group.scenarios) {
-      if (scenario.id === id) return { group, scenario };
-    }
-  }
-  return null;
-}
-
-function matches(scenario, group) {
-  const needle = document.getElementById("filter").value.trim().toLowerCase();
-  const size = document.getElementById("size").value;
-  const mode = document.getElementById("mode").value;
-  if (size && String(scenario.players) !== size) return false;
-  if (mode && String(scenario.rule) !== mode) return false;
-  if (!needle) return true;
-  const hay = [scenario.name, scenario.id, scenario.size, group.name, ruleName(scenario.rule), sizeText(scenario)].join(" ").toLowerCase();
-  return hay.includes(needle);
-}
-
-function fillTable(body, groups) {
-  body.replaceChildren();
-  let count = 0;
-  groups.forEach((group) => {
-    group.scenarios.filter((scenario) => matches(scenario, group)).forEach((scenario) => {
-      count += 1;
-      const row = document.createElement("tr");
-      row.dataset.id = scenario.id;
-      row.setAttribute("aria-selected", scenario.id === selected ? "true" : "false");
-      [scenario.name, sizeText(scenario), ruleName(scenario.rule)].forEach((text) => {
-        const cell = document.createElement("td");
-        cell.textContent = text;
-        row.appendChild(cell);
-      });
-      row.addEventListener("click", () => {
-        showDetail(scenario.id);
-        const limits = presetLimits(scenario);
-        setLimits(limits.players, limits.team, limits.minPlayers);
-        if (document.getElementById("setup").value === "pve") {
-          document.getElementById("humans").value = String(limits.team);
-          document.getElementById("ai").value = String(limits.team);
-          updatePveNote();
-        }
-      });
-      body.appendChild(row);
-    });
-  });
-  if (!count) {
-    const row = document.createElement("tr");
-    row.className = "plain";
-    const cell = document.createElement("td");
-    cell.colSpan = 3;
-    cell.textContent = "No maps match.";
-    row.appendChild(cell);
-    body.appendChild(row);
-  }
-}
-
-function markSelected() {
-  document.querySelectorAll("#base-rows tr, #mod-rows tr").forEach((row) => {
-    if (!row.dataset.id) return;
-    row.setAttribute("aria-selected", row.dataset.id === selected ? "true" : "false");
-  });
-}
-
-function setLimits(players, team, minPlayers) {
-  document.getElementById("players").value = String(players);
-  document.getElementById("team").value = String(team);
-  document.getElementById("minPlayers").value = String(minPlayers);
-}
-
-function sideChoices() {
-  const gameType = document.getElementById("gameType").value;
-  if (gameType === "0") return [[1, "NATO"], [2, "PACT"]];
-  if (gameType === "3") return [[1, "PACT"], [2, "NATO"]];
-  return [[1, "Side 1"], [2, "Side 2"]];
-}
-
-function fillHumanSide(current) {
-  const select = document.getElementById("humanSide");
-  const chosen = current === undefined ? select.value : String(current);
-  select.replaceChildren();
-  sideChoices().forEach((pair) => {
-    const option = document.createElement("option");
-    option.value = String(pair[0]);
-    option.textContent = pair[1];
-    select.appendChild(option);
-  });
-  select.value = chosen === "2" ? "2" : "1";
-}
-
-function aiDeckKey() {
-  return document.getElementById("humanSide").value === "2" ? "0" : "1";
-}
-
-function copyDecks(source) {
-  const next = { "0": [], "1": [] };
-  ["0", "1"].forEach((side) => {
-    const rows = source && Array.isArray(source[side]) ? source[side] : [];
-    next[side] = rows.map((row) => ({
-      name: row && row.name ? String(row.name) : "",
-      deckContent: row && row.deckContent ? String(row.deckContent) : "",
-      iaLevel: row && row.iaLevel ? Number(row.iaLevel) : 1
-    }));
-  });
-  return next;
-}
-
-function updatePveNote() {
-  const note = document.getElementById("pve-note");
-  const warning = "Eugen documents one team cap, so the human side can fill up to that cap until the slots are full. A larger AI side has not been confirmed on a running server.";
-  const humans = Number(document.getElementById("humans").value);
-  const ai = Number(document.getElementById("ai").value);
-  if (!Number.isInteger(humans) || !Number.isInteger(ai) || humans < 1 || ai < 1) {
-    note.textContent = warning;
-    return;
-  }
-  const slots = humans + ai;
-  const cap = Math.max(humans, ai);
-  const diff = Math.abs(humans - ai);
-  note.textContent = slots + " slots, team cap " + cap + ", difference " + diff + ". " + warning;
-}
-
-function renderDecks() {
-  const body = document.getElementById("deck-rows");
-  const key = aiDeckKey();
-  body.replaceChildren();
-  decks[key].forEach((deck, index) => {
-    const row = document.createElement("div");
-    row.className = "deck";
-    const nameLabel = document.createElement("label");
-    nameLabel.textContent = "Deck name";
-    const name = document.createElement("input");
-    name.type = "text";
-    name.maxLength = 64;
-    name.value = deck.name;
-    name.addEventListener("input", () => {
-      decks[key][index].name = name.value;
-    });
-    const codeLabel = document.createElement("label");
-    codeLabel.textContent = "Deck code";
-    const code = document.createElement("input");
-    code.type = "text";
-    code.maxLength = 2000;
-    code.value = deck.deckContent;
-    code.addEventListener("input", () => {
-      decks[key][index].deckContent = code.value;
-    });
-    const levelLabel = document.createElement("label");
-    levelLabel.textContent = "Difficulty";
-    const level = document.createElement("select");
-    [[1, "1, easiest"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6, hardest"]].forEach((pair) => {
-      const option = document.createElement("option");
-      option.value = String(pair[0]);
-      option.textContent = pair[1];
-      level.appendChild(option);
-    });
-    level.value = String(deck.iaLevel || 1);
-    level.addEventListener("change", () => {
-      decks[key][index].iaLevel = Number(level.value);
-    });
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = "Remove deck";
-    remove.addEventListener("click", () => {
-      decks[key].splice(index, 1);
-      renderDecks();
-    });
-    row.append(nameLabel, name, codeLabel, code, levelLabel, level, remove);
-    body.appendChild(row);
-  });
-  updatePveNote();
-}
-
-function showSetup() {
-  const pve = document.getElementById("setup").value === "pve";
-  document.getElementById("pvp-slots").hidden = pve;
-  document.getElementById("pve-setup").hidden = !pve;
-  if (pve) {
-    fillHumanSide();
-    renderDecks();
-  }
-}
-
-function presetLimits(scenario) {
-  const players = Number(scenario.players);
-  const team = Number(scenario.team);
-  return { players: players, team: team, minPlayers: players };
-}
-
-function previewStem(id) {
-  let best = "";
-  Object.keys(previews).forEach((stem) => {
-    if ((id === stem || id.startsWith(stem + "_")) && stem.length > best.length) best = stem;
-  });
-  return best;
-}
-
-function showShot(elementId, label, src) {
-  const box = document.getElementById(elementId);
-  box.replaceChildren();
-  if (!src) {
-    const span = document.createElement("span");
-    span.textContent = label;
-    box.appendChild(span);
-    return;
-  }
-  const img = document.createElement("img");
-  img.alt = label;
-  img.src = src;
-  img.addEventListener("error", () => showShot(elementId, label, ""));
-  box.appendChild(img);
-}
-
-function showShots(id) {
-  const stem = previewStem(id);
-  const record = stem ? previews[stem] || {} : {};
-  const overview = record.overview ? "/previews/" + encodeURIComponent(stem) + "/" + record.overview : "";
-  const preview = record.preview ? "/previews/" + encodeURIComponent(stem) + "/" + record.preview : "";
-  showShot("shot-overview", "Scenic view", overview);
-  showShot("shot-preview", "Tactical zones", preview);
-}
-
-function showDetail(id) {
-  selected = id;
-  const found = findScenario(id);
-  const name = document.getElementById("detail-name");
-  const meta = document.getElementById("detail-meta");
-  const scenarioLine = document.getElementById("detail-id");
-  if (!found) {
-    name.textContent = id || "Game parameters";
-    meta.textContent = id ? "This saved map is not in the map list." : "";
-    scenarioLine.textContent = id ? "Scenario ID: " + id : "";
-    unlockCombatRule();
-  } else {
-    name.textContent = found.scenario.name;
-    meta.textContent = ruleName(found.scenario.rule) + " · " + sizeText(found.scenario) + " · " + found.scenario.players + " players · " + found.group.name;
-    scenarioLine.textContent = "Scenario ID: " + found.scenario.id;
-    lockCombatRule(found.scenario.rule);
-  }
-  showShots(id);
-  markSelected();
-}
-
-function enabledPacks() {
-  const ids = new Set(enabledIds());
-  return catalog.filter((group) => {
-    const id = packId(group);
-    return id && ids.has(id);
-  });
-}
-
-function renderNotes() {
-  const notes = document.getElementById("mod-notes");
-  notes.replaceChildren();
-  const known = new Set(catalog.map(packId).filter(Boolean));
-  enabledIds().filter((id) => !known.has(id)).forEach((id) => {
-    const line = document.createElement("p");
-    line.className = "hint";
-    line.textContent = "Workshop id " + id + " has no maps in this list.";
-    notes.appendChild(line);
-  });
-  if (!enabledIds().length && modTags) {
-    const line = document.createElement("p");
-    line.className = "hint";
-    line.textContent = "Workshop mod tags are browser icons and do not add maps.";
-    notes.appendChild(line);
-  }
-}
-
-function renderModded(packs) {
-  const section = document.getElementById("modded");
-  if (!packs.length) {
-    section.hidden = true;
-    return;
-  }
-  section.hidden = false;
-  const title = document.getElementById("modded-title");
-  const packWrap = document.getElementById("pack-wrap");
-  const packSelect = document.getElementById("pack");
-  if (!packs.some((group) => packId(group) === packChoice)) {
-    const found = findScenario(selected);
-    packChoice = found && packs.some((group) => group === found.group) ? packId(found.group) : packId(packs[0]);
-  }
-  if (packs.length === 1) {
-    title.textContent = packs[0].name;
-    packWrap.hidden = true;
-  } else {
-    title.textContent = "Modded maps";
-    packWrap.hidden = false;
-    packSelect.replaceChildren();
-    packs.forEach((group) => {
-      const option = document.createElement("option");
-      option.value = packId(group);
-      option.textContent = group.name;
-      packSelect.appendChild(option);
-    });
-    packSelect.value = packChoice;
-  }
-  const group = packs.find((item) => packId(item) === packChoice);
-  fillTable(document.getElementById("mod-rows"), group ? [group] : []);
-}
-
-function render() {
-  const base = catalog.find((group) => !group.modList);
-  fillTable(document.getElementById("base-rows"), base ? [base] : []);
-  renderChecks();
-  renderNotes();
-  renderModded(enabledPacks());
-  markSelected();
-}
-
-function portItem(label, value, hint) {
-  const item = document.createElement("span");
-  item.className = "port";
-  const name = document.createElement("span");
-  name.className = "port-label";
-  name.textContent = label;
-  const number = document.createElement("b");
-  number.textContent = String(value);
-  item.append(name, number);
-  if (hint) {
-    const extra = document.createElement("span");
-    extra.className = "port-hint";
-    extra.textContent = hint;
-    item.appendChild(extra);
-  }
-  return item;
-}
-
-function showPorts(state) {
-  const root = document.getElementById("ports");
-  const parts = [];
-  root.replaceChildren();
-  if (state.gamePort) {
-    root.appendChild(portItem("Game port", state.gamePort, "(must be port forwarded TCP/UDP)"));
-    parts.push("Game port " + state.gamePort);
-  }
-  if (state.webPort) {
-    root.appendChild(portItem("WebUI port", state.webPort, ""));
-    parts.push("WebUI port " + state.webPort);
-  }
-  if (!parts.length) {
-    document.title = "WARHOST WebUI";
-    return;
-  }
-  const tabParts = parts.map((part) => part.startsWith("Game ") ? "game " + part.slice(5) : part);
-  document.title = "WARHOST WebUI, " + tabParts.join(", ") + ".";
-}
-
-function applyState(state) {
-  showPorts(state);
-  modList = state.modList || "";
-  modTags = state.modTags || "";
-  document.getElementById("serverName").value = state.serverName || "";
-  ["upkeep", "combatRule", "gameType", "initMoney", "incomeRate", "scoreLimit", "timeLimit"].forEach((id) => {
-    fillSelect(id, state[id]);
-  });
-  document.getElementById("setup").value = state.setup === "pve" ? "pve" : "pvp";
-  decks = copyDecks(state.decks);
-  document.getElementById("humans").value = String(state.humans === undefined ? 2 : state.humans);
-  document.getElementById("ai").value = String(state.ai === undefined ? 2 : state.ai);
-  fillHumanSide(state.humanSide);
-  showSetup();
-  setLimits(
-    state.players === undefined ? 4 : state.players,
-    state.team === undefined ? 2 : state.team,
-    state.minPlayers === undefined ? 2 : state.minPlayers
-  );
-  showDetail(state.map || "");
-  render();
-}
-
-async function request(payload) {
-  const response = await fetch("/api/lobby", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-WARHOST-Request": "1" },
-    body: JSON.stringify(payload)
-  });
-  const body = await response.json();
-  if (!response.ok) {
-    const error = new Error(body.error || "Save failed.");
-    error.confirmRestart = body.confirmRestart === true;
-    error.confirmUnchanged = body.confirmUnchanged === true;
-    throw error;
-  }
-  return body;
-}
-
-let pendingRestart = "";
-
-function payload(action) {
-  return {
-    action: action || "save",
-    serverName: document.getElementById("serverName").value,
-    map: selected,
-    gameType: document.getElementById("gameType").value,
-    combatRule: document.getElementById("combatRule").value,
-    initMoney: document.getElementById("initMoney").value,
-    incomeRate: document.getElementById("incomeRate").value,
-    scoreLimit: document.getElementById("scoreLimit").value,
-    timeLimit: document.getElementById("timeLimit").value,
-    upkeep: document.getElementById("upkeep").value,
-    players: document.getElementById("players").value,
-    team: document.getElementById("team").value,
-    minPlayers: document.getElementById("minPlayers").value,
-    setup: document.getElementById("setup").value,
-    humanSide: document.getElementById("humanSide").value,
-    humans: document.getElementById("humans").value,
-    ai: document.getElementById("ai").value,
-    decks: decks,
-    mods: enabledIds()
-  };
-}
-
-function restartPayload(confirmUnchanged, confirmRestart) {
-  const body = payload("restart");
-  if (confirmUnchanged) body.confirmUnchanged = true;
-  if (confirmRestart) body.confirmRestart = true;
-  return body;
-}
-
-function restartStatus(result) {
-  if (result.restarted && result.changed) {
-    return "Saved. The server is restarting. The current match will stop.";
-  }
-  if (result.restarted) {
-    return "The server is restarting. The current match will stop.";
-  }
-  if (result.changed) {
-    return "Saved. This page cannot restart the container. Restart it in Unraid to load the save.";
-  }
-  return "This page cannot restart the container. Restart it in Unraid.";
-}
-
-function showRestartConfirm(error) {
-  pendingRestart = error.confirmUnchanged ? "unchanged" : "changed";
-  document.getElementById("confirm-text").textContent = error.message;
-  const box = document.getElementById("confirm-box");
-  box.hidden = false;
-  box.scrollIntoView({ block: "nearest" });
-}
-
-async function runRestart(confirmUnchanged, confirmRestart) {
-  const status = document.getElementById("status");
-  const result = await request(restartPayload(confirmUnchanged, confirmRestart));
-  document.getElementById("confirm-box").hidden = true;
-  pendingRestart = "";
-  applyState(result);
-  status.textContent = restartStatus(result);
-}
-
-document.getElementById("filter").addEventListener("input", () => render());
-document.getElementById("size").addEventListener("change", () => render());
-document.getElementById("mode").addEventListener("change", () => render());
-document.getElementById("pack").addEventListener("change", (event) => {
-  packChoice = event.target.value;
-  render();
-});
-document.querySelector(".workshop").addEventListener("change", (event) => {
-  if (event.target.type !== "checkbox") return;
-  const checked = new Set();
-  document.querySelectorAll("#mod-checks input, #other-checks input").forEach((input) => {
-    if (input.checked) checked.add(input.value);
-  });
-  const ids = enabledIds().filter((id) => checked.has(id));
-  checked.forEach((id) => {
-    if (ids.indexOf(id) === -1) ids.push(id);
-  });
-  modList = ids.join("-");
-  render();
-});
-document.getElementById("setup").addEventListener("change", () => showSetup());
-document.getElementById("gameType").addEventListener("change", () => {
-  if (document.getElementById("setup").value === "pve") fillHumanSide();
-});
-document.getElementById("gameType-button").addEventListener("click", () => {
-  const menu = document.getElementById("gameType-menu");
-  const button = document.getElementById("gameType-button");
-  const open = menu.hidden;
-  menu.hidden = !open;
-  button.setAttribute("aria-expanded", open ? "true" : "false");
-});
-document.addEventListener("click", (event) => {
-  if (!event.target.closest(".faction-select")) closeFactionMenu();
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeFactionMenu();
-});
-document.getElementById("humanSide").addEventListener("change", () => renderDecks());
-document.getElementById("humans").addEventListener("input", () => updatePveNote());
-document.getElementById("ai").addEventListener("input", () => updatePveNote());
-document.getElementById("add-deck").addEventListener("click", () => {
-  const key = aiDeckKey();
-  if (decks[key].length >= 8) return;
-  decks[key].push({ name: "", deckContent: "", iaLevel: 1 });
-  renderDecks();
-});
-document.getElementById("save").addEventListener("click", async () => {
-  const status = document.getElementById("status");
-  try {
-    applyState(await request(payload()));
-    status.textContent = "Saved. The current match keeps running. Use Save and restart to load this file.";
-  } catch (error) {
-    status.textContent = error.message;
-  }
-});
-document.getElementById("restart").addEventListener("click", async () => {
-  const status = document.getElementById("status");
-  document.getElementById("confirm-box").hidden = true;
-  try {
-    await runRestart(false, false);
-  } catch (error) {
-    if (error.confirmUnchanged || error.confirmRestart) {
-      showRestartConfirm(error);
-      status.textContent = "";
-      return;
-    }
-    status.textContent = error.message;
-  }
-});
-document.getElementById("confirm-yes").addEventListener("click", async () => {
-  const status = document.getElementById("status");
-  const unchanged = pendingRestart === "unchanged";
-  try {
-    await runRestart(unchanged, !unchanged);
-  } catch (error) {
-    document.getElementById("confirm-box").hidden = true;
-    pendingRestart = "";
-    status.textContent = error.message;
-  }
-});
-document.getElementById("confirm-no").addEventListener("click", () => {
-  document.getElementById("confirm-box").hidden = true;
-  pendingRestart = "";
-  document.getElementById("status").textContent = "Restart cancelled.";
-});
-
-function showGame(game) {
-  const label = document.getElementById("game");
-  if (!game || typeof game.update !== "string" || !game.update) return;
-  label.textContent = "Updated for " + game.update + (game.version ? " (WARNO v" + game.version + ")" : "");
-  if (game.checked) label.title = "Map and mod lists checked on " + game.checked + ".";
-}
-
-const previewList = fetch("/previews/index.json").then((response) => response.ok ? response.json() : {}).catch(() => ({}));
-Promise.all([fetch("/scenarios.json").then((response) => response.json()), fetch("/api/lobby").then((response) => response.json().then((state) => {
-  if (!response.ok) throw new Error(state.error || "");
-  return state;
-})), previewList])
-  .then(([data, state, pictures]) => {
-    catalog = data.groups;
-    showGame(data.game);
-    extraMods = data.mods || [];
-    previews = pictures && typeof pictures === "object" ? pictures : {};
-    applyState(state);
-  })
-  .catch((problem) => {
-    const reason = problem && problem.name === "Error" && problem.message ? " " + problem.message : "";
-    document.getElementById("status").textContent = "The WebUI could not read this server, so the form is empty and saving is off." + reason;
-    ["save", "restart"].forEach((id) => { document.getElementById(id).disabled = true; });
-  });
-</script>
+  <section class="dock" id="dock" aria-label="Changes not saved" hidden></section>
+</div>
+<dialog class="large on-sheet" id="large" aria-labelledby="large-title"></dialog>
+<div class="sr" id="live" role="status" aria-live="polite"></div>
 </body>
 </html>

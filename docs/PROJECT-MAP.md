@@ -31,23 +31,24 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `entrypoint-unraid.sh` | A few lines that start `warhost/`. The image and old containers name this file |
 | `warhost/` | PID 1, called the wrapper in these docs. Python, standard library only. See the table below |
 | `webui/server.py` and the modules beside it | The page's backend. See "The page's backend" below |
-| `webui/index.html` | The page of v1.22. It does not fit the backend any more, and the page of 1.30 replaces it |
+| `webui/index.html`, `webui/js/` and the files beside them | The page in the browser. See "The page in the browser" below |
 | `webui/scenarios.json`, `webui/make_catalog.py` | Map and mod catalog, built from the README tables |
 | `moved/Dockerfile`, `moved/moved.sh` | One-time image for the old name `ghcr.io/suchamoneypit/warhost:latest`: today's image plus a move notice at the top of the log. Pushed by hand, not by a workflow |
 | `docker-compose.yml` | WARHOST on a Linux Docker host without Unraid. Placeholders only |
-| `demo/old/` | The page of v1.22 with a pretend server, frozen, for comparing. Not in the image |
 | `samples/` | Placeholder shapes of the three settings files |
 | `tests/lobby_test.py`, `tests/engine_test.py` | The lobby files, the state machine and its guards, with a clock that is moved by hand. Seconds, not minutes |
 | `tests/start_code_test.py`, `tests/entrypoint_test.sh` | PID 1 as a real process against fakes; never start the real server |
 | `tests/control_client.py` | Asks PID 1 what the page asks, for the tests and by hand |
-| `webui/test_page.sh` | The lists and markup of `webui/index.html` |
+| `tests/page_files_test.py` | The page's files without a browser: nothing the content policy blocks, nothing from the internet, lists that fit together |
+| `scripts/check_page.sh`, `tests/ui/page_test.mjs`, `machine.mjs`, `measure.mjs` | The page in a real browser against made-up servers, in about two minutes: every state, saving, trouble, keyboard, and contrast in all ten looks |
 | `tests/page_backend_test.py`, `tests/fake_engine.py` | The page's backend against a stand-in for PID 1. The stand-in also starts five example servers with their pages by hand |
 | `tests/differential.py`, `tests/start-script-v1.22.sh` | Runs the shell script of v1.22 and `warhost/` on the same cases and compares all they do |
-| `scripts/check_repo.sh` | The one check to run: XML, invariants, syntax, both test suites |
-| `scripts/lab.sh`, `tests/lab/`, `tests/ui/` | The test lab: one image, the real game server offline, the page in a real browser. `tests/lab/checks/` holds the checks, `tests/lab/page.py` everything that knows the page's addresses, `tests/ui/` still the page of v1.22. See `docs/TESTING.md` |
+| `demo/old/`, `demo/new/`, `scripts/build_demo.py` | The page without a server, for GitHub Pages: the page of v1.22 as it was, and the example servers that answer today's page. The script puts them and `webui/` into one folder. Nothing of it is in the image |
+| `tests/demo_test.py`, `tests/demo_page_test.mjs` | The demo: its files and answers without a browser, and a click through it in one |
+| `scripts/check_repo.sh`, `scripts/run_together.py` | The one check to run: XML, invariants, syntax, both test suites, the long ones at the same time |
+| `scripts/lab.sh`, `tests/lab/`, `tests/ui/` | The test lab: one image, the real game server offline, the page in a real browser. `tests/lab/checks/` holds the checks, `tests/lab/page.py` everything that knows the page's addresses, `tests/ui/page-object.mjs` its elements. See `docs/TESTING.md` |
 | `scripts/print_template_fetch.sh` | Prints the Unraid terminal command that downloads the template (`--branch`, `--private`, `--clean`) |
 | `scripts/list_workshop_mods.py` | Reads the local Steam Workshop folder and diffs it with the README |
-| `scripts/extract_map_previews.py` | Copies map pictures from a local WARNO install into gitignored `webui/previews/` |
 | `scripts/pipeline/` | What `rebuild-image.yml` runs: `plan.py` decides, `build.sh` builds, `publish.py` moves the names (`registry.py`) and makes the release (`github.py`), `eugen_issue.py` keeps the one issue. See `docs/RELEASING.md` |
 | `tests/pipeline_test.py`, `tests/pipeline/` | Every case of the pipeline, with stand-ins for the registry and GitHub |
 | `scripts/upstream_digest.py`, `scripts/next_version.py`, `scripts/release_notes.py`, `scripts/release_scope.py` | Eugen digest, release number, release notes, whether a `main` push tags |
@@ -85,6 +86,24 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `neighbours.py` | Finds the other WARHOST servers on the machine, and passes requests on to them |
 | `files.py`, `answers.py` | The page's files, and the shape of every answer |
 | `wire.py`, `log.py` | Reading with one limit for the whole time, and the few lines for the container log |
+
+## The page in the browser, `webui/`
+
+`index.html` has the frame and the symbols, `app.css` the layout, `themes.css` the colours, `look.js` sets the chosen look before the first paint. `fonts/` has two fonts with their licences, `icons/` the page's own icon (`default.svg`, and `chart.svg` for the Sea chart look), `maps/` our drawn sheets, cut from one file by a script that is not in the repository. A new module also needs its line in `index.html`; `tests/page_files_test.py` says when it is missing.
+
+| Module in `js/` | Its one job |
+| --- | --- |
+| `main.js` | Puts the page together and draws again when there is news. Start reading here |
+| `servers.js` | What the page knows of each server, the polling, the commands, and unsaved changes. No drawing |
+| `settings.js` | A server's settings as plain values: what changed in words, checks, picking a map, putting two people's changes together |
+| `words.js` | The words, the symbol, and the button for every state |
+| `actions.js` | What a press on a button does: what is asked and said first |
+| `tiles.js`, `strip.js`, `question.js` | The servers along the top, the bar that never leaves, the question before people are sent out |
+| `notices.js`, `plate.js`, `savebar.js` | The slips above the maps, the server's own sheet, the violet bar |
+| `wall.js`, `large.js`, `mods.js`, `rules.js` | The wall of maps with its filters, the large map, the Mods tab, the Match rules tab |
+| `sheet.js`, `sketch.js` | Draws a map with its zones, and the sketch for a map without real ground |
+| `catalog.js`, `api.js`, `drafts.js` | The lists of maps and mods, the questions to the backend, unsaved changes over a reload |
+| `appearance.js`, `signin.js`, `address.js`, `dom.js` | The Appearance panel, the sign-in page, Back and reload, making elements |
 
 ## Where each topic is documented
 

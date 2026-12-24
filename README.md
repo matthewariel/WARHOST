@@ -115,7 +115,7 @@ The size in the ID is the usual lobby. Eugen's [variables.ini](https://hub.docke
 
 #### Workshop mods
 
-The WebUI checklist loads the mod that contains the maps. Check the Workshop id from the table. Save writes the bare id. The next start reads that mod's current `Version` and writes `id/Version`. Pick the map from that mod's scenario list below. Red Dragon is the first row: check `3811913066`, which sets tags `Maps-Scenarios`, and choose `RDPort_JungleLaw_2v2_CONQ` for Jungle Law.
+The Mods tab of the WebUI loads the mod that contains the maps, and picking one of its maps switches it on. Save writes the bare id. The next start reads that mod's current `Version` and writes `id/Version`. Pick the map from that mod's scenario list below. Red Dragon is the first row: `3811913066`, which sets tags `Maps-Scenarios`, and choose `RDPort_JungleLaw_2v2_CONQ` for Jungle Law.
 
 | Mod | Workshop Mod List | Example pin | Workshop Mod Tags |
 | --- | --- | --- | --- |
@@ -143,7 +143,7 @@ Map packs come first and the base game is last. Choose the value from the **Scen
 <details>
 <summary>Red Dragon map pack (28 scenario IDs)</summary>
 
-Check `3811913066` in the WebUI checklist. Every map is Conquest, so leave combat rule as the page sets it.
+Switch the Red Dragon map pack on in the WebUI, or just pick one of its maps. Every map is Conquest, so leave combat rule as the page sets it.
 
 | Map | Scenario ID | Size |
 | --- | --- | --- |
@@ -292,7 +292,7 @@ Army General file names:
 <details>
 <summary>Base game (151 scenario IDs)</summary>
 
-Leave the WebUI workshop checklist clear. These are the map identifiers in `MAPS.txt`, the file Eugen's [Docker Hub page](https://hub.docker.com/r/eugensystems/warno) says ships with the game installation. Alquizar, Bahia, Cienfuegos, Delsur, Jatibonico, Soroa, Represa, and Rosario are the Tropic Storm maps.
+These need no mod. These are the map identifiers in `MAPS.txt`, the file Eugen's [Docker Hub page](https://hub.docker.com/r/eugensystems/warno) says ships with the game installation. Alquizar, Bahia, Cienfuegos, Delsur, Jatibonico, Soroa, Represa, and Rosario are the Tropic Storm maps.
 
 | Map | Scenario ID | Size |
 | --- | --- | --- |
@@ -493,17 +493,20 @@ The same lines are appended to `.warhost-status.log` in the settings folder. Tha
 
 ## WebUI
 
-The page listens on WebUI Port. The first server is `http://<unraid>:11400/`. The next server, with WebUI Port `11401`, is `http://<unraid>:11401/`. Do not forward that port. A container from before this field still listens on the game port plus 1000. Under the heading, the page lists the game port and the WebUI port as a pair, and the game port says `(must be port forwarded TCP/UDP)`. The browser tab names both ports, so several open pages stay distinct. When the page is up, the log says `WebUI listening on http://10.0.1.50:11400/.` That address is this server's, not the public WAN IP. It can differ from the host in the Docker button when the default route uses another interface. When WebUI Port is not 11400, the next line is `If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:11401]/.`
+The page listens on WebUI Port. The first server is `http://<unraid>:11400/`. The next server, with WebUI Port `11401`, is `http://<unraid>:11401/`. Do not forward that port. A container from before this field still listens on the game port plus 1000. When the page is up, the log says `WebUI listening on http://10.0.1.50:11400/.` That address is this server's, not the public WAN IP. It can differ from the host in the Docker button when the default route uses another interface. When WebUI Port is not 11400, the next line is `If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:11401]/.`
 
 The first server leaves WebUI Port and the Advanced View WebUI box at `http://[IP]:[PORT:11400]/`. The Docker button already opens that page. A later container's button opens its page only after that box uses the same number as WebUI Port. Changing WebUI Port does not change the box.
 
 `false` leaves nothing listening. The log says `WebUI is off. Nothing is listening on port 11400.` If that port is already taken, it says `WebUI is off. Port 11400 is already in use.` With WebUI left on, a taken page port logs `warning: WebUI port 11400 is already in use. The game server will still start.` The Docker button still opens the port in the Advanced View box.
 
-- **Map and mods.** Steam Workshop Maps lists the named map packs. Full conversions, such as Galactic Divide and A World in Flames, are a second checklist. Checking a pack shows its maps. An id already in `variables.ini` that is not in either list stays as a checkbox labeled with that id. Search matches the map name and scenario ID. For a map in the list, the combat-rules menu offers only that scenario's rule.
-- **PvP and PvE.** PvP keeps Max players, Team size, and Minimum players, and does not write `params_for_ai.json`. PvE hides those three. Humans play as one side and the AI count fills the other. A PvE save writes `CoopVsAI` (`1` or `2`), sets minimum players to the human count, max players to the two counts added together, and team size to the larger count. It also writes at least one AI deck: a name, a deck code, and a difficulty from 1 to 6. Switching back to PvP sets `CoopVsAI` to `0` and leaves the deck file.
-- **Save.** Save writes the server name, the map, the checked mods, and the match dropdowns into `variables.ini`. It touches only what you changed and keeps your own lines and comments. Tags come from the checked mods. A modded map whose pack is unchecked is rejected. Save keeps the previous copy as `variables.ini.bak` and leaves the current match running. Save and restart writes the form, looks the mods up, and restarts the dedicated server. If the new settings could not start, the running match goes on and the page says why.
+- **All servers on one page.** Up to five WARHOST containers on the same machine find each other and stand in a row at the top, each with its own Start or Stop. Click one to see and change it. A stopped server stays stopped after an update or a reboot. If people are in when you press Stop, the page asks, and can wait until everyone has left.
+- **Maps.** Pick a sheet on the Maps tab. Search by name, or narrow it by size, rule, and map pack. Sheets with zones show where the points are and where each side starts, and Larger shows them big. A map that has no such drawing yet has a sketch and says so. Picking a map from a pack switches the pack on.
+- **Mods.** Each mod is kept up to date or pinned to one version. You see the version that runs, the newest one, and the WARNO it was made for. A mod you added to `variables.ini` by hand is shown and kept. When a mod gets a new version, the server restarts by itself once nobody is in.
+- **Match rules.** Name, sides, income, points, limits, and sizes are on one tab. Players vs AI needs at least one deck for the AI: a deck code from the game and a difficulty from 1 to 6. WARNO fills the whole lobby with AI players, so there is no number to set for them.
+- **Save.** Nothing changes until you save. Save keeps the match running and is used at the next start. Save and restart looks everything up first: if the new settings could not start, the running match goes on and the page says why. It touches only what you changed and keeps your own lines and comments, with the copy before as `variables.ini.bak`. If somebody else saved in the meantime, the page shows both and you choose.
+- **Appearance.** Five looks, each light and dark, kept in your browser.
 
-If the page fails to start, the log warns, the game server still starts, and the page is tried again. A page that cannot give up its root rights does not run. If the game server crashes, WARHOST starts it again. After three crashes within ten minutes it stays off until you start it. The page does not show the Eugen login or dedicated key. Scenic view and tactical zones stay text until `webui/previews` is filled from a local WARNO install. That folder is not in the published image.
+If the page fails to start, the log warns, the game server still starts, and the page is tried again. A page that cannot give up its root rights does not run. If the game server crashes, WARHOST starts it again. After three crashes within ten minutes it stays off until you start it. The page does not show the Eugen login or dedicated key.
 
 ## Keys
 

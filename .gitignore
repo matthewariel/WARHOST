@@ -14,6 +14,7 @@ appdata/
 webui/run/
 __pycache__/
 webui/__pycache__/
+# Pictures from the game that WARHOST before 1.30 could show. They may still be on somebody's disk, and never belong in here.
 webui/previews/
 
 # The test lab: its results, and the packages of its browser checks.

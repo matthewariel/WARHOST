@@ -1,41 +1,52 @@
 """The page in a real browser. tests/ui/flows.mjs does the clicking, this file looks at what it did to the server."""
 import json
 import os
+import re
 import subprocess
 
 from checks import BOTH, check
-from checks.mods import OSLO
-from common import PATIENCE, Failed, Infra, expect
-from rig import REPO
+from checks.mods import OSLO, lobby
+from checks.switching import UNKNOWN
+from common import Infra, expect, wait_for
+from rig import REPO, docker
 
 PACK = {"pack": "Highway to Oslo"}
 
 
-def browse(rig, server, flow, **asked):
-    """Runs one flow and passes its verdict on. Returns what the flow reported."""
+def browse(rig, server, flow, acts=None, **asked):
+    """Runs one flow and passes its verdict on. Returns what the flow reported.
+
+    `acts` has what the flow may ask the lab to do in between: name -> function."""
     out = rig.out / "screenshots" / rig.check
     out.mkdir(parents=True, exist_ok=True)
+    browser = subprocess.Popen(["node", str(REPO / "tests/ui/flows.mjs"), flow, server.page.base, str(out), json.dumps(asked)],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, "NO_COLOR": "1"})
+    result, noise = None, []
     try:
-        done = subprocess.run(["node", str(REPO / "tests/ui/flows.mjs"), flow, server.page.base, str(out), json.dumps(asked)],
-                              capture_output=True, text=True, timeout=150 * PATIENCE, env={**os.environ, "NO_COLOR": "1"})
-    except subprocess.TimeoutExpired:
-        raise Failed(f"the browser flow {flow} did not finish within {150 * PATIENCE:.0f} s") from None
-    lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
-    if not lines:
-        raise Infra(f"the browser flow {flow} gave no result: {done.stderr.strip()[-400:]}")
-    result = json.loads(lines[-1])
+        # The time limit of the check ends this loop when the browser hangs.
+        for line in browser.stdout:
+            said = json.loads(line) if line.startswith("{") else noise.append(line)
+            if said and "do" in said:
+                acts[said["do"]]()
+                browser.stdin.write("done\n")
+                browser.stdin.flush()
+            elif said:
+                result = said
+    finally:
+        browser.kill()
+        browser.communicate()
+    if not result:
+        raise Infra(f"the browser flow {flow} gave no result: {''.join(noise).strip()[-400:]}")
     rig.pictures += [os.path.relpath(picture, rig.out) for picture in result["pictures"]]
     for note in result["notes"]:
         rig.note(note)
     if result["status"] == "infra":
         raise Infra(result["message"])
     expect(result["status"] != "fail", result["message"])
-    if result["status"] == "known":
-        rig.known = result["message"]
     return result
 
 
-@check("ui-load", "The page opens in a browser, shows this server's lobby and calls no other address", BOTH)
+@check("ui-load", "The page opens in a browser, shows this server's lobby, has no row of servers when there is only one, and calls no other address", BOTH)
 def ui_load(rig):
     server = rig.server().start().ready()
     server.page.save(name='<b>Bold</b> & "quoted" 2v2')
@@ -61,7 +72,7 @@ def ui_save(rig):
     expect(server.game()["pid"] == before, "Save replaced the game process")
 
 
-@check("ui-map-pack", "Turning a map pack on shows its maps, and picking one of them saves the map together with its mod")
+@check("ui-map-pack", "Picking a map of a pack switches the pack on, and both are saved")
 def ui_map_pack(rig):
     server = rig.server().start().ready()
     chosen = browse(rig, server, "map-pack", **PACK)["chosen"]
@@ -69,7 +80,7 @@ def ui_map_pack(rig):
     expect(settings["Map"] == chosen and settings.get("ModList", "").split("/")[0] == OSLO, f"variables.ini has {settings}")
 
 
-@check("ui-restart", "Save and restart in the browser asks, and after Yes the game server runs again with the new settings", BOTH)
+@check("ui-restart", "Save and restart in the browser asks nothing when nobody is in, and the game server runs again with the new settings", BOTH)
 def ui_restart(rig):
     server = rig.server().start().ready()
     before = server.game()["pid"]
@@ -79,29 +90,152 @@ def ui_restart(rig):
     expect(server.loaded().get("ServerName") == "Restarted by a click", f"the game server loaded {server.loaded().get('ServerName')!r}")
 
 
-@check("ui-cancel", "Cancel at the question before a restart changes nothing")
+@check("ui-cancel", "With people in, a restart asks first and names how many. Cancel changes nothing")
 def ui_cancel(rig):
-    server = rig.server().start().ready()
+    server = rig.server(stub=True)
+    server.play(3)
+    server.start().ready()
     before, text = server.game()["pid"], server.read()
-    browse(rig, server, "cancel", name="Never saved")
+    browse(rig, server, "cancel", name="Never saved", players=3)
     expect(server.game()["pid"] == before and server.read() == text, "Cancel still restarted the server or changed its settings")
 
 
-@check("ui-unreadable", "A settings file nobody can read shows an error in the page and turns saving off")
-def ui_unreadable(rig):
+@check("ui-stop-start", "Stop and Start in the browser stop and start the real game server", BOTH)
+def ui_stop_start(rig):
     server = rig.server().start().ready()
-    server.write("variables.ini", "this is not a setting\n")
-    browse(rig, server, "unreadable")
+    before = server.game()["pid"]
+    browse(rig, server, "stop-start")
+    expect(server.game()["pid"] != before, "the old game process still runs")
+    expect(server.told("state")["state"] == "lobby", "the server is not in its lobby again")
 
 
-@check("ui-lists", "The last entry of every list can be reached with the mouse wheel and clicked, from 1366x650 down to a phone", limit=300)
+@check("ui-five-servers", "Five real servers on one page: one sign-in, one stopped, one stopped and started again on its tile, "
+       "and another changed, all from the page of the first", limit=300)
+def ui_five_servers(rig):
+    servers = rig.neighbourhood(5, env={"WEB_PASSWORD": "one for all"})
+    for number, server in enumerate(servers, 1):
+        server.write("variables.ini", f"ServerName = Evening {number}\nMap = _2x2_Hesse_2vs2_CONQ\nNbMaxPlayer = 4\nNbMinPlayer = 2\nMaxTeamSize = 2\n")
+        server.start()
+    for server in servers:
+        server.ready(120)
+    before = servers[4].game()["pid"]
+    browse(rig, servers[0], "several", password="one for all", ports=[server.web_port for server in servers], stop=servers[1].web_port, again=servers[4].web_port,
+           rename=servers[3].web_port, name="Changed from afar")
+    servers[1].becomes("stopped", 10)
+    expect(servers[4].game()["pid"] != before, "the fifth server was not stopped and started")
+    expect(servers[3].settings()["ServerName"] == "Changed from afar", f"the fourth server is called {servers[3].settings()['ServerName']}")
+
+
+@check("ui-stop-with-people", "Stop with people in asks first. Each of the three answers does what it says, and waiting ends the server once the last one has left", limit=300)
+def ui_stop_with_people(rig):
+    server = rig.server(stub=True)
+    server.play(3)
+    server.start().ready()
+    browse(rig, server, "stop-with-people", {"everyone leaves": lambda: server.play(0), "four play a match": lambda: server.play(4, state=1)})
+    expect(server.told("state")["state"] == "stopped" and server.game() is None, "a game process still runs")
+
+
+@check("ui-prepared", "A stopped server gets another map and starts with it, in one press", BOTH)
+def ui_prepared(rig):
+    server = rig.server().start().ready()
+    server.told("stop", when="now")
+    server.becomes("stopped", 10)
+    browse(rig, server, "prepared", map="_2x3_Ripple_2vs2_DEST")
+    server.ready()
+    expect(server.loaded().get("Map") == "_2x3_Ripple_2vs2_DEST", f"the game server loaded {server.loaded()}")
+
+
+@check("ui-failed-start", "A server that cannot start says why and where to repair it, and a game that ends by itself is named with the time and comes back")
+def ui_failed_start(rig):
+    server = rig.server()
+    server.write("variables.ini", lobby(UNKNOWN))
+    server.steam.away()
+    server.start()
+    wait_for(lambda: server.page.answers() or not server.still_up(), 30, "an answer from the page")
+    server.becomes("failed")
+    browse(rig, server, "failed", {"the game dies": lambda: server.python(f"import os; os.kill({server.game()['pid']}, 9)")}, mod=UNKNOWN)
+    expect(not server.settings().get("ModList"), f"variables.ini still has ModList {server.settings().get('ModList')}")
+
+
+@check("ui-mod-update", "A mod update that waits for people to leave is shown with both versions, and Restart now brings it")
+def ui_mod_update(rig):
+    server = rig.server(stub=True, env={"WARHOST_MOD_CHECK": "10", "WARHOST_EMPTY_FOR": "15"})
+    server.write("variables.ini", lobby(OSLO))
+    server.steam.publish(OSLO, 14, 1000)
+    server.play(2)
+    server.start().ready()
+    server.steam.publish(OSLO, 17, 2000)
+    browse(rig, server, "mod-update", mod="Highway to Oslo", now=14, next=17)
+    expect(server.settings()["ModList"].split("/")[1:] == ["17"], f"variables.ini has {server.settings()['ModList']}")
+
+
+@check("ui-against-ai", "Players vs AI set up in the browser with a deck: the real game server fills the lobby with computer players on the other side", BOTH)
+def ui_against_ai(rig):
+    deck = json.loads(rig.sh("cat /server/settings/params_for_ai.json"))["1"][0]["deckContent"]  # Eugen's sample, from the image
+    server = rig.server().start().ready()
+    browse(rig, server, "against-ai", deck=deck)
+    loaded = server.loaded()
+    expect(loaded.get("NbPlayersAndIA") == "4", f"the server opened as {loaded}")
+    sides = set(re.findall(r'^Client \d+ variable PlayerAlliance set to "(\d)"', server.logs().rsplit("Overriding Server Properties", 1)[-1], re.M))
+    expect(sides == {"1"}, f"people play NATO, and the computer plays on side {sides}, not on side 1")
+    expect(server.told("state")["running"]["decks"]["1"][0]["deckContent"] == deck, "the deck did not arrive")
+
+
+@check("ui-two-owners", "Two people change the same server at once: both see it, nothing is overwritten in silence, and either side can be kept")
+def ui_two_owners(rig):
+    server = rig.server().start().ready()
+    browse(rig, server, "two-owners", name="From the other one")
+    settings = server.settings()
+    want = {"ServerName": "From the other one", "ScoreLimit": "4000", "Upkeep": "7", "IncomeRate": "0"}
+    expect({key: settings.get(key) for key in want} == want, f"variables.ini has {settings}")
+
+
+@check("ui-gone-and-back", "When WARHOST or its engine does not answer, the page says so, shows no old numbers and offers nothing. "
+       "It recovers by itself, and unsaved changes outlive that and a reload", limit=240)
+def ui_gone_and_back(rig):
+    server = rig.server(stub=True)
+    server.play(2)
+    server.start().ready()
+    browse(rig, server, "gone-and-back", {
+        "the machine hangs": lambda: docker("pause", server.container), "the machine goes on": lambda: docker("unpause", server.container),
+        "the engine is gone": lambda: server.exec("mv", "/run/warhost/control.sock", "/run/warhost/away"),
+        "the engine is back": lambda: server.exec("mv", "/run/warhost/away", "/run/warhost/control.sock"),
+    }, name="Typed and not saved", trouble=True)
+    expect(server.settings()["ServerName"] == "Typed and not saved", "the change never reached the server")
+
+
+@check("ui-switched-off", "A server whose container is off says so, names the container to start, offers nothing that cannot work, and comes back by itself", limit=300)
+def ui_switched_off(rig):
+    here, there = rig.neighbourhood(2)
+    there.extra["HOST_CONTAINERNAME"] = "WARHOST-2"
+    here.start(), there.start()
+    here.ready(), there.ready()
+    browse(rig, here, "switched-off", {"its container stops": there.stop, "its container starts": there.start_again},
+           port=there.web_port, container="WARHOST-2", trouble=True)
+
+
+@check("ui-broken-file", "A line in variables.ini that stops the game server is named in the page, and a save mends it")
+def ui_broken_file(rig):
+    server = rig.server().start().ready()
+    server.write("variables.ini", "this is not a setting\n" + server.read())
+    browse(rig, server, "broken-file", name="Mended")
+    expect(server.settings()["ServerName"] == "Mended", f"variables.ini has {server.settings()}")
+    server.again().ready()
+
+
+@check("ui-lists", "The last entry of every list can be reached and used with the mouse wheel, a finger and the keyboard, from 1366x650 down to a phone", limit=420)
 def ui_lists(rig):
     browse(rig, rig.server().start().ready(), "lists", **PACK)
 
 
-@check("ui-accessibility", "axe-core finds no accessibility failure that is not on the list of known ones", limit=240)
+@check("ui-accessibility", "axe-core finds no accessibility failure, and the keyboard reaches the maps", limit=240)
 def ui_accessibility(rig):
     browse(rig, rig.server().start().ready(), "accessibility", **PACK)
+
+
+@check("ui-looks", "All ten looks can be chosen, are remembered, and have nothing for axe-core to find", limit=420)
+def ui_looks(rig):
+    browse(rig, rig.server().start().ready(), "looks")
 
 
 @check("ui-pictures", "Screenshots at 1440 and 390 pixels, where nothing is wider than the screen")

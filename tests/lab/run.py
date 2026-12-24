@@ -56,21 +56,19 @@ def image_facts(ref):
 
 
 def pick(suite, only, part):
-    """(the checks to run, the names of those the suite has to do without)"""
+    """The checks to run."""
     if not only:
         chosen = [item for item in checks.ALL if suite in item.suites]
-        without = [item.name for item in chosen if parts.needs_browser(item.name) and not checks.BROWSER]
-        chosen = [item for item in chosen if item.name not in without]
         if part:
             mine = parts.share([item.name for item in chosen], part)
             chosen = [item for item in chosen if item.name in mine]
-        return chosen, without
+        return chosen
     # A check named outright runs even when the suite does not have it.
     found = [item for item in checks.ALL if any(fnmatch.fnmatch(item.name, pattern) for pattern in only)]
     for pattern in only:
         if not any(fnmatch.fnmatch(item.name, pattern) for item in found):
             raise Infra(f"no check is called {pattern}. scripts/lab.sh --list names them")
-    return found, []
+    return found
 
 
 def run_one(rig, item):
@@ -151,7 +149,7 @@ def main():
             print(f"{item.name:<34} {','.join(item.suites):<14} {item.what}")
         return 0
     if options.needs_browser:
-        print("yes" if any(parts.needs_browser(item.name) for item in pick(options.suite, options.only, options.part)[0]) else "no")
+        print("yes" if any(parts.needs_browser(item.name) for item in pick(options.suite, options.only, options.part)) else "no")
         return 0
     if not options.image:
         parser.error("--image is needed")
@@ -172,10 +170,7 @@ def main():
               "machine": {"cpus": os.cpu_count(), "load": os.getloadavg()[0]}}
     rig, chosen, broken = None, [], ""
     try:
-        chosen, without = pick(options.suite, options.only, options.part)
-        if without:
-            report["warnings"].append(f"Not run, because the browser checks do not know this page yet (BROWSER in tests/lab/checks/__init__.py): {', '.join(without)}.")
-            print(f"WARNING {report['warnings'][-1]}")
+        chosen = pick(options.suite, options.only, options.part)
         report["image"] = image_facts(options.image)
         old = image_facts(options.upgrade_from)["id"] if any(item.needs_old for item in chosen) else ""
         revision = report["image"]["revision"]

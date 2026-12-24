@@ -18,8 +18,6 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
-from checks import BROWSER  # noqa: E402
-
 # name, what an owner would suffer, file in the image, old text, new text, checks that have to turn red
 BUGS = [
     ("restart-does-nothing", "Save and restart says restarted, and the old game process goes on with the old settings",
@@ -85,9 +83,36 @@ BUGS = [
     ("stop-forgotten-on-a-full-disk", "A stop on a full disk is never saved, so the server is running again after a reboot",
      "/server/warhost/memory.py", "            self.unsaved = True", "            self.unsaved = False",
      ("full-disk",)),
-    ("list-does-not-scroll", "The lower rows of the map lists cannot be reached",
-     "/server/webui/index.html", ".list { flex: 1 1 0; min-height: 8rem; overflow: auto;", ".list { flex: 1 1 0; min-height: 8rem; overflow: hidden;",
+    ("page-does-not-scroll", "The lower maps and rules cannot be reached",
+     "/server/webui/app.css", "html { overflow-anchor: none;", "html { overflow: hidden;",
      ("ui-lists",)),
+    ("save-forgets-the-map", "The page saves the match rules and forgets the map that was picked",
+     "/server/webui/js/settings.js", "const FIELDS = [\"serverName\", \"map\", ", "const FIELDS = [\"serverName\", ",
+     ("ui-save",)),
+    ("old-numbers-stay", "When WARHOST does not answer, the page goes on showing the players of a minute ago and offers Stop",
+     "/server/webui/js/servers.js", "  if (page.lost) return \"no_contact\";\n", "",
+     ("ui-gone-and-back",)),
+    ("changes-lost-by-reload", "What was typed and not saved is gone after a reload",
+     "/server/webui/js/drafts.js", "    if (text) sessionStorage.setItem(STORE, text);\n    else ", "    ",
+     ("ui-gone-and-back",)),
+    ("last-one-wins", "The page saves over what somebody else has saved in the meantime, and says nothing",
+     "/server/webui/js/servers.js", "    server.conflict = { theirs, revision };", "    server.revision = revision;",
+     ("ui-two-owners",)),
+    ("waiting-throws-out", "Stop when everyone has left stops at once, with people in the lobby",
+     "/server/webui/js/question.js", "answer(() => stopWhenEmpty(server))", "answer(() => stop(server))",
+     ("ui-stop-with-people",)),
+    ("no-reason-given", "A server that cannot start says so and not why",
+     "/server/webui/js/notices.js", "    body: () => [h(\"p\", {}, problem), list(", "    body: () => [list(",
+     ("ui-failed-start",)),
+    ("ai-on-the-wrong-side", "The decks for the computer are saved for the side people play",
+     "/server/webui/js/settings.js", "settings.humanSide === 1 ? \"1\" : \"0\"", "settings.humanSide === 1 ? \"0\" : \"1\"",
+     ("ui-against-ai",)),
+    ("deaf-to-fingers", "On a phone the page cannot be scrolled with a finger, while the wheel and the keyboard still work",
+     "/server/webui/app.css", "html { overflow-anchor: none;", "html { touch-action: none; overflow-anchor: none;",
+     ("ui-lists",)),
+    ("one-look-too-faint", "In one of the ten looks the smaller words can hardly be read",
+     "/server/webui/themes.css", "--ink: #13232a; --ink-2: #37494f;", "--ink: #13232a; --ink-2: #9fb0a8;",
+     ("ui-looks",)),
 ]
 
 
@@ -103,10 +128,6 @@ def main():
     missed = stale = 0
     for name, harm, path, old, new, checks in BUGS:
         if options.only and name not in options.only:
-            continue
-        checks = [check for check in checks if BROWSER or not check.startswith("ui-")]
-        if not checks:
-            print(f"LEFT OUT  {name}: only the browser could see it, see BROWSER in tests/lab/checks/__init__.py")
             continue
         done = run("docker", "run", "--rm", "--network", "none", "--label", "scope=warhost-lab", "--entrypoint", "cat", options.image, path)
         if done.returncode or done.stdout.count(old) != 1:

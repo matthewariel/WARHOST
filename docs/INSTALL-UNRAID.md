@@ -37,9 +37,9 @@ The server also needs **outbound** internet. Eugen's start script in the image c
 
 ## 3. Decide the map and find a scenario ID
 
-The map is a scenario ID, not a map name. Eugen's page lists base-game IDs such as `_2x2_Hesse_2vs2_CONQ`; those need no mod, so leave the WebUI workshop checklist clear for them. Steam Workshop Maps lists map packs; Full conversions and other mods, on the right, lists Galactic Divide, A World in Flames, and any id already in `variables.ini` that is not in either list. For a Workshop map pack, the IDs are inside the mod's files, and the Workshop page does not publish them.
+The map is a scenario ID, not a map name. Eugen's page lists base-game IDs such as `_2x2_Hesse_2vs2_CONQ`; those need no mod, and are on the Maps tab of the WebUI. Its Mods tab lists the map packs, Galactic Divide, A World in Flames, and any id already in `variables.ini`. For a Workshop map pack, the IDs are inside the mod's files, and the Workshop page does not publish them.
 
-The first start seeds the base-game map Hesse 2v2, `_2x2_Hesse_2vs2_CONQ`, with no workshop mods and the server name `WARHOST - Default Server Name`. For the Red Dragon map pack, check `3811913066` in the WebUI and choose `RDPort_JungleLaw_2v2_CONQ`. Scenario IDs and workshop mods are in `README.md`. The procedure below finds IDs for a mod that is not listed there.
+The first start seeds the base-game map Hesse 2v2, `_2x2_Hesse_2vs2_CONQ`, with no workshop mods and the server name `WARHOST - Default Server Name`. For the Red Dragon map pack, switch it on in the WebUI, or pick `RDPort_JungleLaw_2v2_CONQ`. Scenario IDs and workshop mods are in `README.md`. The procedure below finds IDs for a mod that is not listed there.
 
 To find scenario IDs yourself, on any PC where Steam has downloaded the mod (subscribe in Steam, let it download):
 
@@ -63,7 +63,7 @@ To find scenario IDs yourself, on any PC where Steam has downloaded the mod (sub
 4. The display name can differ from the ID. The Workshop page lists "Wonsan Harbour"; the file is `RDPort_WonsanNative_2v2_CONQ`.
 5. `Config.ini` in the mod root confirms the item ID and shows the mod's `Version`. Enter only the id in the WebUI. The next start reads the current `Version` from Steam and writes `id/Version`. A typed `id/Version` is a pin and is kept as typed.
 
-Usual player counts for each size are in the README. Choosing a map in the WebUI fills max players and team size from that map, and sets minimum players to that same player count. Those three can be edited before the save. Eugen does not lock the lobby to the size in the scenario ID. All Red Dragon maps are Conquest, so the combat rule stays `2` for them. WEST FULDA 1.0, Highway to Oslo, Ramstein Air Base, and Arsenal include Destruction scenarios. Helbe's skirmish files are Conquest. Combat Rule is `2` when the scenario ID contains `CONQ` or `Conquest`, and `1` when it contains `DEST` or `Destruction`. Oslo, Ramstein, and Arsenal use the full words `Conquest` and `Destruction`. For a scenario in the WebUI list, the combat rules menu offers only that rule, and a save with the other rule is rejected. A saved map that is not in the list still offers both.
+Usual player counts for each size are in the README. Choosing a map in the WebUI fills max players and team size from that map, and lowers the minimum when it would not fit. Those three can be edited before the save. Eugen does not lock the lobby to the size in the scenario ID. All Red Dragon maps are Conquest, so the combat rule stays `2` for them. WEST FULDA 1.0, Highway to Oslo, Ramstein Air Base, and Arsenal include Destruction scenarios. Helbe's skirmish files are Conquest. Combat Rule is `2` when the scenario ID contains `CONQ` or `Conquest`, and `1` when it contains `DEST` or `Destruction`. Oslo, Ramstein, and Arsenal use the full words `Conquest` and `Destruction`. In the WebUI the map sets the rule.
 
 ## 4. Put the template into Unraid
 
@@ -110,7 +110,7 @@ This private download has not been tried on this repository. It is meant to appe
 
 ## 5. Fill in the form
 
-**Show more settings** holds Write Config From Form. The server name, map, player counts, combat rule, and workshop mods are set in the WebUI after the first start. Scenic view and tactical zones stay text; the published image does not include map pictures. Save and restart on that page restarts the dedicated server. If the page cannot restart the container, restart it in Unraid. A container added from an earlier template can still show lobby fields. The entrypoint ignores them. Leave defaults alone unless the table says otherwise. Scenario IDs are in the README.
+**Show more settings** holds Write Config From Form. The server name, map, player counts, combat rule, and workshop mods are set in the WebUI after the first start. Save and restart on that page restarts the dedicated server. If the page cannot restart the container, restart it in Unraid. A container added from an earlier template can still show lobby fields. The entrypoint ignores them. Leave defaults alone unless the table says otherwise. Scenario IDs are in the README.
 
 | Field | Default | Enter |
 | --- | --- | --- |

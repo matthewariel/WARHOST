@@ -1,6 +1,6 @@
 # Testing
 
-Two layers. `sh scripts/check_repo.sh` takes a few minutes, needs no Docker, and checks the files, PID 1, and the page against fakes. In it, `tests/engine_test.py` and `tests/lobby_test.py` need less than two seconds and are the ones to run while working: the state machine, the guards for mod updates (24 hours, 6 a day, 2 minutes empty, 3 ends in 10 minutes) with a clock that is moved by hand, and Eugen's two lobby files. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page over the network. The checks with a real browser, all named `ui-…`, still know the page of v1.22. Until the page of 1.30 and its `tests/ui` are there, the switch `BROWSER` in `tests/lab/checks/__init__.py` keeps them out of every suite, and each report names them.
+Three layers. `sh scripts/check_repo.sh` takes about a minute and a half, needs neither Docker nor a browser, and checks the files, PID 1, and the page against fakes. In it, `tests/engine_test.py` and `tests/lobby_test.py` need less than two seconds and are the ones to run while working: the state machine, the guards for mod updates (24 hours, 6 a day, 2 minutes empty, 3 ends in 10 minutes) with a clock that is moved by hand, and Eugen's two lobby files. `sh scripts/check_page.sh` takes about two minutes and drives the page in a real browser, without Docker, against made-up servers. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page over the network. `node tests/demo_page_test.mjs` clicks through the demo for GitHub Pages the same way, in about 3 minutes.
 
 ## Run the lab
 
@@ -14,7 +14,7 @@ It needs Docker 26 or newer, Python 3, and Node 20 or newer. The first run insta
 | Suite | What it is for | Time |
 | --- | --- | --- |
 | `quick` | The main paths, while working | about 5 minutes |
-| `release` | Everything a release has to pass, the upgrade from v1.20 and the way back included | 40 minutes on 2026-12-24 beside other work, not measured on a quiet machine |
+| `release` | Everything a release has to pass, the upgrade from v1.20 and the way back included | about 35 minutes on a busy machine |
 | `soak` | Starts, restarts, and idle time in a row. `LAB_SOAK_CYCLES` (20) and `LAB_SOAK_MINUTES` (30) set how long | about 1.5 hours |
 
 - `--only NAME` runs one check, or a pattern such as `'ui-*'`. `--list` names all checks and says what each one shows.
@@ -36,13 +36,31 @@ The lab touches only containers, volumes, and networks with the label `scope=war
 - **Upgrade and rollback:** a folder from v1.20 with a mod number that stopped moving, and back to v1.20. A server that was stopped here and has run on the old release since.
 - **The page:** answers after dropped connections, runs without rights, never shows the login, the key or the password. Every command works from it. Sign-in, wrong tries, a changed password, foreign names, and changes from other websites.
 - **Five servers** side by side on one network, and what an idle server costs. They find each other, one sign-in opens all, and each can be stopped, started and changed from the page of another. One whose container is off, one with an older WARHOST, one with a password of its own.
-- **In the browser, when the switch is on:** loading, search and filters, picking a map, a map pack, match settings, Save, Save and restart with its question, an unreadable settings file, the last entry of every list by mouse wheel at four window sizes, accessibility with axe-core, screenshots at 1440 and 390 pixels.
+- **In the browser, on the real image:** the checks called `ui-*`, listed below.
 
-## Known to be broken
+## What the lab does in the browser
 
-This check reports `known`. It turns red when the fault is gone, so the fix has to change the check too.
+| An owner | Check |
+| --- | --- |
+| opens the page of the only server, and finds a map by search, size and rule | `ui-load`, `ui-find-map` |
+| changes map and match rules and saves, while the match goes on | `ui-save`, `ui-map-pack` |
+| saves and restarts, with nobody in and with people in | `ui-restart`, `ui-cancel` |
+| starts and stops a server | `ui-stop-start` |
+| stops with people in, and gives each of the three answers. Waiting ends the server once the last one has left | `ui-stop-with-people` |
+| gives a stopped server another map and starts it in one press | `ui-prepared` |
+| sets up players against AI with a deck, and the real game server fills the lobby with computer players | `ui-against-ai` |
+| signs in once for five servers, stops and starts them on their tiles without opening them, and changes another | `ui-five-servers` |
+| changes a server that somebody else is changing too | `ui-two-owners` |
+| sees a mod update that waits for people to leave, and brings it with Restart now | `ui-mod-update` |
+| reads why a server could not start, repairs it, and sees one that ended by itself come back | `ui-failed-start`, `ui-broken-file` |
+| has a server whose container is off | `ui-switched-off` |
+| reloads with unsaved changes, and loses WARHOST or its engine for a while | `ui-gone-and-back` |
+| reaches and uses the last entry of every list by wheel (four window sizes), by finger (a phone, upright and lying) and by keyboard | `ui-lists` |
+| chooses each of the ten looks | `ui-looks` |
 
-- `ui-accessibility`: the failures in `tests/ui/known-accessibility.json`. The AI deck fields have no names, and the map lists cannot be used with the keyboard.
+`ui-accessibility` and `ui-looks` run axe-core. There is no list of known failures. `ui-pictures` takes screenshots at 1440 and 390 pixels and fails when something is wider than the screen.
+
+A flow in `tests/ui/flows.mjs` can ask the lab for something that no owner does on a page, such as `lab("everyone leaves")`. The function with that name stands in the check in `tests/lab/checks/browser.py`.
 
 ## Does it catch real bugs
 
@@ -74,9 +92,18 @@ The released images were run on 2026-12-23, the ones broken on purpose on 2026-1
 | broken on purpose | A mod saved while the old server goes down runs without its number | `save-during-restart` |
 | broken on purpose | A port that is taken for some seconds leaves the server off | `port-comes-free` |
 | broken on purpose | A stop on a full disk is never saved | `full-disk` |
-| broken on purpose | The map lists do not scroll | `ui-lists`, with the page of v1.22. Left out until the browser checks are back |
+| broken on purpose | The page does not scroll | `ui-lists` |
+| broken on purpose | The page forgets to send the picked map with a save | `ui-save` |
+| broken on purpose | Without an answer the page goes on showing old player numbers and a Stop button | `ui-gone-and-back` |
+| broken on purpose | Unsaved changes are gone after a reload | `ui-gone-and-back` |
+| broken on purpose | The page saves over what somebody else saved, in silence | `ui-two-owners` |
+| broken on purpose | Stop when everyone has left stops at once | `ui-stop-with-people` |
+| broken on purpose | A server that cannot start does not say why | `ui-failed-start` |
+| broken on purpose | The decks for the computer go to the side people play | `ui-against-ai` |
+| broken on purpose | The page cannot be scrolled with a finger, only with the wheel and the keyboard | `ui-lists` |
+| broken on purpose | The smaller words of one look are too faint | `ui-looks` |
 
-`python3 tests/lab/prove.py --image REF` breaks copies of the image in those twenty-two ways again and fails when the lab misses one. Run it after changing a check, without `LAB_PATIENCE`: a doubled limit hides the start that waits twice.
+`python3 tests/lab/prove.py --image REF` breaks copies of the image in those ways again and fails when the lab misses one. Run it after changing a check, without `LAB_PATIENCE`: a doubled limit hides the start that waits twice.
 
 ## The page's backend
 
@@ -87,7 +114,19 @@ docker run --rm --network none --init -v "$PWD:/repo:ro" --entrypoint python3 wa
 docker run --rm --network none --init -v "$PWD:/repo:ro" --user warhost-web --entrypoint python3 warhost-lab:local -B /repo/tests/page_backend_test.py
 ```
 
-To look at the page with five made-up servers: `python3 tests/fake_engine.py --servers 5 --password secret --states lobby,match,failed`.
+## The page in the browser
+
+```sh
+sh scripts/check_page.sh             # everything but the looks, about two minutes
+sh scripts/check_page.sh save,rules  # some groups
+sh scripts/check_page.sh all         # the ten looks too, about seven minutes more on a busy machine
+```
+
+This runs `tests/ui/page_test.mjs`. The first run installs the pinned Playwright and its browser. It starts one to five made-up servers with their real pages and drives them while it looks: every state, answers that are slow, wrong, or never come, a page server that goes away, two people who save at once, sign-in, keyboard, Back, double taps, five screen sizes, what has to fit on the first screen, the last entry of every list by wheel, finger and keyboard, and the longest task while scrolling past all maps. The looks add contrast (text 4.5 to 1, edges, symbols, and zones 3 to 1) and axe-core in many more views than the lab has. There is no list of known failures.
+
+Four groups run at the same time in one browser, each on ports of its own. `PAGE_JOBS=1` runs them one after the other, for a machine that is too busy. Do not run it beside the lab: each network that Docker makes or removes cuts what the browser is loading (`ERR_NETWORK_CHANGED`). It is not a part of `check_repo.sh`, because that has to work without a browser.
+
+To look at the page yourself: `python3 tests/fake_engine.py --servers 5 --password secret --states lobby,match,failed`. Its head lists the states, and it takes changes on its standard input.
 
 ## Compare with v1.22
 
@@ -113,8 +152,9 @@ The lab proves none of these: that Eugen accepts a key, that a real player can j
 
 - Checks live in `tests/lab/checks/`. Each says in one sentence what an owner gets. Describe what WARHOST does, not how, so that the check survives a rewrite.
 - Checks about starting, stopping, and mods ask PID 1 with `server.ask()`, as the page's user and over the page's socket, so they do not depend on the page. `python3 - state < tests/control_client.py` inside a container does the same by hand.
-- Only `tests/lab/page.py` knows the page's addresses and fields, and only `tests/ui/page-object.mjs` its elements and labels. A redesign changes those two files and leaves the flows alone. After it, set `BROWSER` to `True`. Naming a check with `--only` runs it whatever the switch says. `page.py` keeps `OldPage` for the release that the upgrade checks start from.
+- Only `tests/lab/page.py` knows the page's addresses and fields, and only `tests/ui/page-object.mjs` its elements and labels. `tests/ui/hands.mjs` has the wheel, the finger and the Tab key. A redesign changes those two files and leaves the flows alone. `page.py` keeps `OldPage` for the release that the upgrade checks start from.
 - Pages look for each other only on ports 11400 to 11409. `rig.neighbourhood()` gives servers there, every other server of the lab has a higher port.
+- Eugen's real server stops and starts again within a tenth of a second when it is offline, so a flow in the browser may never see `Starting`. Wait for what comes after it.
 - If WARHOST asks Steam in another way than `wget` and `DepotDownloader`, teach `tests/lab/fakes/` and the class `Steam` in `tests/lab/rig.py`.
 - `tests/lab/fakes/game_stub.py` stands in for the game server where a check needs players. `stub-matches-real` fails when Eugen changes the status file.
 - After a rewrite, write the bugs in `tests/lab/prove.py` again for the new code.

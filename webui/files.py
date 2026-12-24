@@ -3,14 +3,22 @@ import gzip
 import hashlib
 from typing import NamedTuple
 
+SCRIPT, STYLE, JSON = "text/javascript; charset=utf-8", "text/css; charset=utf-8", "application/json"
+
 NAMES = {
     "/": ("index.html", "text/html; charset=utf-8"),
-    "/app.css": ("app.css", "text/css; charset=utf-8"),
-    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/app.css": ("app.css", STYLE),
+    "/themes.css": ("themes.css", STYLE),
     # Sets the chosen colours before the first paint. The page may not hold a script itself, see POLICY in answers.py.
-    "/look.js": ("look.js", "text/javascript; charset=utf-8"),
-    "/sheets.js": ("sheets.js", "text/javascript; charset=utf-8"),
-    "/scenarios.json": ("scenarios.json", "application/json"),
+    "/look.js": ("look.js", SCRIPT),
+    "/scenarios.json": ("scenarios.json", JSON),
+}
+# Folder -> (ending, kind). Everything in them with that ending belongs to the page.
+FOLDERS = {
+    "js": (".js", SCRIPT),
+    "maps": (".json", JSON),
+    "icons": (".svg", "image/svg+xml"),
+    "fonts": (".woff2", "font/woff2"),
 }
 
 
@@ -24,8 +32,9 @@ class File(NamedTuple):
 def load(folder):
     """Address -> File, for all that are there. Read once at the start, so that no address ever becomes a path."""
     listed = {address: (folder / name, kind) for address, (name, kind) in NAMES.items()}
-    for font in sorted((folder / "fonts").glob("*.woff2")):
-        listed[f"/fonts/{font.name}"] = (font, "font/woff2")
+    for name, (ending, kind) in FOLDERS.items():
+        for path in sorted((folder / name).glob(f"*{ending}")):
+            listed[f"/{name}/{path.name}"] = (path, kind)
     found = {}
     for address, (path, kind) in listed.items():
         if path.is_file():

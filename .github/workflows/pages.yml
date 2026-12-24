@@ -39,7 +39,7 @@ jobs:
             echo "::notice::$newest has no demo yet."
             exit 0
           fi
-          python3 scripts/build_demo.py "$OUT"
+          python3 scripts/build_demo.py "$OUT" --version "${newest#v}"
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
         if: steps.build.outputs.ready == 'true'
