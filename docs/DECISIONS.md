@@ -60,6 +60,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-24 One page for all servers, drawn by us: up to five servers, our own map drawings, five looks, and nothing saved over somebody else's changes.
 - 2026-12-24 What can wait for the last player does, and every mod is looked up when somebody looks: a restart can wait for an empty server; the lists carry the game build of each mod.
 - 2026-12-24 Icon and banner: our own drawings, a Hind over a sunset with server drawers, and an Apache for the NATO look.
+- 2026-12-24 What changes outside is looked for every week: issues and a pull request say so, nothing is written when all is well, and the image is built again every 30 days.
 
 ## 2026-10-09 — Wrap Eugen's image
 
@@ -391,3 +392,9 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** The icon is a Mi-24 in front of a sunset whose lower half is a stack of servers: `icon.png` for Unraid and `webui/icons/default.svg` for the page. The page's Chart look has the same picture with an AH-64 (`webui/icons/chart.svg`). The README has a banner, `docs/images/banner.png`. All are WARHOST's own drawings, made from code. Nothing in them comes from the game.
 
 **Reason:** The maintainer picked them from several rounds of drafts. Unraid shows an icon at about 48 pixels, so the helicopters are simple shapes with a few strong details.
+
+## 2026-12-24 — What changes outside is looked for every week
+
+**Decision:** A weekly run asks Steam with the released image's own code, compares the map packs with our lists, and looks for a new WARNO, old tools, and faults of the page in the newest browsers. Each subject has one issue, assigned to the maintainer, that closes by itself. A change of our lists comes as one pull request into `dev`. The daily run builds the released code again when its image is 30 days old. How it works is in [TESTING.md](TESTING.md#the-weekly-look-at-the-outside-world) and [RELEASING.md](RELEASING.md#while-you-are-away).
+
+**Reason:** The maintainer plays WARNO in phases and may be away for months. Until now only a new image of Eugen was noticed. The version of WARNO comes from the titles of Eugen's patch notes, because Steam's public version check (`UpToDateCheck`) does not know WARNO, asked on 2026-12-24. A tool that is the newest there is counts as good however old it is: DepotDownloader 3.4.0 is from May 2025 and has no successor yet.
