@@ -1,131 +1,183 @@
 # Decisions archive
 
-Entries from `docs/DECISIONS.md` that a later decision replaced, kept for the history. Each one names the entry that replaced it, or that entry names this one.
+Decisions that something else replaced, and events that happened once. What holds today is in [DECISIONS.md](DECISIONS.md). The entries are shortened to the decision and its reason; git has the full text.
 
 ## 2026-10-09 — Form-written settings
 
-**Decision:** `WRITE_CONFIG` defaults to true and rewrites `login.ini`, `variables.ini`, and `params_for_ai.json` on each start. Set it false only for hand-edited files. The 2026-10-11 entry "WebUI owns the lobby" replaces the `variables.ini` half: a missing file is seeded, and an existing file is kept except for a bare Workshop id. The 2026-10-12 entry replaces that every-start rewrite.
+Replaced by "WebUI owns the lobby" (2026-10-11): only `login.ini` is still written at every start.
 
-**Rationale:** The Unraid form is the supported way to configure a server. Hand edits would otherwise be mistaken for the source of truth. Recorded in commit `b8466df`.
+**Decision:** With `WRITE_CONFIG` true, every start rewrites `login.ini`, `variables.ini`, and `params_for_ai.json` from the Unraid form. **Reason:** The form was the one supported way to configure a server.
 
 ## 2026-10-09 — Jungle Law preset, RCON unset
 
-**Decision:** The published defaults are 2v2 Conquest for workshop item `3811913066`, with Map `RDPort_JungleLaw_2v2_CONQ`. A base-game scenario ID is valid when Workshop Mod List is cleared. RCON is not on the form. The 2026-10-10 entry "Base-game defaults, workshop fields start empty" replaces these defaults; RCON is still not on the form.
+Replaced by "Base-game defaults, workshop fields start empty" (2026-10-10). RCON is still not on the form.
 
-**Rationale:** The first template commit (`6ee0739`) left RCON out. The Map default was empty until the scenario IDs from the Red Dragon mod files were recorded.
+**Decision:** The published defaults are `RDPort_JungleLaw_2v2_CONQ` with workshop item `3811913066`. RCON is not on the form. **Reason:** The first template left RCON out, and the map was the one whose ID was known.
 
 ## 2026-10-09 — Handoff length
 
-**Decision:** `/handoff` prints under 400 words. Words past a short status go to leftover intent, a do-not-redo list with a command, URL, or `file:line`, and git state (branch, commit, pushed or not). The paste points at `docs/` instead of restating them. The 2026-10-11 entry removes the command.
+Replaced by "No session handoff paste" (2026-10-11).
 
-**Rationale:** A 250-word cap fit a long template session. A multi-thousand-word paste would reload that session into the next chat. The extra room is for intent and checks that the docs do not store.
+**Decision:** `/handoff` prints under 400 words and points at `docs/`. **Reason:** A longer paste would load the old session into the next chat.
 
 ## 2026-10-09 — Agent guidance and checks
 
-**Decision:** Always-on project rules live in `.cursor/rules/`. Specialist reviewers live in `.cursor/agents/`. Durable notes live in `docs/`. `scripts/check_repo.sh` checks XML well-formedness and local repository invariants.
+Replaced by "Shared agent files for Cursor and Claude Code" (2026-10-13).
 
-**Rationale:** Template review, upstream research, and independent verification are different jobs. A parsed XML file still needs an Unraid install test before it can be treated as working.
+**Decision:** Always-on rules live in `.cursor/rules/`, reviewers in `.cursor/agents/`, durable notes in `docs/`, and `scripts/check_repo.sh` checks the repository. **Reason:** Template review, upstream research, and verification are different jobs.
 
 ## 2026-10-09 — Diff-scoped documentation check
 
-**Decision:** `.cursor/agents/docs-consistency.md` is part of the generic set. It runs after a functional change that alters a user-facing name, default, description, port, path, image, or command. It compares only that change with the paired template, README, and install-doc lines. The parent applies the sentences it names. It does not review untouched docs, prose, or template structure, and it states no WARNO facts.
+Replaced by "Shared agent files for Cursor and Claude Code" (2026-10-13), which has one `reviewer`.
 
-**Rationale:** A template field description can change while the README sentence for that field stays old. Checking the whole doc set on every edit costs more than the mismatches it finds.
+**Decision:** An agent `docs-consistency` compares each user-facing change with its paired lines in the template, README, and install guide. **Reason:** Checking all docs on every edit costs more than it finds.
 
 ## 2026-10-09 — Generic and WARNO-specific guidance kept apart
 
-**Decision:** `.cursor/rules/agent-workflow.mdc`, `.cursor/rules/unraid-template.mdc`, `.cursor/agents/unraid-template-reviewer.md`, `.cursor/agents/verifier.md`, the commands in `.cursor/commands/`, and `docs/UNRAID-TEMPLATE-GUIDE.md` contain no WARNO facts beyond a labeled project-specifics paragraph. WARNO facts live in `.cursor/rules/warno-project.mdc`, `.cursor/agents/warno-researcher.md`, `README.md`, `docs/INSTALL-UNRAID.md`, and the other `docs/` files. Subagents are launched by the main agent per the delegation table in `agent-workflow.mdc` or by the user with `/<name>`; nothing runs continuously.
+Replaced by "Shared agent files for Cursor and Claude Code" (2026-10-13): `CLAUDE.md` holds both.
 
-**Rationale:** The generic half should move into a template repository for other game servers without editing. Rules reference docs by path instead of restating them, so the always-on context stays short.
+**Decision:** Generic rules, reviewers, and the template guide contain no WARNO facts beyond a marked paragraph. **Reason:** The generic half should move to other game servers without editing.
 
 ## 2026-10-09 — Red Dragon ModList version
 
-**Decision:** On 2026-10-09 the preset was `3811913066/15` and the wrapper warned only for `3811913066/0`; the 2026-10-10 entry replaces both.
+Replaced by "Red Dragon ModList version 27" and "Workshop Version read at container start" (2026-10-10).
 
-**Rationale:** Eugen's Docker Hub page says the `ModList` version is usually `0`. This mod's `Config.ini`, read 2026-10-09, says `Version = 15` and tells the author to increment it when an update is incompatible. The operator's start with `3811913066/0` registered with matchmaking and produced no server line about the rejected join. The operator reported that `3811913066/15` allowed a client to join. The container has no copy of `Config.ini`, so a later increment has to be copied into the form by hand.
+**Decision:** The preset is `3811913066/15`, with a warning for `/0`. **Reason:** `/0` registered with matchmaking and refused the client, and `/15`, the mod's `Version`, let him in.
 
 ## 2026-10-09 — Which form fields stay visible
 
-**Decision:** Max Players, Minimum Players, Team Size, and Combat Rule use `Display="always"`. Map, Workshop Mod List, and Workshop Mod Tags use `Display="advanced"`, after Write Config From Form, with Map and Workshop Mod List last. The Overview tells the operator to open Show more settings for the map and the mods.
+Replaced the same day by "Map on the main form".
 
-**Rationale:** Those four player fields change with the map, and the preset is easy to miss if they sit behind Show more settings. Unraid prints each description under the input (`CreateDocker.php` `templateDisplayConfig`, read 2026-10-09), so the scenario-ID and workshop catalogs would make the default page very long. The Jungle Law preset is already filled in, so a first install can leave Show more settings closed. Map stays required; it is hidden because it is prefilled, not because it is optional.
-
-Replaced the same day by the next entry, after those catalogs moved to `README.md`.
+**Decision:** Player counts and the combat rule are always visible. The map and the workshop fields are behind Show more settings. **Reason:** Their descriptions held long lists of IDs.
 
 ## 2026-10-09 — Map on the main form
 
-**Decision:** Map uses `Display="always"` and follows Server Name, before Max Players. Workshop Mod List, Write Config From Form, and Workshop Mod Tags use `Display="advanced"`, in that order.
+Replaced by "WebUI owns the lobby" (2026-10-11).
 
-**Rationale:** The scenario-ID and workshop catalogs are in `README.md`, so the Map line on the form is one sentence. Map is the lobby operators change with the server, so it stays on the main form under Server Name. Workshop Mod List, the write-config switch, and Workshop Mod Tags stay behind Show more settings.
+**Decision:** Map is always visible, under Server Name. **Reason:** The lists had moved to the README, and operators change the map with the server.
 
 ## 2026-10-09 — Show the last 4 characters of the dedicated key
 
-**Decision:** The Eugen dedicated key stays `Mask="true"`. A second always-visible field, Key last 4 (`EUGEN_KEY_LAST4`), must equal the last 4 characters of that key when Write Config From Form is true, or that start stops. It is not written to `login.ini`. The startup line names those 4 characters and not the rest of the key.
+Replaced by "Show the dedicated key in clear text" (2026-10-09).
 
-**Rationale:** One login can run five servers, and an operator may have two keys across several containers. Unraid's masked field hides the whole value, so the form cannot reveal four characters inside that box. The companion field is what stays readable when the container is opened later.
+**Decision:** The key is masked, and a second field `EUGEN_KEY_LAST4` must match its end. **Reason:** An operator with two keys has to tell the containers apart.
 
 ## 2026-10-09 — Do not claim a 2v2 map accepts eight players
 
-**Decision:** Max Players says the lobby is not locked to the map and that 8 slots on a 2v2 map is untested. Team Size stays the per-side count. The README gives the usual lobby for each size once and does not claim that eight slots work on a 2v2 map. The wrapper still accepts any Max Players from 1 to 20.
+Replaced by "WebUI owns the lobby" (2026-10-11), which took the fields off the form. Whether it works is still open, see [ROADMAP.md](ROADMAP.md).
 
-**Rationale:** Eugen's Docker Hub text, fetched 2026-10-09, defines `NbMaxPlayer` as how many players can join (maximum 20) and `MaxTeamSize` as the maximum on one side. It never says those must match the size in the scenario ID. Whether `RDPort_JungleLaw_2v2_CONQ` with 8 and 4 opens a 4v4 lobby has not been run.
+**Decision:** The form says that eight slots on a 2v2 map are untested. **Reason:** Eugen's page neither ties the sizes to the map nor confirms it.
+
+## 2026-10-09 — Rebuild when Eugen publishes
+
+Replaced by "Nothing gets a name before it is tested" (2026-12-24).
+
+**Decision:** `rebuild-image.yml` publishes `:latest` when Eugen's digest changes, or when the wrapper changes on `main`. **Reason:** A new WARNO patch needs a rebuilt server and should not need an edit here.
+
+## 2026-10-09 — Publish only the warhost image
+
+Replaced by "GitHub account is matthewariel" (2026-11-10), which has the image names of today.
+
+**Decision:** The workflow pushes `warhost` and no longer the older name `warno-unraid`. **Reason:** The only operator already used the new name.
 
 ## 2026-10-10 — Red Dragon ModList version 27
 
-**Decision:** The preset Workshop Mod List is `3811913066/27`. The wrapper warns when that item is listed as `3811913066/0` or `3811913066/15` and still writes that value through. It does not query Steam for a newer `Version`. The next entry keeps `3811913066/27` as the Red Dragon example and makes the template default empty. The entry "Workshop Version read at container start" makes the example `3811913066` and reads `Version` from Steam at each start.
+Replaced by "Workshop Version read at container start" (2026-10-10).
 
-**Rationale:** `Config.ini` for workshop item `3811913066`, read 2026-10-10 from the local Steam library, says `Version = 27`. The author's change note the same day says Mod Version = 27 and 28 scenarios: https://steamcommunity.com/sharedfiles/filedetails/changelog/3811913066. The previous preset `3811913066/15` matched Version 15 on 2026-10-09 and does not match 27. Clients compare the number after the slash with that `Version`. The container has no copy of `Config.ini`, so a later increment has to be copied into the form by hand.
+**Decision:** The example is `3811913066/27`, with a warning for `/0` and `/15`. **Reason:** The author had moved from 15 to 27 within a day.
 
 ## 2026-10-10 — Base-game defaults, workshop fields start empty
 
-**Decision:** The template defaults are Map `_2x2_Hesse_2vs2_CONQ` and Server Name `WARHOST - Hesse 2v2`. The entry "Placeholder server name" replaces that Server Name. Workshop Mod List and Workshop Mod Tags are empty in both the `Default` attribute and the element text. The Red Dragon values, Map `RDPort_JungleLaw_2v2_CONQ`, `3811913066/27`, and `Maps-Scenarios`, are examples in the Map and Workshop field descriptions and in the README workshop mods section, where Red Dragon is the first row. The wrapper treats an unset variable and `none`, in any case, as empty for both workshop fields. When the list contains `3811913066` and Map does not start with `RDPort_`, the wrapper prints one warning and still writes the list. Max Players `4`, Team Size `2`, and Combat Rule `2` are unchanged. The entry "Workshop Version read at container start" changes the Workshop Mod List example to `3811913066`.
+Replaced by "WebUI owns the lobby" (2026-10-11). The map `_2x2_Hesse_2vs2_CONQ` without mods is still the first lobby.
 
-**Rationale:** Unraid's [Helpers.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/Helpers.php), read 2026-10-10, fills a blank `<Config>` value from its `Default` in the edit form (`xmlToVar`) and in the `docker run` variables (`xmlToCommand`). With `Default="3811913066/27"`, a cleared Workshop Mod List came back. On 2026-10-10 the operator reported that a second container, WARHOST2, hosting a base-game map kept writing the Red Dragon mod list and tags after both fields were cleared, and players without the pack could not join. An empty default lets a cleared field stay empty. A container added from the earlier template keeps the old `Default` in its saved `my-<Name>.xml`, so `none` is the opt-out that works there without recreating it. Hesse is a base-game 2v2 Conquest ID from Eugen's Map Base Id table in `README.md`, so a fresh install needs no mod and the preset player counts still fit. The warning does not stop the start because a conversion such as Galactic Divide can run on a base-game map. The 28 Red Dragon scenario IDs read on 2026-10-10 all start with `RDPort_`, so the pack does nothing for any other map.
+**Decision:** The form starts with a base-game map and empty workshop fields. **Reason:** Unraid fills a blank field from its `Default`, so a mod list with a default came back after it was cleared.
 
 ## 2026-10-10 — Lobby page stays beside the server
 
-**Decision:** `WEB_UI` defaults to `false`. The template default was replaced later the same week; see the 2026-10-11 entry that turns WebUI on. The page code lives in `webui/` on `dev`. `entrypoint-unraid.sh` gains one hook: when the variable is true and `webui/launch.sh` is executable, run it, ignore its exit, and still exec `/server/entrypoint2.sh`. A regular `variables.ini` that already exists is left in place; `login.ini` is still rewritten from the form. The page listens on the game port plus 1000, validates a save, and replaces `variables.ini`. It does not signal the game. Loading a save is an Unraid restart of that container. The Docker WebUI link is `http://[IP]:[PORT:11400]/`. A push of `dev` does not publish the page. It reaches `ghcr.io/matthewariel/warhost:latest` only when `dev` is merged to `main` and the image rebuild finishes.
+Replaced by "PID 1 owns everything and the page only asks" (2026-12-24).
 
-**Rationale:** A page that is the parent of `warno-server`, or that restarts it, can take the match down when the page fails. The hook is fail-open so a missing launcher, a crash, or a taken page port only warns. Eugen's [variables.ini](https://hub.docker.com/r/eugensystems/warno) page, fetched 2026-10-10, is the key list the dropdowns write. Combat rule stays Destruction `1` and Conquest `2` from that page. The in-game labels for income and command and control are the ones recorded from the lobby screens.
+**Decision:** `webui/launch.sh` starts an optional page that edits `variables.ini` and never signals the game. **Reason:** A page that is the parent of the server can take the match down when it fails.
 
 ## 2026-10-11 — The docker log says whether the lobby page is listening
 
-**Decision:** With Lobby Page off, the wrapper prints `Lobby page is off. Nothing is listening on port N.` With it on, `webui/launch.sh` prints `Lobby page listening on port N.` only after a TCP connection to `127.0.0.1` succeeds and `/proc/net/tcp` shows that port listening on `0.0.0.0`. The server writes its own pid. The ready file is completed after the privilege drop is attempted. If the drop fails, the process stays root, the container log warns that it stayed root, and the page still serves. Once it is serving, the page ignores SIGHUP, so the launcher exiting does not stop it. `WARHOST_WEBUI_DROP_FAIL` is a test seam, not a form field.
+Replaced by "The page only passes on" (2026-12-24): a page that cannot give up root does not run.
 
-**Rationale:** On 2026-10-11 the operator opened the Docker WebUI button and Brave reported `10.0.1.105 refused to connect`. The docker log from that boot shows `warno-server` reaching matchmaking on `71.241.212.203:10400` and never mentions a lobby page. `ghcr.io/matthewariel/warhost:latest` was the image from [Actions run 38097617038](https://github.com/matthewariel/WARHOST/actions/runs/38097617038) for commit `9dfec47`. Its entrypoint layer does not contain `WEB_UI`. Host networking leaves `[PORT:11400]` as 11400 ([DockerClient.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/DockerClient.php) `getControlURL`, re-read 2026-10-11), so the button opens a port that image does not serve. The next image has to say that in the same log. A failed privilege drop must not close the port after the launcher has already returned.
+**Decision:** The log says whether the page is on and listening. When the page cannot give up root, it warns and serves all the same. **Reason:** An image without the page left the Docker button dead, and nothing in the log said so.
 
 ## 2026-10-11 — v1.10 publishes the WebUI as the lobby editor
 
-**Decision:** `VERSION` is `1.10`. The release workflow tags this publish `v1.10`. The Docker form keeps the settings folder, Eugen login, dedicated key, public WAN IP, WebUI, Game Port, and Write Config From Form. Server name, map, player counts, combat rule, and workshop mods stay in the WebUI. The merged template `<Repository>` is `ghcr.io/matthewariel/warhost:latest`. The `dev` template stays on `ghcr.io/matthewariel/warhost:dev`.
+A single release.
 
-**Rationale:** The WebUI is the place those lobby fields are edited. A Docker form edit cannot update a `variables.ini` the page already seeded, and the form was harder to read than the page. `1.10` is the two-digit form of 1.1, the same way `1.0` is `v1.00`. The latest tag before this file was `v1.07`. A `VERSION` of `1.01` is below that tag, so the workflow would ignore it and tag `v1.08`.
+**Decision:** `VERSION` is `1.10` for this publish. **Reason:** The latest tag was `v1.07`, so `1.01` would have been ignored.
+
+## 2026-10-11 — The form field is WebUI, and a save does not add a workshop mod
+
+Replaced by "WebUI owns the lobby" (2026-10-11), which lets a save add mods, and by "One page for all servers, drawn by us" (2026-12-24). The field is still called WebUI.
+
+**Decision:** The field and the log lines say WebUI. A save keeps the mod list and refuses a modded map whose pack is not in it. **Reason:** The Docker button is called WebUI too, and a pin written by the page would not be refreshed.
+
+## 2026-10-11 — Placeholder server name
+
+Replaced by "Seed name and lobby page labels" (2026-11-06).
+
+**Decision:** The first name is `WARHOST - default server name`, and the page offers 750 starting points. **Reason:** The old name `WARHOST - Hesse 2v2` read like a server somebody had set up.
+
+## 2026-10-11 — Save and restart re-execs the wrapper
+
+Replaced by "The start code is Python" and "PID 1 owns everything and the page only asks" (2026-12-24). There is still no Docker socket in the container.
+
+**Decision:** The page sends `SIGUSR1`, and PID 1 stops the server and executes itself again. **Reason:** Mods are looked up at a start, and killing PID 1 would stop the container for good.
+
+## 2026-10-11 — Player limits stay editable
+
+Replaced by "Choosing a map fills a full minimum" (2026-10-31), which keeps the three numbers editable.
+
+**Decision:** Choosing a map fills Max players, Team size, and a minimum of 2, and all three can be changed. **Reason:** Hosts run larger and smaller lobbies than the map's name says, and Eugen's page does not tie the numbers to the map.
 
 ## 2026-10-11 — WebUI credits the workshop author on the checklist
 
-**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. Each workshop checkbox is the catalog name and, when `author` is non-empty, `by` plus that name in the same label. The string is the Steam Workshop "Created by" display name stored in `webui/scenarios.json` by `webui/make_catalog.py`. A missing or blank author, including an id that is not in the catalog, shows the name only. The credit is not written to `variables.ini` and is not read from `Config.ini`.
+Replaced by "One page for all servers, drawn by us" (2026-12-24).
 
-**Rationale:** The checklist names the mod and not the person who published it. `Config.ini` in the local Steam library has no author key (checked 2026-10-11). The Workshop page shows the creator. Those eight names were read the same day and stored in the catalog so the page does not call Steam. A later rename on Steam stays on the old credit until the catalog is updated. Red Dragon's description credits Eugen Systems for the original assets; the Workshop creator field is Zim, and that is the name on the checkbox.
+**Decision:** Each mod shows its author, taken from the Workshop page and stored in `webui/scenarios.json`. **Reason:** The list named the mod and not the person, and the page should not call Steam.
 
 ## 2026-10-11 — Map packs and other workshop mods are separate checklists
 
-**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. The WebUI workshop section has two checklists above the map list. The left one keeps the heading Workshop mods and lists catalog groups that have a `modList`. Those are the map packs. The right one is headed Full conversions and other mods and lists the catalog `mods` array, which `webui/make_catalog.py` fills from README workshop rows that are not those packs. An id already in `variables.ini` that is in neither list is a checkbox on the right, labeled Workshop id and that id. Checked ids from both lists are still one `mods` array. Their order stays the previous `ModList` order, and a newly checked id is appended. A save still writes catalog ids as bare ids.
+Replaced by "One page for all servers, drawn by us" (2026-12-24).
 
-**Rationale:** Map packs are the common case and stay in the existing list. Galactic Divide and A World in Flames are already stored in `mods` because they are not scenario groups. The page uses that split, so a later mod follows the catalog instead of a name list. An id the catalog does not know is not a map pack, so it stays on the right. Moving a checkbox between the lists does not change the ids written to `variables.ini`.
+**Decision:** Map packs are one checklist, all other mods a second one. **Reason:** Map packs are the common case.
 
 ## 2026-10-12 — Map pictures stay out of the published image
 
-**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. Pictures from the game never enter the repository or the image. A script could copy them from a local WARNO install into a gitignored folder, and the page of v1.22 showed them there.
+Replaced by "One page for all servers, drawn by us" (2026-12-24), which also removed the script. Game pictures still never enter the repository.
 
-**Rationale:** Putting them in git or in `ghcr.io/matthewariel/warhost` would redistribute Eugen's art.
+**Decision:** Pictures from the game never enter the repository or the image. A script copies them from a local install into an ignored folder. **Reason:** Publishing them would redistribute Eugen's art.
 
 ## 2026-10-12 — PvP and PvE setup
 
-**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. The WebUI setup control sits above Game parameters. Its labels are PvP and PvE setup. PvP uses the existing Max players, Team size, and Minimum players save. That save does not add `CoopVsAI` when the key is absent, and it does not write `params_for_ai.json`. PvE setup hides those three fields. It writes `CoopVsAI` `1` or `2`, sets `NbMinPlayer` to the human count, `NbMaxPlayer` to the human count plus the AI count, `MaxTeamSize` to the larger of those counts, and `DeltaMaxTeamSize` to the difference. It requires at least one deck on the AI side in `params_for_ai.json`. Switching back to PvP sets `CoopVsAI` to `0` and `DeltaMaxTeamSize` to `0`, and leaves the deck file. With Write Config true, a start rewrites `login.ini` and seeds `params_for_ai.json` only when that file is missing or a symlink. An existing regular file is kept. The Hesse seed does not gain `CoopVsAI`. `AutoFillAI` is not written.
+Replaced by "One page for all servers, drawn by us" (2026-12-24). A start still keeps an existing `params_for_ai.json`.
 
-**Rationale:** The PvP form already works, and mixing AI counts into those three fields would change it. Eugen's Docker Hub page, cited in `docs/ARCHITECTURE.md`, documents `CoopVsAI` and one `MaxTeamSize` for each team. A 2-human and 4-AI lobby therefore cannot cap the human side at 2. Spawning that extra AI is still untested. On 2026-10-12 the operator reported a `params_for_ai.json` failure on every container start. The wrapper was rewriting two empty deck lists on every start. The `warno-server` sentence was not copied. Keeping the file stops that rewrite. A PvE setup save is what replaces the empty lists.
+**Decision:** The page has a PvE setup with a number of humans and of computer players. A start writes `params_for_ai.json` only when it is missing. **Reason:** Eugen's page documents one team size for both sides, and rewriting the file emptied the decks at every start.
 
 ## 2026-10-12 — The map checklist is Workshop Maps
 
-**Decision:** The 2026-12-24 entry "One page for all servers, drawn by us" replaces this. The left WebUI checklist heading is Workshop Maps. It still lists the catalog map packs. The right checklist stays Full conversions and other mods.
+Replaced by "One page for all servers, drawn by us" (2026-12-24).
 
-**Rationale:** The left list is only map packs. Workshop mods named both lists. The 2026-10-11 entry "Map packs and other workshop mods are separate checklists" used the old heading.
+**Decision:** The left checklist is headed Workshop Maps. **Reason:** It lists only map packs.
+
+## 2026-10-13 — Save and restart leaves the lobby readable
+
+Replaced by "PID 1 owns everything and the page only asks" (2026-12-24): the page no longer reads the files. Mode `644` stays for the owner's network share.
+
+**Decision:** Every start sets `variables.ini` and `params_for_ai.json` to `644`, and a closing connection does not count as a page port in use. **Reason:** After a restart the page could not read a file with mode `600`, and all its fields were empty.
+
+## 2026-11-06 — Seed name and lobby page labels
+
+Replaced by "One page for all servers, drawn by us" (2026-12-24). The name of the first lobby stays, see "WebUI owns the lobby".
+
+**Decision:** The first name is `WARHOST - Default Server Name`. The page shows both ports under its heading and groups the settings. **Reason:** Several open pages looked the same.
+
+## 2026-11-07 — Follow the dedicated server when setsid forks
+
+Replaced by "The start code is Python" (2026-12-24).
+
+**Decision:** The server writes its own process number into a file, and the shell script watches that one. **Reason:** `setsid` can fork, and then the script watched a parent that had already ended.

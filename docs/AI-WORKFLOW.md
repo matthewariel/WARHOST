@@ -6,7 +6,7 @@ This repository is worked on with two tools: Cursor's Agent and Claude Code (the
 
 - **Cursor** plans (Plan mode), previews the WebUI with Design Mode (`/webui`), reviews, and commits on `dev`. It can also use non-Claude models, which gives a genuinely different second opinion.
 - **Claude Code** implements a Cursor plan (`/implement-plan <path>`), takes a focused bug, and runs reviews Cursor hands it. It never commits, pushes, or merges; `.claude/settings.json` denies those commands.
-- One tool edits the working tree at a time. The next one starts from `git status` and `git diff`. There is no handoff file.
+- One tool edits the working tree at a time. The next one starts from `git status` and `git diff`.
 
 ## Files
 
@@ -20,7 +20,7 @@ This repository is worked on with two tools: Cursor's Agent and Claude Code (the
 | `.cursor/rules/unraid-template.mdc` | Cursor, when a template or wrapper file is open | Short Unraid template conventions |
 | `.cursor/commands/webui.md`, `ask-claude.md` | Cursor | Commands that need Cursor's browser or call Claude |
 | `scripts/ask_claude.sh` | Cursor agents | Runs `claude -p` in `review` (read-only) or `edit` mode and logs the call |
-| `docs/PROJECT-MAP.md` | Both, first | File roles, the start-up flow, and where each topic is documented |
+| `docs/PROJECT-MAP.md` | Both, first | What each file does and where each topic is documented |
 
 ## Commands
 
@@ -40,7 +40,7 @@ This repository is worked on with two tools: Cursor's Agent and Claude Code (the
 
 ## Cursor calling Claude
 
-`.cursor/rules/cursor-to-claude.mdc` has a settings block. Each task has `when` (`auto`, `ask`, `suggest`, `off`), a model, an effort (`low`, `medium`, `high`, `xhigh`, `max`), a mode, and a turn limit, and per-chat limits cap Sonnet and Opus calls. Routine Sonnet calls use `medium`. The Opus slop review uses `high`. The defaults:
+`.cursor/rules/cursor-to-claude.mdc` has a settings block. Each task has `when` (`auto`, `ask`, `suggest`, `off`), a model, an effort (`low`, `medium`, `high`, `xhigh`, `max`), a mode, and a turn limit, and per-chat limits cap Sonnet and Opus calls. The defaults:
 
 - A bug whose first fix fails goes to Sonnet for a root-cause read, at most twice per chat.
 - `/review-and-verify` and each new plan get a Sonnet second look.
@@ -54,25 +54,24 @@ One-time setup: run `claude install` from the extension's binary so `~/.local/bi
 ## Keeping token use down
 
 - Start a new chat per task. Durable knowledge is in `docs/` and git, not in the chat. In Claude Code, `/clear` between tasks.
-- Agents read `docs/PROJECT-MAP.md` and the `docs/DECISIONS.md` index first, then `rg`, and read only the sections that hit.
-- A small change needs no subagent; `sh scripts/check_repo.sh` is enough. `reviewer` runs once per batch.
+- `CLAUDE.md` says what agents read first, and when a subagent is worth it.
 - Keep Claude Code on Sonnet by default. Use Opus for `/slop-review` or a hard bug; it uses the Pro limit much faster.
-- When behavior changes, update `docs/ARCHITECTURE.md` and add a `docs/DECISIONS.md` entry and index line in the same change, so the next agent does not have to rediscover it.
+- When behavior changes, update `docs/ARCHITECTURE.md` and add a `docs/DECISIONS.md` entry and index line in the same change.
 
 ## Clean slate on Unraid
 
-`/unraid-script` prints a third command, `sh scripts/print_template_fetch.sh --clean --branch main --branch dev`. It stops and removes the `WARHOST` and `WARHOST-dev` containers, drops those names from `/var/lib/docker/unraid-autostart`, deletes the user-template files and the two private files under `/boot/config/plugins/community.applications/private/matthewariel/`, and removes each container's settings folder `/mnt/user/appdata/warno/<port>/settings`. That folder holds the login and key. A folder still mounted by another container is left in place. The image is removed only when no container is still using it. A folder left from the previous account, `/boot/config/plugins/community.applications/private/suchamoneypit/`, is not removed by that command. Delete it if it is still there.
+`/unraid-script` also prints a command that removes `WARHOST` and `WARHOST-dev` from Unraid, with their template files and their settings folders. Those folders hold the login and key. The 2026-10-10 entry "Branch templates keep separate flash names" in [DECISIONS.md](DECISIONS.md) says what it leaves alone. A folder of the old account, `/boot/config/plugins/community.applications/private/suchamoneypit/`, is not removed. Delete it if it is still there.
 
 ## Publishing the image
 
-Before merging `dev` into `main`, set `<Repository>` in `templates/warhost.xml` back to `ghcr.io/matthewariel/warhost:latest`. The publish procedure is the `/publish` command, and it does that. A fork repeats these steps once the files are on `main`:
+`/publish` is the procedure from `dev` to `main`, and [RELEASING.md](RELEASING.md) says what the push starts. A fork does this once, when the files are on `main`:
 
 1. In the GitHub repository settings, enable Issues.
-2. Under Actions, allow GitHub Actions, and set workflow permissions to read and write.
+2. Under Actions, allow GitHub Actions. Each job asks for the rights it needs. The secret `RELEASE_TOKEN` has to belong to the account in `OWNER` in `scripts/pipeline/github.py`. Without the secret, releases are published as `github-actions`.
 3. Run the **Rebuild WARHOST image** workflow.
 4. Open the package `warhost` and set its visibility to Public. Unraid cannot pull a private package.
 
-Then install the template and confirm the container stays up, the key is only in that server's settings files, and the preset Hesse map is the running scenario. Community Apps reads `main`. A first submission needs a public repository, the MIT `LICENSE` at the root, `ca_profile.xml` with a non-empty Profile, and `templates/warhost.xml`. Open [https://ca.unraid.net/submit](https://ca.unraid.net/submit), run Validate, then Scan, and submit when the scan is clean. The help pages are [submission help](https://ca.unraid.net/submit/help), [repository XML](https://ca.unraid.net/submit/help/repository-xml), and [repository information XML](https://ca.unraid.net/submit/help/repository-info-xml).
+Then install the template on Unraid and go through [what only a person can check](TESTING.md#what-only-a-person-can-check). A first submission to Community Apps is described in the [template guide](UNRAID-TEMPLATE-GUIDE.md#community-applications-submission).
 
 ## Reusing this setup
 
