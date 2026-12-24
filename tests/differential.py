@@ -56,6 +56,8 @@ INTENDED = (
     # PID 1 watches the page itself, so what it says about the page comes at another moment.
     r"^WebUI (still )?listening .*\n",
     r"^If the Docker button opens another server.*\n",
+    # A page port that is taken has a line of its own, and any other works.
+    r"^warning: WebUI Port is still .* while Game Port is .*\n",
     # Its status file is outside the settings folder, so that disks can sleep.
     r"^argument -statusfile=.*/(settings/\.warhost-status|run/status)\n",
     # The old page needed to know the settings folder, and v1.22 told the game server too.
@@ -513,7 +515,11 @@ def picture(folder):
             elif not path.is_file():
                 entry = "something else"
             else:
-                entry = f"file {about.st_mode & 0o7777:o} {about.st_uid}:{about.st_gid} {path.read_bytes()!r}"
+                content = path.read_bytes()
+                if path.name == ".warhost-status.log":
+                    # Every line has the time in front since 1.30.
+                    content = re.sub(rb"(?m)^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \S+ (?=status: |warning: )", b"", content)
+                entry = f"file {about.st_mode & 0o7777:o} {about.st_uid}:{about.st_gid} {content!r}"
             found[str(path.relative_to(folder))] = entry
     return found
 

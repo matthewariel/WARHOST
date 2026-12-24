@@ -356,7 +356,9 @@ class StartCode(unittest.TestCase):
     def test_the_status_line_comes_again_after_the_heartbeat(self):
         self.start(WARHOST_STATUS_POLL="1", WARHOST_STATUS_HEARTBEAT="3")
         self.until(lambda: self.log().count("status: dedicated server has not reported yet") >= 3)
-        self.assertEqual((self.settings / ".warhost-status.log").read_text().count("\n"), 1, "a line that says nothing new must not wake the disk")
+        history = (self.settings / ".warhost-status.log").read_text()
+        self.assertEqual(history.count("\n"), 1, "a line that says nothing new must not wake the disk")
+        self.assertRegex(history, r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \S+ status: ")
 
     def test_links_in_the_folder_are_never_followed(self):
         outside = self.work / "outside"
