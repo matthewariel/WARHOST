@@ -45,7 +45,7 @@ This check reports `known`. It turns red when the fault is gone, so the fix has 
 
 ## Does it catch real bugs
 
-The released images were run on 2026-12-23, the ones broken on purpose on 2026-12-24 with the Python start code. Each line is a check that turned red, and why.
+The released images were run on 2026-12-23, the ones broken on purpose on 2026-12-24 with PID 1 of 1.30. Each line is a check that turned red, and why.
 
 | Image | What is wrong with it | Caught by |
 | --- | --- | --- |
@@ -53,17 +53,22 @@ The released images were run on 2026-12-23, the ones broken on purpose on 2026-1
 | v1.20 and v1.21, as released | A name such as `[EU] Friday Night` ends the game server | `server-names`, `stuck-name`: `Fatal error: Line 1: .INI parsing error` |
 | v1.21, as released | The mod's map list is cut off on laptop screens | `ui-lists`: out of reach at 1366x650, 1280x600, and 844x390 |
 | broken on purpose | Save and restart says restarted and leaves the old game process | `save-and-restart`, `ui-restart` |
-| broken on purpose | The page keeps its root rights and writes the settings itself | `page-has-no-rights` |
-| broken on purpose | The page tries to write the settings without its helper | `save-keeps-match`, `ui-save` |
+| broken on purpose | Save and restart ends the match before it knows whether the new settings can start | `restart-checks-first` |
+| broken on purpose | A server the owner stopped runs again after an update | `stopped-stays-stopped` |
+| broken on purpose | A server that cannot run is started again without an end | `game-dies` |
+| broken on purpose | Players in the lobby do not count, so a server with people in it restarts for a mod | `mod-update-while-running` |
+| broken on purpose | A page that died is not started again | `page-comes-back` |
+| broken on purpose | The status file is written into the settings folder | `disks-can-sleep` |
+| broken on purpose | People and the computer change sides in a lobby against AI, as in v1.22 | `players-vs-ai` |
+| broken on purpose | The page keeps its root rights | `page-has-no-rights` |
 | broken on purpose | The start line shows the whole dedicated key | `secrets` |
 | broken on purpose | A stop is not passed on to the game server | `stop`: killed after 10 seconds |
-| broken on purpose | The map lists do not scroll | `ui-lists` |
-| broken on purpose | A start that waits for Steam does not notice a stop | `stop-while-steam-hangs`: killed after 10 seconds |
 | broken on purpose | Every number in `ModList` counts as typed, as in v1.20 | `mods-follow-steam` |
 | broken on purpose | The time spent waiting for a Steam that hangs is not counted, so one start waits for it twice | `new-mods-steam-hangs` |
-| broken on purpose | The log says nothing about a game process that died | `game-dies` |
+| broken on purpose | The log says nothing about a game process that died | `game-dies-no-page` |
+| broken on purpose | The map lists do not scroll | `ui-lists` |
 
-`python3 tests/lab/prove.py --image REF` breaks copies of the image in those ten ways again and fails when the lab misses one. Run it after changing a check.
+`python3 tests/lab/prove.py --image REF` breaks copies of the image in those fifteen ways again and fails when the lab misses one. Run it after changing a check.
 
 ## Compare with v1.22
 
