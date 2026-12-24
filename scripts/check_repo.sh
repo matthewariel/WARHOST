@@ -463,9 +463,10 @@ python3 tests/start_code_test.py
 python3 tests/differential.py --fast
 python3 webui/make_catalog.py --check
 python3 -B tests/page_files_test.py
+python3 -B tests/demo_test.py
 # What the page does needs a browser: tests/ui/page_test.mjs and the lab, see docs/TESTING.md. Here only its syntax is read.
 if command -v node > /dev/null; then
-  for script in webui/look.js webui/js/*.js tests/ui/*.mjs; do
+  for script in webui/look.js webui/js/*.js demo/new/*.js tests/ui/*.mjs tests/*.mjs; do
     node --check "$script"
   done
 fi

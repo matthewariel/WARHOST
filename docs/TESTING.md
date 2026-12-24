@@ -1,6 +1,6 @@
 # Testing
 
-Two layers. `sh scripts/check_repo.sh` takes a few minutes, needs no Docker, and checks the files, PID 1, and the page against fakes. In it, `tests/engine_test.py` and `tests/lobby_test.py` need less than two seconds and are the ones to run while working: the state machine, the guards for mod updates (24 hours, 6 a day, 2 minutes empty, 3 ends in 10 minutes) with a clock that is moved by hand, and Eugen's two lobby files. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page over the network. `tests/ui/page_test.mjs` is in between: the page in a real browser, without Docker, against made-up servers.
+Two layers. `sh scripts/check_repo.sh` takes a few minutes, needs no Docker, and checks the files, PID 1, and the page against fakes. In it, `tests/engine_test.py` and `tests/lobby_test.py` need less than two seconds and are the ones to run while working: the state machine, the guards for mod updates (24 hours, 6 a day, 2 minutes empty, 3 ends in 10 minutes) with a clock that is moved by hand, and Eugen's two lobby files. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page over the network. `tests/ui/page_test.mjs` is in between: the page in a real browser, without Docker, against made-up servers. `node tests/demo_page_test.mjs` clicks through the demo for GitHub Pages the same way, in about 3 minutes.
 
 ## Run the lab
 

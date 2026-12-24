@@ -1,0 +1,12 @@
+/* The black bar of the demo. It is not part of the look, so it uses none of its colours. */
+.demo { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 max(24px, env(safe-area-inset-right, 0px)) 0 max(24px, env(safe-area-inset-left, 0px)); background: #000; color: #fff; font: 500 .8125rem/1.15 system-ui, sans-serif; }
+.demo b { font-weight: 500; margin-right: 10px; color: #bbb; }
+.demo span { margin-left: auto; color: #bbb; }
+.demo a { display: flex; align-items: center; justify-content: center; min-height: 30px; padding: 2px 11px; color: #fff; text-align: center; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #888; }
+.demo a[aria-current] { background: #fff; color: #000; text-decoration: none; }
+.demo a:focus-visible { outline: 3px solid #ffd54a; outline-offset: -3px; }
+@media (max-width: 1000px) { .demo span { display: none; } }
+@media (max-width: 860px) {
+  .demo { gap: 0; padding-inline: 8px; } .demo > * { flex: 1; } .demo b { margin: 0; padding-left: 8px; }
+  .demo a { min-height: 44px; padding: 2px 4px; }
+}
