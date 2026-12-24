@@ -200,7 +200,7 @@ def why_no_ai(text, raw_decks, page=True):
     if not against_ai(values) or not ai_is_off(values, raw_decks):
         return ""
     one_side = any(sides_with_decks(parse_decks(raw_decks)).values())
-    repair = ("Give each side a deck in params_for_ai.json." if not page else "Press Save and restart to repair it." if one_side else
+    repair = ("Give each side a deck in params_for_ai.json." if not page else "The next save in the WebUI repairs it." if one_side else
               "Add a deck for the computer, then press Save and restart.")
     return f"This server is set to play against AI, but Eugen's server turns the AI off, because {'one side has' if one_side else 'the sides have'} no deck. {repair}"
 

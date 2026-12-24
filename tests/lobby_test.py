@@ -279,7 +279,7 @@ class PlayersAgainstAI(unittest.TestCase):
 
     def test_an_ai_without_decks_on_both_sides_is_off(self):
         text = lobby.SEED + "CoopVsAI = 1\n"
-        for sides, words in (({"0": [], "1": [DECK]}, "Press Save and restart to repair it."), ({}, "Add a deck for the computer"),
+        for sides, words in (({"0": [], "1": [DECK]}, "The next save in the WebUI repairs it."), ({}, "Add a deck for the computer"),
                              ({"0": [{**DECK, "iaLevel": 7}], "1": [DECK]}, "Press Save and restart")):
             decks = json.dumps(sides)
             self.assertEqual((lobby.read(text, decks)["ai"], lobby.counts_ai(ini.read(text)[0], decks)), (0, False))

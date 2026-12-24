@@ -386,6 +386,10 @@ groups.states = async ({ own, machine, ok }) => {
   ok("and then it stays off", await until(page, `#ts-${own}`, /^Stopped/));
   await host.tell({ server: 0, state: "failed", more: { problem: "The Version of WEST FULDA 1.0 is not known.", problem_code: "mod" } });
   ok("a start that was refused: the server's own sentence, and where to repair it", await until(page, "#slips", /could not start[\s\S]*WEST FULDA 1.0 is not known[\s\S]*Mods tab/), await text(page, "#slips"));
+  await host.tell({ server: 0, state: "failed", more: { problem: "Game port 10400 is already in use.", problem_code: "port", starts_again_at: 2000000000 } });
+  ok("a port that is taken for a while: it starts by itself, and nothing about a crash", await until(page, "#srv-state-sub", /starts by itself once it can/) && /10400 is already in use[\s\S]*looks again every 30 seconds/.test(await text(page, "#slips")) && !/ended|third time/.test(await text(page, "#head") + await text(page, "#slips")), await text(page, "#slips"));
+  await host.tell({ server: 0, state: "stopped", more: { problem: "WARHOST cannot write into the settings folder.", problem_code: "settings" } });
+  ok("trouble with the settings folder is said of a stopped server too", await until(page, "#slips", /wrong with this server's settings folder[\s\S]*cannot write/) && await page.locator("#go-big").isEnabled(), await text(page, "#slips"));
   await host.tell({ server: 0, state: "eugen" });
   ok("up and not online: Problem, with what to check", await until(page, "#srv-state-sub", /Nobody can find it/) && /can't reach WARNO's online service/.test(await text(page, "#slips")) && /No answer/.test(await text(page, "#facts")) && await text(page, "#go-big") === "Stop", await text(page, "#head") + await text(page, "#slips") + await text(page, "#facts"));
   await host.tell({ server: 0, state: "lobby", more: { restarting: true } });
@@ -399,7 +403,7 @@ groups.states = async ({ own, machine, ok }) => {
   const pair = await machine({ states: ["stopped", "stopped"] }), other = await open(pair);
   await until(other, `#ts-${own + 1}`, /Stopped/);
   await pair.tell({ server: 1, page: "off" });
-  ok("a container that goes off: Switched off, with the setup it had", await until(other, `#ts-${own + 1}`, /Switched off.*Start it in Unraid/, 30000) && /Jungle Law/.test(await text(other, `#srv-${own + 1}`)) && await text(other, "#wh-count") === "1 switched off");
+  ok("a container that goes off: Switched off, with the setup it had", await until(other, `#ts-${own + 1}`, /Switched off.*Start it in Unraid/, 30000) && /Jungle Law/.test(await text(other, `#srv-${own + 1}`)) && await text(other, "#wh-count") === "1 switched off", await text(other, `#srv-${own + 1}`) + " | " + await text(other, `#ts-${own + 1}`) + " | " + await text(other, "#wh-count"));
   await other.click(`#srv-${own + 1}`);
   ok("opened, it says which container to start", /click WARHOST.* and choose Start/i.test(await text(other, "#shut")) && !/container/i.test(await other.locator("body").innerText()), await text(other, "#shut"));
   await pair.tell({ server: 0, state: "failed" });
@@ -542,6 +546,7 @@ groups.save = async ({ own, machine, ok }) => {
   ok("a restart with people in asks first", /^2 people/.test(await text(page, "#ask-title")));
   await page.click("#ask-now");
   ok("after the restart the new map plays and the notice is gone", await until(page, "#plate-title", /Map now playing/) && await text(page, "#plate-name") === "Airport" && await page.locator(".slip").count() === 0);
+  ok("a map pack that is left on is named also once it is saved", /Ramstein Air Base pack is on, but this map does not need it. Players without it cannot join/.test(await text(page, "#plate-memos")), await text(page, "#plate-memos"));
 
   // Mods: a newer version, a pin, one nobody here knows.
   await host.tell({ server: 0, state: "stopped" }, { server: 0, save: { map: "_2x2_Ramstein_Conquest", mods: ["3705706772"] } }, { server: 0, state: "lobby", players: 2 }, { server: 0, mod: { id: "3705706772", latest: 15 } });
@@ -634,6 +639,9 @@ groups.rules = async ({ own, machine, ok }) => {
   ok("the ruler only stops at amounts the server takes", await text(page, "output") === "2500");
   await page.click("[aria-label='Fewer: Team size']");
   ok("fewer can play, so fewer are needed to start", await page.inputValue("#r-team") === "2" && +(await page.getAttribute("#r-minPlayers", "max")) === 4);
+  await pick(page, await page.evaluate(() => document.querySelector("#wall [aria-pressed=true]").dataset.id));
+  await wait(400);
+  ok("picking the map that is picked already leaves typed numbers alone", await page.inputValue("#r-team") === "2");
   await page.click("#dock-save");
   ok("a name the server refuses: its sentence, and the change stays", await until(page, "#slips", /did not work[\s\S]*Server name cannot/) && await page.locator("#dock").isVisible(), await text(page, "#slips"));
   await page.fill("#r-serverName", "<img src=x onerror=alert(1)> & Friends");

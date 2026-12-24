@@ -1,5 +1,6 @@
 """Hints and warnings of a start. None of them stops it."""
 from warhost.base_maps import BASE_GAME_MAPS
+from warhost.form import LAST_GAME_PORT
 from warhost.log import say
 
 RED_DRAGON = "3811913066"
@@ -30,10 +31,10 @@ def about_mods(mods, map_id, tags, page=True):
                 "ModList in variables.ini, then restart. warno-server still starts and logs nothing about the rejected join.")
 
 
-def next_container(form, page_port):
-    """How to set up one more server on this host."""
-    page = page_port + 1 if page_port and page_port < 65535 else None
-    game = form.next_port
+def next_container(form, page_port, others=()):
+    """How to set up one more server on this host. `others` are the ones the page has met there, those that are off included."""
+    page = _free(page_port, 65535, {other.get("port") for other in others})
+    game = _free(form.port, LAST_GAME_PORT, {other.get("game_port") for other in others})
     ports = f"{f'Game Port {game}' if game else 'a free Game Port'}, {f'WebUI Port {page}' if game and page else 'a free WebUI Port'}"
     if not form.unraid:
         say(f"Next container on this host: {ports}, a settings folder of its own, and a different server name in the WebUI.")
@@ -42,6 +43,11 @@ def next_container(form, page_port):
     button = f"set WebUI to http://[IP]:[PORT:{page}]/" if game and page else "set WebUI to that WebUI Port"
     say(f"Next container on this host: {ports}, {settings}, and a different server name in the WebUI. "
         f"In Advanced View, {button} so the Docker button opens that page.")
+
+
+def _free(port, last, taken):
+    """The number after `port` that no other server here has, or None."""
+    return next((number for number in range(port + 1, last + 1) if number not in taken), None) if port else None
 
 
 def port_in_use(form):

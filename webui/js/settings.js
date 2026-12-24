@@ -140,6 +140,8 @@ function takeMap(draft, map) {
 // Picks a map in `draft`. Returns the pack that had to be switched on for it, or null.
 // draft.auto has the packs that are only on for a map that was picked and not saved.
 export function pickMap(draft, saved, map) {
+  // Picked already: the sizes somebody typed stay.
+  if (map.id === draft.map && (!map.mod || isOn(draft, map.mod))) return null;
   for (const id of draft.auto || []) {
     if (id !== map.mod) switchMod(draft, saved, id, isOn(saved, id));
   }
@@ -151,7 +153,8 @@ export function pickMap(draft, saved, map) {
   } else {
     draft.players = map.players;
     draft.team = map.team;
-    draft.minPlayers = Math.min(draft.minPlayers, mostToStart(draft));
+    // A full lobby. With the 2 of a small map, a 10v10 would count down for the first two.
+    draft.minPlayers = mostToStart(draft);
   }
   if (!map.mod || isOn(draft, map.mod)) return null;
   switchMod(draft, saved, map.mod, true);

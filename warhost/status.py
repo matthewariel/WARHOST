@@ -1,5 +1,6 @@
 """The status file that Eugen's server rewrites every 10 seconds: who is in, and a line in the log when that changes."""
 import os
+import time
 from typing import NamedTuple
 
 from warhost import folder, ini
@@ -160,7 +161,7 @@ class Reporter:
             os.replace(self.history, older)
         handle = os.open(self.history, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o644)
         with os.fdopen(handle, "w", encoding="utf-8") as file:
-            file.write(line + "\n")
+            file.write(time.strftime("%Y-%m-%d %H:%M:%S %Z ", time.localtime(self.clock.now())) + line + "\n")
 
     def _warn(self, line):
         if not self.warned:

@@ -33,7 +33,8 @@ export function wordsOf(server) {
     case "stopping": return words("Stopping", "g-stopping", "busy", "", isRestarting(server) ? "Then it starts again" : "Takes a second or two");
     case "failed": {
       const crashed = now.problem_code === "ended";
-      if (now.starts_again_at) return words("Problem", "g-problem", "bad", "Starts again soon", "It ended, and starts again by itself soon");
+      if (now.starts_again_at) return crashed ? words("Problem", "g-problem", "bad", "Starts again soon", "It ended, and starts again by itself soon")
+        : words("Problem", "g-problem", "bad", "Waits to start", "It starts by itself once it can");
       return crashed ? words("Problem", "g-problem", "bad", "Ended by itself", "The game server ended by itself") : words("Problem", "g-problem", "bad", "Did not start", "It could not start");
     }
     case "away": return words("Switched off", "g-away", "away", "Start it in " + place(), "In " + place());

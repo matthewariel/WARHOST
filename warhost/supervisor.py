@@ -119,7 +119,7 @@ class Parts:
             if found.get("version"):
                 about["checked"] = int(self.clock.now())
         self.memory.save()
-        advice.next_container(self.form, page.port_of(self.form)[0])
+        advice.next_container(self.form, page.port_of(self.form)[0], self.memory.neighbours)
 
     def is_current(self):
         """Whether variables.ini still is what publish() left. A save in between may have brought a mod without its number."""
@@ -182,7 +182,6 @@ class Supervisor:
         if problem:
             say(problem)
             return None
-        page.warn_about_default(form, port)
         if not form.web_ui:
             taken = ports.taken(port, form.port_table)
             say(f"WebUI is off. Port {port} is already in use." if taken else f"WebUI is off. Nothing is listening on port {port}.")

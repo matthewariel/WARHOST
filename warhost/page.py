@@ -38,15 +38,6 @@ def port_of(form):
     return port, ""
 
 
-def warn_about_default(form, port):
-    """Two servers on one host cannot share the default, and the Docker button would open the other one."""
-    if port != DEFAULT_PORT or form.port == 10400:
-        return
-    better = form.port + 1000
-    button = f" In Advanced View, set WebUI to http://[IP]:[PORT:{better}]/ so the Docker button opens this page." if form.unraid else ""
-    say(f"warning: WebUI Port is still {port} while Game Port is {form.port}. Set WebUI Port to {better}.{button}")
-
-
 def user():
     """The account the page runs under, or None outside the image."""
     try:

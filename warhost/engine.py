@@ -31,6 +31,11 @@ STEADY = 3600
 # How often WARHOST looks whether a port is free again or a disk has room, and tries to save warhost.json again.
 AGAIN = 30
 
+# The first tries after a start often fail. After this long it is a problem.
+FAILING_FOR = 60
+OFFLINE = ("The server cannot reach Eugen's matchmaking, so nobody can find it. Check the Eugen login and dedicated key, whether more than "
+           "5 servers use them, and whether this host may open connections to the internet.")
+
 KILL_TIME = 5
 PORT_TIME = 5
 # Eugen's server says when its lobby is open. If he changes those words, this much time has to do.
@@ -60,7 +65,7 @@ class Engine:
 
     def _forget_server(self):
         self.running = self.reporter = self.report = None
-        self.matchmaking, self.failing_since = "unknown", None
+        self.matchmaking, self.failing_since, self.told_offline = "unknown", None, False
         self.empty.forget()
 
     def _turn(self, state, problem="", code=""):
@@ -278,9 +283,16 @@ class Engine:
                 self.failing_since = self.failing_since or self.clock.steady()
             elif text == "connected":
                 self.failing_since = None
+                if self.told_offline:
+                    self.told_offline = False
+                    say("The server reaches Eugen's matchmaking again. Players can find it.")
             # It tries again every few seconds. That does not make things better yet.
             if not (text == "connecting" and self.matchmaking == "failing"):
                 self.matchmaking = text
+
+    def is_offline(self):
+        """It runs, and Eugen's matchmaking has not answered it for a while."""
+        return self.state == RUNNING and self.failing_since is not None and self.clock.steady() - self.failing_since >= FAILING_FOR
 
     # Stopping
 
@@ -406,6 +418,9 @@ class Engine:
     def _look(self):
         """Reads what the server says about itself."""
         self.look_at = self.clock.steady() + self.look_every
+        if self.is_offline() and not self.told_offline:
+            self.told_offline = True
+            say(f"warning: {OFFLINE}")
         if not self.reporter:
             return
         report, before = self.reporter.look(), self.phase()

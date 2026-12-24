@@ -28,6 +28,9 @@ def parse_version(text):
     match = VERSION_TEXT.fullmatch(text.strip())
     if match is None:
         raise ValueError("not a MAJOR.MINOR version: {0!r}".format(text.strip()))
+    if len(match.group(2)) == 1 and match.group(2) != "0":
+        # 1.3 would be 1.03, which is older than 1.22.
+        raise ValueError("write both digits, {0}.{1}0 or {0}.0{1}, not {2}".format(*match.groups(), text.strip()))
     return int(match.group(1)), int(match.group(2))
 
 

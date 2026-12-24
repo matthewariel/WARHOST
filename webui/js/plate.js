@@ -83,8 +83,8 @@ function memosFor(server, draft, map) {
   const old = saved(server), picked = map.id !== old.map, usable = Boolean(server.base);
   if (map.mod && isOn(draft, map.mod) && !isOn(old, map.mod)) add("needs" + map.mod, "said", h("p", {}, "Needs the " + map.from + ", which is now on."));
   for (const pack of packs()) {
-    if (!usable || !picked || pack.id === map.mod || !isOn(draft, pack.id) || mapOf(old.map).mod !== pack.id) continue;
-    add("spare" + pack.id, "", h("p", {}, "The " + packName(pack) + " is still on, but not needed."), link("Switch it off", () => {
+    if (!usable || pack.id === map.mod || !isOn(draft, pack.id)) continue;
+    add("spare" + pack.id, "", h("p", {}, "The " + packName(pack) + " is on, but this map does not need it. Players without it cannot join."), link("Switch it off", () => {
       setMod(server.draft, server.base, pack.id, false);
       render();
       focusStrip();
@@ -125,7 +125,7 @@ function renderFacts(server) {
   byId("facts").replaceChildren(
     row("Game port", String(server.gamePort || "Not known"), "Forward TCP and UDP in your router"),
     row("WARNO online", online),
-    ...(versions.game ? [row("Game", (versions.game_name ? versions.game_name + ", " : "") + "v" + versions.game, "Maps and mods are checked for it")] : []),
+    ...(versions.game ? [row("Lists checked for", (versions.game_name ? versions.game_name + ", " : "") + "v" + versions.game, "The WARNO update its maps and mods were checked with")] : []),
     ...(versions.warhost ? [row("WARHOST", "Version " + versions.warhost)] : []));
 }
 

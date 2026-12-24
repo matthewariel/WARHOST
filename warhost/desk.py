@@ -3,15 +3,13 @@ import hashlib
 import json
 
 from warhost import folder, ini, lobby, mods, settings
-from warhost.engine import RUNNING, STARTING, STOPPING
+from warhost.engine import OFFLINE, RUNNING, STARTING, STOPPING
 from warhost.form import is_number
 from warhost.log import Refused, say
 
 CHANGED = "Somebody else has changed these settings since this page was loaded. Look at them, then save again."
 # Far more than anybody uses. The page must not be able to fill the disk.
 MOST_MODS = 200
-# The first tries after a start often fail. After this long it is a problem.
-FAILING_FOR = 60
 OWN_ERROR = {"ok": False, "error": "WARHOST ran into an error of its own. The container log has more.", "error_code": "own"}
 NOT_SAVED = ("WARHOST cannot write into the settings folder, so after a restart of the container this server may not be in the state you left it in. "
              "Check that the disk has free space. WARHOST goes on trying.")
@@ -156,10 +154,8 @@ class Desk:
         running = engine.running if engine.state in (RUNNING, STARTING, STOPPING) else None
         report = engine.report if engine.state == RUNNING else None
         problem, code = engine.problem, engine.problem_code
-        failing = engine.failing_since is not None and self.clock.steady() - engine.failing_since >= FAILING_FOR
-        if engine.state == RUNNING and failing and not problem:
-            problem, code = ("The server cannot reach Eugen's matchmaking, so nobody can find it. Check the Eugen login and dedicated key, whether more than "
-                             "5 servers use them, and whether this host may open connections to the internet.", "eugen")
+        if engine.is_offline() and not problem:
+            problem, code = OFFLINE, "eugen"
         if self.memory.unsaved and not problem:
             problem, code = NOT_SAVED, "settings"
         checked = [about["checked"] for about in self.memory.mods.values() if about.get("checked")]

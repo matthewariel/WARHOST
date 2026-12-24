@@ -651,8 +651,11 @@ class Failures(Test):
         self.assertEqual((self.answer("state")["matchmaking"], self.answer("state")["problem"]), ("failing", ""))
         self.go(61)
         self.assertEqual((self.answer("state")["state"], self.answer("state")["problem_code"]), ("lobby", "eugen"))
+        self.go(600)
+        self.assertEqual(self.log().count("warning: The server cannot reach Eugen's matchmaking"), 1, "once is enough")
         self.engine.server_said(self.game.runs, "matchmaking", "connected")
         self.assertEqual((self.answer("state")["matchmaking"], self.answer("state")["problem"]), ("connected", ""))
+        self.assertIn("The server reaches Eugen's matchmaking again.", self.log())
         self.engine.server_said(self.game.runs - 1, "matchmaking", "failing")
         self.assertEqual(self.engine.matchmaking, "connected", "an old server's last words count for nothing")
 
@@ -1113,7 +1116,7 @@ class Files(Test):
         state = self.answer("state")
         self.assertEqual((state["counts_ai"], state["players_known"], state["running"]["ai"], state["running"]["setup"]), (False, True, 0, "pve"))
         for place in (state["unsaved_note"], self.log()):
-            self.assertIn("turns the AI off, because one side has no deck. Press Save and restart to repair it.", place)
+            self.assertIn("turns the AI off, because one side has no deck. The next save in the WebUI repairs it.", place)
         self.ask("restart", lobby=state["saved"], revision=state["revision"])
         self.work()
         self.engine.tick()

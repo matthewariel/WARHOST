@@ -23,7 +23,8 @@ function cannotStart(server) {
   return { key: ["failed", problem, code, again, unsaved, Boolean(server.doing)].join(), bad: true,
     title: ended ? "The game server ended by itself at " + timeOf(since) + "." : "This server could not start.",
     body: () => [h("p", {}, problem), list(
-      again ? "You do not have to do anything. If it keeps ending, it stays off after the third time." : ended ? "Start it again. Most of the time that is all it needs." : null,
+      again && !ended ? "WARHOST looks again every 30 seconds and starts the server by itself once that is over."
+        : again ? "You do not have to do anything. If it keeps ending, it stays off after the third time." : ended ? "Start it again. Most of the time that is all it needs." : null,
       ended ? "If it ends again, switch off the mod you added last and try once more." : code === "mod" ? "Switch that mod off on the Mods tab, or pick another map." : null,
       ended || code === "port" || !code ? "To see more: in " + place() + (page.host === "docker" ? " look at the log of " + container + "." : " open Docker, click " + container + " and choose Logs.") : null)],
     // On a phone the strip has no room for the second button.
@@ -37,6 +38,12 @@ function cannotBeFound(server) {
       "Check the Eugen login and key in " + (page.host === "docker" ? "the container's settings" : "WARHOST's form in Unraid") + ". One key is good for five servers.",
       "If both are fine, the service itself may be down. The game's maker, Eugen, runs it. The server keeps trying by itself."),
     acts: () => [restartButton(server, "slip-restart-e", true)] };
+}
+
+// The settings folder cannot be read or written. The server itself may run, or stay off as its owner left it.
+function folderTrouble(server) {
+  const { problem } = server.now;
+  return { key: "folder" + problem, bad: true, title: "Something is wrong with this server's settings folder.", body: () => h("p", {}, problem) };
 }
 
 function silent(server) {
@@ -73,6 +80,7 @@ export function renderNotices() {
       acts: server.uncertain ? null : () => [button("slip-close", "Close", false, () => { server.told = null; renderNotices(); byId("srv-name").focus({ preventScroll: true }); })] });
   }
   if (state === "failed") slips.push(cannotStart(server));
+  else if (server.now.problem_code === "settings" && server.now.problem) slips.push(folderTrouble(server));
   if (cannotGetOnline(server)) slips.push(cannotBeFound(server));
   const waiting = waitingFor(server);
   if (waiting) slips.push(waiting);

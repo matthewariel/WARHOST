@@ -144,7 +144,9 @@ function deckRow({ id }, place) {
     set("deckContent", e.target.value);
   } } });
   code.spellcheck = false;
-  const level = h("select", { class: "text", id: "diff-" + id, on: { change(e) { set("iaLevel", +e.target.value); } } }, [1, 2, 3, 4, 5, 6].map((n) => h("option", { value: n }, String(n))));
+  // Eugen documents 1 to 6. His server also plays 0, so a deck written by hand keeps it.
+  const levels = decksOf(page.current.draft)[place]?.iaLevel === 0 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6];
+  const level = h("select", { class: "text", id: "diff-" + id, on: { change(e) { set("iaLevel", +e.target.value); } } }, levels.map((n) => h("option", { value: n }, String(n))));
   const remove = h("button", { class: "btn", type: "button", "aria-label": "Remove deck " + (place + 1), on: { click() {
     const { draft } = page.current, side = computerSide(draft);
     draft.decks[side] = draft.decks[side].filter((deck) => deck.id !== id);
