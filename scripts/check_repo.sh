@@ -73,6 +73,13 @@ if template is not None:
             fail(f"templates/warhost.xml: {name} description contains a br tag")
     if not key_visible:
         fail("EUGEN_DEDICATED_KEY must be a Config with Mask=false")
+    fields = ["/server/settings", "EUGEN_LOGIN", "EUGEN_DEDICATED_KEY", "EXPOSEDIP", "WEB_UI", "EXPOSEDPORT", "WEB_PORT", "WEB_PASSWORD", "WRITE_CONFIG"]
+    if [config.attrib.get("Target") for config in configs] != fields:
+        fail(f"template fields must be {fields} in this order. Containers that exist know them by these names")
+    for config in configs:
+        # A real login must not get into a public file.
+        if config.attrib.get("Target") in ("EUGEN_LOGIN", "EUGEN_DEDICATED_KEY", "EXPOSEDIP", "WEB_PASSWORD") and (config.attrib.get("Default") or (config.text or "").strip()):
+            fail(f"template field {config.attrib.get('Name')} must be empty")
     if not settings_target:
         fail("settings Config target must be /server/settings")
     targets = [(config.attrib.get("Target") or "") for config in configs]
