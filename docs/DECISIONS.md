@@ -59,6 +59,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-24 The guides say what a host does, and nothing else: the flash-drive commands are only in the install guide; the page's password is an optional, masked field.
 - 2026-12-24 One page for all servers, drawn by us: up to five servers, our own map drawings, five looks, and nothing saved over somebody else's changes.
 - 2026-12-24 What can wait for the last player does, and every mod is looked up when somebody looks: a restart can wait for an empty server; the lists carry the game build of each mod.
+- 2026-12-24 Icon and banner: our own drawings, a Hind over a sunset with server drawers, and an Apache for the NATO look.
 
 ## 2026-10-09 — Wrap Eugen's image
 
@@ -92,7 +93,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 ## 2026-10-09 — Template icon
 
-**Decision:** `icon.png` is the icon in Unraid and Community Applications, loaded from its raw URL on `main`. It is a generated picture made for this repository.
+**Decision:** `icon.png` is the icon in Unraid and Community Applications, loaded from its raw URL on `main`. Since 1.30 it is the drawing described under "Icon and banner".
 
 **Reason:** Eugen's [Terms of Use](https://eugensystems.com/terms-of-use/) grant no trademark license, and no free logo kit was found.
 
@@ -384,3 +385,9 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** A restart, with or without a save, can wait until everyone has left, like a stop. PID 1 looks at the settings only then, and a restart that cannot be made leaves the server running and says why. PID 1 also asks Steam about all mods of the lists when the page needs them, at most once in 30 minutes, also for a stopped server. `scenarios.json` has the game build of each mod (`BUILT_FOR` in `webui/make_catalog.py`), so the page can say at once that a pack needs an older WARNO.
 
 **Reason:** Without it an owner had to come back and catch the empty moment to change the map. A pack for an older WARNO was only named after the server had started with it, when friends were already failing to join, and seven of eight mods said "Not known yet". A stopped server still asks nobody by itself.
+
+## 2026-12-24 — Icon and banner
+
+**Decision:** The icon is a Mi-24 in front of a sunset whose lower half is a stack of servers: `icon.png` for Unraid and `webui/icons/default.svg` for the page. The page's Chart look has the same picture with an AH-64 (`webui/icons/chart.svg`). The README has a banner, `docs/images/banner.png`. All are WARHOST's own drawings, made from code. Nothing in them comes from the game.
+
+**Reason:** The maintainer picked them from several rounds of drafts. Unraid shows an icon at about 48 pixels, so the helicopters are simple shapes with a few strong details.

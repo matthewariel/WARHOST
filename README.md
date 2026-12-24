@@ -1,5 +1,7 @@
 # WARHOST: WARNO Dedicated Server for Unraid
 
+![WARHOST: your own WARNO server on Unraid](docs/images/banner.png)
+
 WARHOST runs Eugen Systems' official [WARNO](https://store.steampowered.com/app/1611600/WARNO/) dedicated server on Unraid and gives it a page in your browser. There you start and stop up to five servers and pick the map, the mods, and the match rules. The same image runs on [any other Linux machine with Docker](#other-docker-hosts). WARHOST is a community project and is not made or endorsed by Eugen.
 
 If you have hosted game servers before, the field descriptions on the Unraid form and a TCP and UDP port forward are likely all you need. Its like other game servers. Setup the server setups, and make sure the game port is port forwarded to the host. The full walkthrough is [docs/INSTALL-UNRAID.md](docs/INSTALL-UNRAID.md). Workshop mods and scenario IDs are further down this page (but probably unnecessary with the WebUI).
