@@ -364,7 +364,7 @@ PY
 
 sh -n entrypoint-unraid.sh
 sh -n tests/entrypoint_test.sh
-for module in warhost/*.py tests/differential.py tests/start_code_test.py; do
+for module in warhost/*.py webui/*.py tests/differential.py tests/start_code_test.py tests/fake_engine.py tests/page_backend_test.py; do
   python3 -c 'import pathlib, sys; compile(pathlib.Path(sys.argv[1]).read_text(), sys.argv[1], "exec")' "$module"
 done
 sh -n moved/moved.sh
@@ -376,6 +376,7 @@ done
 python3 tests/lab/run.py --list > /dev/null
 python3 tests/lab/prove.py --help > /dev/null
 python3 tests/page_regressions.py
+python3 -B tests/page_backend_test.py
 sh -n scripts/check_repo.sh
 sh -n scripts/print_template_fetch.sh
 sh -n scripts/ask_claude.sh
@@ -400,9 +401,6 @@ python3 -c 'import pathlib; compile(pathlib.Path("scripts/release_notes.py").rea
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/release_scope.py").read_text(), "scripts/release_scope.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/list_workshop_mods.py").read_text(), "scripts/list_workshop_mods.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/extract_map_previews.py").read_text(), "scripts/extract_map_previews.py", "exec")'
-python3 -c 'import pathlib; compile(pathlib.Path("webui/lobby.py").read_text(), "webui/lobby.py", "exec")'
-python3 -c 'import pathlib; compile(pathlib.Path("webui/server.py").read_text(), "webui/server.py", "exec")'
-python3 -c 'import pathlib; compile(pathlib.Path("webui/make_catalog.py").read_text(), "webui/make_catalog.py", "exec")'
 echo "syntax ok"
 
 expect_version() {
