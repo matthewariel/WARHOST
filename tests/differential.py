@@ -434,15 +434,17 @@ def random_cases(count, seed):
 
 # Where today's code is meant to behave differently. Each entry checks the new result instead.
 def form_differs(case, new):
-    """v1.22 took any name for an address, and ports that Eugen's server refuses."""
+    """v1.22 said nothing about an address that cannot work, and took ports that Eugen's server refuses."""
     said, address = new["raw"], case.env.get("EXPOSEDIP")
     if address == "192.168.1.50":
         return new["codes"] == [0] and "is an address inside a home network, so nobody can join from the internet." in said
     if address == "203.0.113.010":
         # Some programs read 010 as 8.
         return new["codes"] == [0] and "EXPOSEDIP=203.0.113.10" in str(new)
+    if address and "YOUR" in address:
+        return new["codes"] == [1] and "still has the example text" in said
     if address:
-        return new["codes"] == [1] and ("still has the example text" if "YOUR" in address else "Public WAN IP is not an IP address.") in said
+        return new["codes"] == [0] and f"warning: Public WAN IP {address} is not the address of an internet connection." in said
     if case.env["EXPOSEDPORT"] == "32767":
         return new["codes"] == [0] and "Next container on this host: a free Game Port" in said
     return new["codes"] == [1] and "Game port must be from 1 to 32767." in said

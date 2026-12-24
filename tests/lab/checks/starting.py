@@ -60,7 +60,7 @@ def wrong_login(rig):
              ("space", {"EUGEN_LOGIN": "SPACED OUT"}, "login"), ("quote", {"EUGEN_DEDICATED_KEY": 'QUO"TED'}, "key"),
              ("short", {"EUGEN_DEDICATED_KEY": "XQZ"}, "key"), ("two-lines", {"EUGEN_DEDICATED_KEY": "FIRST\nSECOND"}, "key"),
              ("no-ip", {"EXPOSEDIP": ""}, "ip"), ("bad-port", {"EXPOSEDPORT": "ten"}, "port"),
-             ("name-as-ip", {"EXPOSEDIP": "my.name.example"}, "ip"), ("high-port", {"EXPOSEDPORT": "40000"}, "port"))
+             ("high-port", {"EXPOSEDPORT": "40000"}, "port"))
     servers = [(rig.server(name, env=env).start(), env, word) for name, env, word in cases]
     for server, env, word in servers:
         code = server.ended()
@@ -70,6 +70,12 @@ def wrong_login(rig):
         value = next(iter(env.values()))
         expect(word in ("ip", "port") or not value or value not in log, f"{server.name}: the log repeats the rejected value")
         expect(server.read("login.ini") is None, f"{server.name}: login.ini was written from a rejected form")
+
+
+@check("name-as-address", "A name as public address does not keep a server from starting, as in v1.22, and the log says what is wrong with it")
+def name_as_address(rig):
+    server = rig.server(env={"EXPOSEDIP": "my.name.example"}).start().ready()
+    expect("warning: Public WAN IP my.name.example" in server.logs(), "the log does not warn about the name")
 
 
 @check("taken-game-port", "A game port that something else holds stops the start with a sentence that names the port, in the log and on the page")

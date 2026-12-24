@@ -18,7 +18,7 @@ from warhost.log import say
 APP = "1611600"
 DETAILS = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
 # All waiting that brought no answer, in one start or one check, in seconds.
-PATIENCE = 80
+PATIENCE = 75
 # One question. wget's own limit is per address, and Steam has several.
 QUESTION = 40
 # A download that goes on, for a mod without any known Version. The others start on the number they have.

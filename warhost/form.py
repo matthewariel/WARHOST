@@ -110,8 +110,10 @@ def check_address(text):
     except ValueError:
         address = None
     if address is None or address.is_unspecified or address.is_multicast or address == ipaddress.ip_address("255.255.255.255"):
-        raise Refused("Public WAN IP is not an IP address. Put in only the public address of your internet connection, such as 203.0.113.10, "
-                      "without a name, a port, or http.")
+        # Not refused: Eugen's server says "Invalid IP given, default IP will be used" and opens its lobby. v1.22 ran like that.
+        say(f"warning: Public WAN IP {text} is not the address of an internet connection. Eugen's server does not use it, so players may not get in. "
+            "Put in only the public address, such as 203.0.113.10, without a name, a port, or http.")
+        return text
     if any(address in network for network in PRIVATE if network.version == address.version):
         say(f"warning: Public WAN IP {text} is an address inside a home network, so nobody can join from the internet. "
             "Put in the public address of your internet connection.")
