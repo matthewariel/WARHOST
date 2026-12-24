@@ -13,3 +13,4 @@ webui/make_catalog.py
 webui/run/
 webui/previews/
 build
+**/__pycache__

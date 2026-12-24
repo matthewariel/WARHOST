@@ -218,9 +218,7 @@ readme = root.joinpath("README.md").read_text()
 start = readme.index("<summary>Base game (151 scenario IDs)</summary>")
 end = readme.index("</details>", start)
 readme_ids = re.findall(r"`(_[A-Za-z0-9_]+)`", readme[start:end])
-entry = root.joinpath("entrypoint-unraid.sh").read_text()
-fn = entry.split("is_base_game_map()", 1)[1].split("\n}", 1)[0]
-script_ids = re.findall(r"(_[A-Za-z0-9_]+)", fn)
+script_ids = re.findall(r"^(_[A-Za-z0-9_]+)$", root.joinpath("warhost/base_maps.py").read_text(), re.M)
 if len(readme_ids) != 151 or len(set(readme_ids)) != 151:
     sys.exit(f"README base-game table has {len(readme_ids)} ids, {len(set(readme_ids))} unique")
 if set(readme_ids) != set(script_ids) or len(script_ids) != 151:
@@ -912,24 +910,31 @@ assert_no_stage_dirs "${server}/settings"
 reset_fake_steam
 steam_details 3999999997 1791628993
 steam_item 3999999997 27
-mkdir -p "${WORKDIR}/fake-timeout"
-cat > "${WORKDIR}/fake-timeout/timeout" << 'EOF'
+mkdir -p "${WORKDIR}/hanging"
+cat > "${WORKDIR}/hanging/DepotDownloader" << 'EOF'
 #!/bin/sh
-printf '%s\n' "$*" > "$(dirname "$0")/timeout.args"
-exit 124
+sleep 1000 &
+printf '%s\n' "$$ $!" > "$(dirname "$0")/pids"
+wait
 EOF
-chmod 755 "${WORKDIR}/fake-timeout/timeout"
+chmod 755 "${WORKDIR}/hanging/DepotDownloader"
 make_server
 plant_lobby _2x2_Hesse_2vs2_CONQ 3999999997
 expect_fail "refuses to start when DepotDownloader runs past its time limit" \
-  PATH="${WORKDIR}/fake-timeout:${FAKE_STEAM}/bin:${PATH}" \
+  PATH="${WORKDIR}/hanging:${FAKE_STEAM}/bin:${PATH}" \
+  WARHOST_STEAM_PATIENCE=7 \
   UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
   EUGEN_LOGIN=host-login \
   EUGEN_DEDICATED_KEY=host-key-value \
   EXPOSEDIP=203.0.113.10 \
   EXPOSEDPORT=10400
-grep -q '^300 DepotDownloader -app 1611600 -pubfile 3999999997 ' "${WORKDIR}/fake-timeout/timeout.args" || fail "DepotDownloader did not run under a 300 second limit"
-grep -q 'Could not read Version for Workshop item 3999999997. DepotDownloader did not finish within 300 seconds.' "${WORKDIR}/stderr.txt" || fail "a timed-out download did not say why"
+grep -q 'Could not read Version for Workshop item 3999999997. DepotDownloader did not finish within 7 seconds.' "${WORKDIR}/stderr.txt" || fail "a timed-out download did not say why"
+grep -qx 'Waiting for Steam to answer about Workshop item 3999999997. A Steam that does not answer holds up this start for at most 2 more seconds.' "${WORKDIR}/stdout.txt" || fail "the log did not say what the start waits for"
+for pid in $(cat "${WORKDIR}/hanging/pids"); do
+  if kill -0 "$pid" 2>/dev/null; then
+    fail "a timed-out download left process ${pid} running"
+  fi
+done
 assert_no_stage_dirs "${server}/settings"
 
 reset_fake_steam

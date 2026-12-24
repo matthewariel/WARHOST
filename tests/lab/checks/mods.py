@@ -2,7 +2,7 @@
 import time
 
 from checks import BOTH, check
-from common import PATIENCE, expect
+from common import PATIENCE, expect, wait_for
 
 OSLO, RAMSTEIN, ARSENAL = "3474588989", "3705706772", "3415339374"
 # Every mod in the page's lists on 2026-12-23. The page has no more than these eight.
@@ -116,6 +116,23 @@ def eight_mods_steam_hangs(rig):
     rig.number("start with a hanging Steam", seconds, "s")
     expect(seconds < 90 * PATIENCE, f"the start took {seconds:.0f} s")
     loads(server, wanted, "Steam hangs")
+
+
+@check("new-mods-steam-hangs", "Eight mods that were never looked up and a Steam that never answers: the log says what the start waits for, "
+       "and the server opens within 90 seconds", limit=300)
+def new_mods_steam_hangs(rig):
+    server = rig.server()
+    server.write("variables.ini", lobby("-".join(LISTED)))
+    server.steam.hang()
+    begin = time.monotonic()
+    server.start()
+    wait_for(lambda: [line for line in server.logs().splitlines() if "Steam" in line and "wait" in line.lower()], 20, "a log line about the wait for Steam")
+    server.lobby(120)
+    seconds = time.monotonic() - begin
+    rig.number("first start with a hanging Steam", seconds, "s")
+    expect(seconds < 90 * PATIENCE, f"the start took {seconds:.0f} s")
+    got = [part.split("/")[0] for part in server.loaded().get("ModList", "").split("-")]
+    expect(got == list(LISTED), f"the game server loaded {got}")
 
 
 @check("steam-gets-no-secrets", "The program that talks to Steam gets neither the Eugen login nor the key")

@@ -1,5 +1,6 @@
 """Saving, Save and restart, stopping, and a game process that dies."""
 import pathlib
+import re
 import time
 
 from checks import BOTH, check
@@ -137,11 +138,11 @@ def stop_while_steam_hangs(rig):
     code, seconds = server.stop()
     expect(server.read() == before, "the settings file was damaged")
     expect(not leftovers(server), f"temporary folders were left: {leftovers(server)}")
-    with rig.known_broken("docker stop has to kill a start that waits for Steam, see docs/TESTING.md"):
-        expect(code != 137 and seconds < 10, f"exit code {code} after {seconds:.1f} s")
+    expect(code != 137 and seconds < 10, f"exit code {code} after {seconds:.1f} s")
+    rig.number("stop while Steam hangs", seconds, "s")
 
 
-@check("game-dies", "A game process that is killed never stays unnoticed: the container ends with an error or runs a new one")
+@check("game-dies", "A game process that is killed never stays unnoticed: the container ends with an error and a line that says so, or runs a new one")
 def game_dies(rig):
     server = rig.server().start().ready()
     old = server.game()["pid"]
@@ -159,4 +160,6 @@ def game_dies(rig):
         return ["replaced", now["pid"]] if now and now["pid"] != old else None
     how, value = wait_for(noticed, 30, "any reaction to the dead game process")
     expect(how == "replaced" or value != 0, "the container ended with code 0, which looks like a normal stop")
+    last = [line for line in server.logs().splitlines() if line.strip()][-1]
+    expect(how == "replaced" or re.search("server.*(ended|died|stopped|crashed)", last, re.I), f"the log ends without a word about it: {last}")
     rig.note(f"the container {'ended with code' if how == 'ended' else 'started a new game process, pid'} {value}")

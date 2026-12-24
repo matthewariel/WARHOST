@@ -9,7 +9,7 @@ LABEL org.opencontainers.image.source="https://github.com/matthewariel/WARHOST" 
 
 # DepotDownloader (GPL-2.0, https://github.com/SteamRE/DepotDownloader) fetches only
 # Config.ini for a bare Workshop id at start. Eugen's image supplies wget and
-# sha256sum. It does not supply python3, which the WebUI and this unpack need.
+# sha256sum. It does not supply python3, which the start code, the WebUI and this unpack need.
 # Workshop files are never stored in the image.
 ARG DEPOTDOWNLOADER_VERSION=3.4.0
 ARG DEPOTDOWNLOADER_SHA256=a999dec66b4850fc961bd50366696d23c2d0fad7b18790e6a5647b2f19097a53
@@ -24,6 +24,7 @@ RUN apt-get update \
  && rm /tmp/depotdownloader.zip
 
 COPY entrypoint-unraid.sh /server/entrypoint-unraid.sh
+COPY warhost /server/warhost
 COPY webui /server/webui
 RUN chmod 755 /server/entrypoint-unraid.sh /server/webui/launch.sh \
  && useradd --system --user-group --no-create-home --shell /usr/sbin/nologin warhost-web

@@ -63,6 +63,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 { cat "$list"; pwd; umask; stat -c '%a' .; env | grep -v -e '^PWD=' -e '^OLDPWD=' -e '^SHLVL=' -e '^_=' | sort; } >> "$root/calls"
+if [ -e "$root/saved-meanwhile" ]; then mv "$root/saved-meanwhile" "$(dirname "$(dirname "$dir")")/variables.ini"; fi
 if [ -e "$root/refuse-$id" ]; then printf 'Encountered 401 for depot manifest %s. Aborting.\n' "$id"; exit 1; fi
 if [ -e "$root/offline" ]; then
   printf 'one\ntwo\nConnection to Steam failed. Trying again (#10)...\nCould not connect to Steam after 10 tries\nUnable to get steam3 credentials.\nError: InitializeSteam failed\n\n'
@@ -102,10 +103,12 @@ class Case:
     """One comparison. `files` maps a name in the settings folder to its text, bytes, or a Link or Folder."""
 
     def __init__(self, name, files=None, env=None, steam=None, arguments=(), steps=(), code=0, tables=None,
-                 modes=None, differs=None, without=(), hold=0.3):
+                 modes=None, differs=None, without=(), hold=0.3, gone=()):
         self.name, self.files, self.env, self.steam = name, files or {}, env or {}, steam or {}
         self.arguments, self.steps, self.code, self.tables = arguments, steps, code, tables or {}
         self.modes, self.differs, self.without, self.hold = modes or {}, differs, without, hold
+        # Files that v1.22 left behind and today's code removes.
+        self.gone = gone
 
 
 class EndedEarly(Exception):
@@ -315,10 +318,26 @@ def written_cases():
     yield Case("Save and restart", steps=("restart", "stop"), env={"SERVER_NAME": "x"})
     yield Case("Save and restart with a mod", files={"variables.ini": lobby(OSLO, name="[EU]")}, steam=both, arguments=("-one", "two words"),
                steps=(("steam", published(_3474588989=(300, 15))), "restart", ("files", {"variables.ini": lobby(f"{OSLO}-{RAMSTEIN}")}), "restart", "stop"))
-    yield Case("Save and restart into a refused start", files={"variables.ini": lobby()}, steps=(("files", {"variables.ini": lobby("none")}), "restart-ends"))
+    yield Case("Save and restart into a refused start", files={"variables.ini": lobby()}, steps=(("files", {"variables.ini": lobby("none")}), "restart-ends"),
+               gone=(".warhost-supervisor.pid", ".warhost-upstream.pid"))
     yield Case("Save and restart with write config off", files=kept, env={"WRITE_CONFIG": "false"}, steps=("restart", "stop"))
     yield Case("docker stop", steps=("stop",))
     yield Case("an interrupt", steps=("interrupt",))
+    yield Case("the page saves another lobby during a lookup", files={"variables.ini": lobby(f"{OSLO}-{RAMSTEIN}")}, steam={**both,
+               "saved-meanwhile": lobby(ARSENAL, name="Saved meanwhile"), f"{ARSENAL}.json": details(ARSENAL, 5), f"{ARSENAL}.ini": config(22)}, differs="save")
+    yield Case("the page turns all mods off during a lookup", files={"variables.ini": lobby(OSLO)}, steam={**both, "saved-meanwhile": lobby()}, differs="save")
+
+    # The status file
+    often = {"WARHOST_STATUS_POLL": "1", "WARHOST_STATUS_HEARTBEAT": "300"}
+    looks = (b"GameState=0\nNbPlayersAndIA=0\nTimestamp=NOW\n", b"Timestamp=NOW\r\nGameState = 0\r\nNbPlayersAndIA = 1\r\nServerName=x\r\n",
+             b"Timestamp=NOW\nGameState=0\nNbPlayersAndIA=2", b"Timestamp=NOW\nGameState=0\nNbPlayersAndIA=2\nMore=1\n",
+             b"Timestamp=NOW\nGameState=3\nNbPlayersAndIA=04\n", b"Timestamp=NOW\nGameState=\nNbPlayersAndIA=\n", b"GameState=0\nNbPlayersAndIA=5\n",
+             b"Timestamp=1\nGameState=0\nNbPlayersAndIA=5\n", b"Timestamp=2\nGameState=0\nNbPlayersAndIA=6\n", b"Timestamp=NOW\nGameState=0\nNbPlayersAndIA=5\n",
+             b"Timestamp=x\nGameState=-1\nNbPlayersAndIA=5 \n", b"NbPlayersAndIA=7\n\0GameState=0\n=\n==\nx=NbPlayersAndIA=9\n", b"x" * 65537, b"")
+    for number, limits in enumerate(("NbMaxPlayer = 4\nNbMinPlayer = 2\nWarmupCountdown = 60\n", "NbMinPlayer = 1\n", "NbMaxPlayer = 8\nNbMinPlayer = x\n", "")):
+        yield Case(f"status lines {number}", files={"variables.ini": limits}, env=often, steps=(*(("status", text) for text in looks), "stop"))
+    yield Case("a repeated status line", env={"WARHOST_STATUS_POLL": "1", "WARHOST_STATUS_HEARTBEAT": "x"}, steps=(("status", looks[0]), ("status", looks[0]), "stop"))
+
     yield Case("the page stays through a restart", env={"WEB_UI": "true", "WEB_PORT": "FREE"}, steps=("restart", "stop"), files={"variables.ini": lobby()})
     yield Case("the page and a mod", env={"WEB_UI": "true", "WEB_PORT": "FREE", "WARHOST_WEB_IP": "10.0.1.50"}, files={"variables.ini": lobby(OSLO)},
                steam=both, steps=("stop",))
@@ -389,7 +408,13 @@ def race_differs(case, new):
     return new["codes"] == [case.code] and "ended by itself with exit code 3" in new["raw"]
 
 
-DIFFERENT = {"ports": ports_differ, "race": race_differs}
+def save_differs(case, new):
+    # v1.22 wrote the old mod list over the newer file, or stopped when that had none.
+    wanted = f"ModList = {ARSENAL}/22" if "another" in case.name else lobby().replace("\n", "\\n")
+    return new["codes"] == [0] and wanted in new["files"] and OSLO not in new["files"].replace("warhost-workshop", "")
+
+
+DIFFERENT = {"ports": ports_differ, "race": race_differs, "save": save_differs}
 
 
 def plant(folder, files, modes=None):
@@ -424,10 +449,8 @@ def picture(folder):
     return found
 
 
-# Files that hold a process id or the page's own log. That they are there is compared, their text is not.
-UNSTEADY = (".warhost-supervisor.pid", ".warhost-webui.pid", ".warhost-webui.log")
-# Only v1.22 needed it, to find the process behind setsid.
-ONLY_OLD = (".warhost-upstream.pid",)
+# Files that hold a process id, the time, or the page's own log. That they are there is compared, their text is not.
+UNSTEADY = (".warhost-status", ".warhost-supervisor.pid", ".warhost-webui.pid", ".warhost-webui.log")
 
 
 def tidy(text):
@@ -438,8 +461,8 @@ def tidy(text):
 class Side:
     """One run of one case through one of the two programs."""
 
-    def __init__(self, case, entry, folder, tools, ports):
-        self.case, self.entry, self.folder = case, entry, folder
+    def __init__(self, case, side, entry, folder, tools, ports):
+        self.case, self.side, self.entry, self.folder = case, side, entry, folder
         self.server, self.steam, self.settings = folder / "server", folder / "steam", folder / "server/settings"
         self.server.mkdir(parents=True)
         (self.steam / "bin").mkdir(parents=True)
@@ -542,6 +565,12 @@ class Side:
                 self.process.send_signal(signal.SIGTERM if step == "stop" else signal.SIGINT)
             elif step[0] == "steam":
                 self.set_steam(step[1])
+            elif step[0] == "status":
+                fresh = self.settings / "fresh"
+                fresh.write_bytes(step[1].replace(b"NOW", str(int(time.time())).encode()))
+                fresh.replace(self.settings / ".warhost-status")
+                # Two looks at one a second, so that a line that must not come has its chance.
+                time.sleep(2.6)
             else:
                 plant(self.settings, step[1])
 
@@ -557,7 +586,7 @@ class Side:
         files = picture(self.server)
         for name in list(files):
             base = pathlib.Path(name).name
-            if base in ONLY_OLD:
+            if base in self.case.gone and self.side == "old":
                 del files[name]
             elif base in UNSTEADY and files[name].startswith("file"):
                 files[name] = " ".join(files[name].split()[:3])
@@ -589,7 +618,7 @@ def compare(case, programs, tools, show):
             folder = pathlib.Path(work, "run")
             run = None
             try:
-                run = Side(case, entry, folder, tools, ports)
+                run = Side(case, side, entry, folder, tools, ports)
                 results[side] = run.run()
             except (AssertionError, subprocess.TimeoutExpired) as problem:
                 run.process.kill()
