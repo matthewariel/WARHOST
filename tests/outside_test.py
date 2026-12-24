@@ -6,6 +6,7 @@ Steam. Steam, docker and GitHub are stand-ins (tests/outside/, tests/pipeline/fa
 """
 import contextlib
 import datetime
+import http.client
 import io
 import json
 import os
@@ -96,7 +97,7 @@ class World(unittest.TestCase):
                                               f"repos/{name}/releases/tags/{version}": {"published_at": "2020-01-01T00:00:00Z", "tag_name": version}})
         self.write()
         self.origin, self.dev = self.folder / "origin.git", self.folder / "dev"
-        for name in pull_request.FILES:
+        for name in [*pull_request.FILES, *(path.relative_to(ROOT) for path in [ROOT / "Dockerfile", ROOT / "tests/ui/package.json", *(ROOT / ".github/workflows").glob("*.yml")])]:
             (self.dev / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.dev / name)
         environment = {"PATH": f"{self.programs}:{os.environ['PATH']}", "FAKE_WORLD": str(self.file), "GH_REPO": "somebody/warhost", "GIT_CONFIG_GLOBAL": os.devnull,
@@ -133,14 +134,20 @@ class World(unittest.TestCase):
         answer = {"mods": {}, "maps": {}, "problem": ""}
         if mods and (steam["away"] or steam["silent"]):
             answer["problem"] = "Steam did not say when the mods were updated."
+        silent = False
         for mod in [] if answer["problem"] else mods:
             about = steam["mods"][mod]
-            found = answer["mods"][mod] = {"shown": not about.get("hidden"), "title": "", "version": "", "built_for": "", "problem": "", "asked": not about.get("hidden")}
+            found = answer["mods"][mod] = {"shown": not about.get("hidden"), "title": "", "version": "", "built_for": "", "problem": "", "asked": not about.get("hidden") and not silent, "away": False}
             if about.get("hidden"):
                 found["problem"] = "Steam does not show this mod."
                 continue
             found["title"] = " ".join(about["title"].split())[:80]
-            if about.get("refused"):
+            if silent:
+                found.update(away=True, problem="This mod was updated, but its new Version could not be read yet. WARHOST tries again at the next check.")
+            elif about.get("silent"):
+                silent = True
+                found.update(away=True, problem="DepotDownloader exited with status 1.", log=["Could not connect to Steam after 10 tries", "Error: InitializeSteam failed"])
+            elif about.get("refused"):
                 found.update(problem="DepotDownloader exited with status 1.", log=[f"Encountered 401 for depot manifest {mod}. Aborting."])
             else:
                 found.update(version=about["version"], built_for=about["built_for"])
@@ -194,7 +201,7 @@ class World(unittest.TestCase):
             result = results.get(subject.replace("-", "_"), 0)
             if result is not None:
                 status, failed = result if isinstance(result, tuple) else (result, [])
-                (found / f"{subject}.json").write_text(json.dumps({"subject": subject, "exit": status, "failed": failed, "tail": "the end", "tries": 1}))
+                (found / f"{subject}.json").write_text(json.dumps({"subject": subject, "exit": status, "failed": failed, "said": "FAIL  it", "tail": "the end", "tries": 1}))
         self.write()
         desk = issues.Desk("somebody", now.strftime("%Y-%m-%d"), "https://example.org/run")
         said = quietly(tell.tell, found, before, self.dev, TESTS, pull, version, desk, now)[1]
@@ -226,9 +233,10 @@ class Asking(World):
     REAL = True
 
     def test_the_short_cut_of_the_other_tests_answers_like_the_image(self):
-        ids, hidden, refused, odd = list(LISTS.mods), *list(LISTS.mods)[:3]
+        ids, hidden, refused, odd = list(LISTS.mods), *list(LISTS.mods)[:3]  # and Steam goes away in the middle
         self.steam["mods"][hidden]["hidden"] = self.steam["mods"][refused]["refused"] = True
         self.steam["mods"][odd]["built_for"] = ""
+        self.steam["mods"][ids[5]]["silent"] = True
         for state in ({}, {"away": 1}, {"silent": True}):
             self.steam.update(state)
             self.write()
@@ -266,6 +274,11 @@ class Asking(World):
         self.assertEqual([len(run[run.index("--mods") + 1:run.index("--packs")]) for run in runs], [len(LISTS.mods), 1, 1])
         self.assertEqual([len(run[run.index("--packs") + 1:]) for run in runs], [len(LISTS.mods), 0, 0])
 
+    def test_one_mod_that_hangs_does_not_hide_the_others(self):
+        self.steam["mods"][list(LISTS.mods)[0]]["silent"] = True
+        found = self.asked()["steam"]["mods"]
+        self.assertEqual([mod for mod in found if not ask.complete(found[mod])], [list(LISTS.mods)[0]])
+
     def test_an_image_from_before_this_code_is_not_asked(self):
         os.environ["IMAGE"] = ""
         self.assertIn("before WARHOST 1.30", self.asked()["steam"]["problem"])
@@ -276,12 +289,19 @@ class Asking(World):
         newest = lambda *posts: ask.newest_game({"appnews": {"newsitems": list(posts)}})["version"]
         self.assertEqual(newest(post("Summer Break"), post("v217301: Patch Notes"), post("v212400: Hot fix 2", 9)), "217301")
         self.assertEqual(newest(post("Something Big", text="Update 220001 - Balance")), "220001")
+        self.assertEqual(newest(post("WARNO - Patch Notes v220002"), post("v217301: Patch Notes")), "220002")
         # A hot fix may keep the number. The first post has the news.
         twice = ask.newest_game({"appnews": {"newsitems": [post("v197351: Hot fix", 900000), post("v197351: Patch notes", 100000)]}})
         self.assertEqual((twice["title"], twice["date"]), ("v197351: Patch notes", "1970-01-02"))
         self.news = [("Summer Break in 2027", "We are back on 100000 fronts", 1)]
         self.assertIn("no post", self.asked()["game"]["problem"])
 
+    def test_an_answer_that_breaks_off_does_not_cost_the_others(self):
+        with mock.patch.object(ask, "fetch", side_effect=http.client.IncompleteRead(b"")), mock.patch.object(ask, "inside", side_effect=ask.Problem("docker network create failed")):
+            found = self.asked()
+        self.assertIn("IncompleteRead", found["game"]["problem"])
+        self.assertIn("docker network", found["steam"]["problem"])
+        self.assertIn("newest", found["tools"][0])
 
     def test_a_question_of_warhost_that_does_not_work_any_more_is_told_at_once(self):
         broken = self.folder / "server"
@@ -369,6 +389,22 @@ class Issues(World):
         self.look()
         self.assertIn("not which WARNO it is made for", self.only("cannot read")["body"])
 
+    def test_steam_that_goes_away_in_the_middle_is_no_fault_of_a_mod(self):
+        for mod in list(LISTS.mods)[4:]:
+            self.steam["mods"][mod]["silent"] = True
+        self.look()
+        self.assertEqual(self.world["issues"], [])
+        self.look()
+        self.assertIn("Steam went silent before", self.only("gets no answer")["body"])
+
+    def test_packs_whose_files_look_different_are_not_told_as_empty(self):
+        for mod in self.steam["mods"].values():
+            mod["files"] = [name.replace("_Details", "_Info") for name in mod["files"]]
+        self.look()
+        self.assertEqual(self.world["issues"], [])
+        self.look()
+        self.assertIn("Not one pack seems to have a map", self.only("gets no answer")["body"])
+
     def test_steam_that_answers_in_another_way_is_told_in_the_second_week(self):
         self.steam["silent"] = True  # the question about the mods fails, and the files are there
         self.look()
@@ -385,10 +421,10 @@ class Issues(World):
         issue = self.only("changed its maps or its name")
         for line in (f"- `{first}` is gone.", f"- `{second}` is called `{moved(second)}` now.", "- `_9x9_Moon_2v2_CONQ` is new.", "gets a server that cannot open it", "(https://example.org/pull/1)"):
             self.assertIn(line, issue["body"])
-        self.look()
+        self.look(pull="https://example.org/pull/1")
         self.assertEqual(self.only("maps")["edits"], 0)
         self.add("_9x9_Moon_3v3_CONQ")
-        self.look()
+        self.look(pull="https://example.org/pull/1")
         issue = self.only("maps")
         self.assertEqual((issue["edits"], len(issue["comments"])), (1, 1))
         self.assertIn("_9x9_Moon_3v3_CONQ", issue["comments"][0])
@@ -406,7 +442,19 @@ class Issues(World):
         self.add("_9x9_Moon_2v2_CONQ")
         quietly(refresh_lists.refresh, self.dev, self.asked())
         self.look()
-        self.assertIn("The change is on `dev` already. Publish as usual", self.only("maps")["body"])
+        self.assertIn("The change is on `dev` already. Now publish", self.only("maps")["body"])
+
+    def test_an_open_issue_follows_the_pull_request_without_another_mail(self):
+        self.add("_9x9_Moon_2v2_CONQ")
+        self.look()
+        self.assertIn("could not be changed by themselves", self.only("maps")["body"])
+        self.look(pull="https://example.org/pull/1")
+        self.assertIn("(https://example.org/pull/1)", self.only("maps")["body"])
+        quietly(refresh_lists.refresh, self.dev, self.asked())
+        for _ in range(2):
+            self.look()
+        self.assertIn("on `dev` already", self.only("maps")["body"])
+        self.assertEqual((self.only("maps")["edits"], self.only("maps")["comments"]), (2, []))
 
     def test_story_missions_do_not_count(self):
         self.add("SM_FO_9x9_Moon_01")
@@ -414,7 +462,7 @@ class Issues(World):
         self.assertEqual(self.world["issues"], [])
 
     def test_a_new_warno_names_the_mods_that_are_behind(self):
-        new = str(int(LISTS.game) + 5000)
+        new = str(10 ** len(LISTS.game))  # one digit more, so nobody may compare them as text
         self.news.append((f"v{new}: Patch Notes", "", 1799000000))
         self.steam["mods"][PLAIN.id]["built_for"] = new
         self.look()
@@ -451,6 +499,26 @@ class Issues(World):
         for text in ("**DepotDownloader**", "`99.1.0` is out", "c" * 64, "**playwright**", "Dependabot"):
             self.assertIn(text, body)
 
+    def test_one_tool_nobody_answers_for_does_not_hide_the_others(self):
+        del self.world["answers"]["repos/actions/checkout/releases/latest"]
+        self.look()
+        self.assertEqual(self.world["issues"], [])
+        self.world["answers"][RELEASES + "latest"] = {"tag_name": "DepotDownloader_99.1.0", "published_at": "2026-12-20T00:00:00Z", "assets": []}
+        self.look()
+        self.assertIn("old version of a tool", " ".join(issue["title"] for issue in self.open()))
+
+    def test_a_repair_of_an_older_line_is_no_newer_tool(self):
+        self.world["answers"]["repos/actions/checkout/releases/latest"]["tag_name"] = "v2.99.0"
+        self.look()
+        self.assertEqual(self.world["issues"], [])
+
+    def test_a_tool_that_is_new_on_dev_already_needs_nobody(self):
+        self.world["answers"][RELEASES + "latest"] = out = {"tag_name": "DepotDownloader_99.1.0", "published_at": "2026-12-20T00:00:00Z", "assets": []}
+        self.world["answers"][RELEASES + "tags/DepotDownloader_99.1.0"] = out
+        (self.dev / "Dockerfile").write_text((ROOT / "Dockerfile").read_text().replace(f"VERSION={DOWNLOADER}", "VERSION=99.1.0"))
+        self.look()
+        self.assertEqual(self.world["issues"], [])
+
     def test_a_fault_in_a_new_browser(self):
         self.look(page_firefox=(1, ["the plate fits on a phone"]))
         issue = self.only("fault in the newest Firefox")
@@ -482,6 +550,14 @@ class Issues(World):
         self.world["issues"][-1]["open"] = False
         self.look(page_webkit=fault, version="1.31")  # the next release still has it
         self.only("Safari")
+
+    def test_an_issue_closed_by_hand_comes_back_when_it_was_over_in_between(self):
+        for hidden, still_open in ((True, 1), (True, 0), (False, 0), (True, 1)):
+            self.steam["mods"][PLAIN.id]["hidden"] = hidden
+            self.look()
+            self.assertEqual(len(self.open()), still_open)
+            for issue in self.open():
+                issue["open"] = False
 
     def test_a_mod_that_left_the_lists_takes_its_issue_with_it(self):
         self.world["issues"].append({"title": "The mod Old is gone", "body": "text\n" + issues.mark("mod-1", ["1 hidden"]) + "\n", "label": issues.LABEL, "assignee": "", "open": True, "edits": 0, "comments": []})
@@ -626,11 +702,18 @@ class PullRequests(World):
             self.assertIn("That can wait", self.pull()[1])
         with mock.patch.object(time, "time", lambda: datetime.datetime(2026, 11, 20).timestamp()):
             self.assertEqual(self.pull()[0], "https://example.org/pull/1")
+        self.assertEqual(self.world["log"], ["run lab.yml on lists-from-steam"])
 
     def test_a_closed_pull_request_does_not_come_back_with_the_same(self):
         self.add("_9x9_Moon_2v2_CONQ")
         self.pull()
         self.world["pulls"][0]["state"] = "CLOSED"
+        self.assertEqual(self.pull()[0], "")
+        self.git("checkout", "-q", "dev", "--force")
+        with (self.dev / "README.md").open("a") as readme:
+            readme.write("Another sentence.\n")
+        self.commit("README", "2026-12-29T12:00:00Z")
+        self.git("push", "-q", "origin", "dev")
         self.assertEqual(self.pull()[0], "")
         self.add("_9x9_Moon_3v3_CONQ")
         self.assertEqual(self.pull()[0], "https://example.org/pull/2")
@@ -687,9 +770,22 @@ class Trials(unittest.TestCase):
         result = self.run_it('echo "pass  one"; echo "FAIL  two"; echo "      1.2 to 1"; echo "FAIL  three (12 ms)"; echo; echo "2 of 3 checks failed"; exit 1')
         self.assertEqual((result["exit"], result["tries"], result["failed"]), (1, 2, ["two", "three (N ms)"]))
 
+    def test_two_tries_that_fail_at_different_checks_accuse_nobody(self):
+        result = self.run_it('echo "FAIL  number $(wc -l < tries | sed s/1/one/)"; [ "$(wc -l < tries)" = 1 ] && echo "FAIL  other"; exit 1')
+        self.assertEqual((result["exit"], result["failed"]), (1, []))
+        self.assertIsInstance(judge.trial("page-firefox", result, "1.30"), judge.Doubt)
+
     def test_the_names_of_the_lab_and_of_a_walk(self):
         self.assertEqual(trial.failed_checks("FAIL  soak-idle                           12.3s  the status file is 99 s old\nFAIL: 1 passed, 1 failed"), ["soak-idle"])
         self.assertEqual(trial.failed_checks("FAIL  walk 123, 60 steps\n      the page says nothing for 25 s\n      Seed 123"), ["the page says nothing for N s"])
+
+    def test_the_issue_has_the_number_of_the_walk_that_failed_early(self):
+        log = "pass  walk 1, 60 steps\nFAIL  walk 7123, 60 steps\n      the page froze\n      Seed 7123, after 60 steps\n" + "pass  walk 8, 60 steps\n" * 1000 + "\n1002 walks, 60120 steps, 1 failed\n"
+        with mock.patch.object(trial, "once", lambda _: (1, log)):
+            result = quietly(trial.try_out, "walker", [], 1)[0]
+        text = "\n".join(judge.trial("walker", result, "1.30").happened)
+        self.assertIn("Seed 7123", text)
+        self.assertNotIn("walk 8", text)
 
     def test_a_test_without_a_browser_says_nothing_about_the_page(self):
         result = self.run_it("echo 'no browser' >&2; exit 2")
@@ -706,6 +802,32 @@ class Files(unittest.TestCase):
         self.assertEqual(re.search(r"tell\.py found before dev (.*)", self.text)[1].split(), started)
         self.assertEqual(started, TESTS)
         self.assertEqual(set(browsers), set(judge.BROWSERS))
+        # And it runs whatever became of the others.
+        last = self.text.partition("\n  tell:\n")[2]
+        jobs = set(re.findall(r"(?m)^  (\w+):$", self.text.partition("\njobs:\n")[2]))
+        self.assertEqual(set(re.search(r"needs: \[(.*)\]", last)[1].split(", ")), jobs - {"tell"})
+        self.assertIn("!cancelled()", re.search(r"\n    if: (.*)", last)[1])
+        self.assertEqual(re.search(r"name: (\w+)\n          path: found/doubts.json", last)[1], "doubts")
+        # One failure on a busy machine is no fault. Only a walk goes another way the second time.
+        self.assertEqual(re.findall(r"trial\.py (\S+) found --tries 2 --", self.text), ['"page-$PAGE_BROWSER"', "soak"])
+
+    def test_the_last_run_counts_also_when_it_was_red(self):
+        """A test that ran out of time makes the run red. Before, only a good run was read, so nobody would ever have heard of it."""
+        step = re.search(r"- name: What the last run could not say\n        run: \|\n(.*?)\n      - ", self.text, re.S)[1]
+        with tempfile.TemporaryDirectory() as name:
+            folder = pathlib.Path(name)
+            shutil.copy(ROOT / "tests/pipeline/fake_gh.py", folder / "gh")
+            run = lambda number, conclusion, status="completed", **more: {"number": number, "status": status, "conclusion": conclusion, "artifacts": more}
+            # Newest first: this one, one that never came to the last step, one with a soak test that ran out of time, and an older one.
+            runs = [run(4, "", "in_progress"), run(3, "failure"), run(2, "cancelled", doubts={"soak": 2}), run(1, "success", doubts={})]
+            (folder / "world.json").write_text(json.dumps({"github_fails": "", "runs": runs}))
+            subprocess.run(["bash", "-e", "-c", step], cwd=folder, check=True, capture_output=True, env={**os.environ, "PATH": f"{folder}:{os.environ['PATH']}", "FAKE_WORLD": str(folder / "world.json")})
+            self.assertEqual(json.loads((folder / "before/doubts.json").read_text()), {"soak": 2})
+
+    def test_new_lists_and_new_tools_go_through_dev_and_the_test_lab(self):
+        self.assertIn("\n  workflow_dispatch:\n", (ROOT / ".github/workflows/lab.yml").read_text())
+        dependabot = (ROOT / ".github/dependabot.yml").read_text()
+        self.assertEqual(dependabot.count("target-branch: dev\n"), dependabot.count("package-ecosystem:"))
 
     def test_no_job_that_runs_strange_code_may_write(self):
         jobs = dict(re.findall(r"(?ms)^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", self.text.partition("\njobs:\n")[2]))

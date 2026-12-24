@@ -89,14 +89,14 @@ Things break without any change of ours. Every Monday `.github/workflows/outside
 | Do our lists have the maps that the packs have? Is a mod hidden or renamed? | DepotDownloader lists the files of each pack without a download | an issue, and a pull request with the new lists (`refresh_lists.py`, `pull_request.py`) |
 | Is there a new WARNO? | the titles of Eugen's patch notes in Steam's news feed, such as `v217301: Patch Notes`, and the builds the mods are made for | an issue that names the mods that are behind |
 | Is a tool old? | a newer DepotDownloader at once, any other tool when there is a newer one and ours is over 120 days old | an issue |
-| Does the page work in the newest Chromium, Firefox, and WebKit? | `check_page.sh flows` with `PAGE_NEWEST=1`. Only two failures in a row count | an issue for each browser |
+| Does the page work in the newest Chromium, Firefox, and WebKit? | `check_page.sh flows` with `PAGE_NEWEST=1`. Only a check that fails in two tries counts | an issue for each browser |
 | Does a walk with random presses break the page? | `check_page.sh walker --minutes 20` | an issue that you close yourself |
-| Does the released image stay healthy for an hour? | the lab's suite `soak` | an issue |
+| Does the released image stay healthy for an hour? | the lab's suite `soak`, tried twice as well | an issue |
 
-- Nothing is written when all is well. An issue changes only when something new happens, and closes by itself when it is over.
-- A question without an answer is asked three times within an hour. Only when it has none in two weekly runs in a row, one issue says so.
+- Nothing is written when all is well. An issue sends a mail only when something new happens, and closes by itself when it is over.
+- A question without an answer is asked three times within an hour. Only when it has none in two weekly runs in a row, one issue says so. The same goes for a mod that nobody got to because Steam went away, and for a test that could not work.
 - What is known and does not matter stands in `scripts/outside/known.json`, with a reason: `subject` is the word in the last line of the issue's source, `what` a pattern for its facts.
-- A red run means that the look itself is broken. A test that fails gives a yellow warning in the run, and an issue.
+- A red run means that the look itself is broken, and GitHub sends a mail about it. A test that fails gives a yellow warning in the run, and an issue.
 - The game server cannot start there. Its program and the script with Eugen's address are empty files in that container.
 
 `python3 -B tests/outside_test.py` runs all of it with stand-ins for Steam, Docker, and GitHub, and is a part of `check_repo.sh`. To ask the real Steam yourself, which takes about three minutes and writes nothing but the file:

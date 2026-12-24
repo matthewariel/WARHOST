@@ -1,7 +1,7 @@
 """One GitHub issue for each subject: opened, written again when something new happened, closed when it is over.
 
 Every issue carries a line nobody sees, with its subject and its facts. Closed by hand, an issue stays closed until there
-is a new fact: that is how the owner says that it does not matter.
+is a new fact, or until it was over and begins again: that is how the owner says that it does not matter.
 """
 import json
 import pathlib
@@ -25,12 +25,12 @@ def mark(subject, facts):
 
 def body(finding, facts, subject, day, url):
     steps = [f"{number}. {step}" for number, step in enumerate(finding.steps, 1)]
-    end = "Close it when it is repaired, because a good run cannot prove that." if subject in LASTING else "The issue closes by itself when it is over."
+    end = ("Close it when it is repaired, because a good run cannot prove that. It comes back only with something new." if subject in LASTING else
+           "The issue closes by itself when it is over. If it does not matter to you, close it: it comes back only with something new, or when it was over and begins again.")
     return "\n".join([
         *finding.happened, "", "### What players and hosts notice", "", finding.notice, "", "### How urgent is it", "", finding.urgent, "", "### What to do", "", *steps, "",
         "To hand it to Claude Code, open it in the WARHOST folder and paste this:", "", "```text", finding.claude, "```", "", "---",
-        f"Found by the [weekly look at the outside world]({url}) on {day}. This text changes only when something new happens. {end} "
-        "If it does not matter to you, close it: it comes back only with something new.", "", mark(subject, facts)]) + "\n"
+        f"Found by the [weekly look at the outside world]({url}) on {day}. This text changes when something new happens. {end}", "", mark(subject, facts)]) + "\n"
 
 
 class Desk:
@@ -52,10 +52,13 @@ class Desk:
         if finding is None:
             if is_open and subject not in LASTING:
                 self._close(issue)
+            elif issue and not is_open and subject not in LASTING and issue["facts"] != OVER:
+                self._over(issue)
             return
         fresh = [fact for fact in finding.facts if not issue or issue["facts"] == OVER or fact not in issue["facts"]]
         text = body(finding, finding.facts, subject, self.day, self.url)
-        if is_open and (fresh or sorted(issue["facts"]) != sorted(finding.facts)):
+        # The steps change without a new fact: the pull request is there now, or it is merged.
+        if is_open and (fresh or sorted(issue["facts"]) != sorted(finding.facts) or any(step not in issue["body"] for step in finding.steps)):
             patiently("gh", "issue", "edit", str(issue["number"]), "--title", finding.title, "--body", text)
             if fresh:  # only a comment sends a mail
                 must("gh", "issue", "comment", str(issue["number"]), "--body", "Something new happened, and the text above is up to date:\n\n" + "\n".join(f"- `{fact.replace('`', chr(39))}`" for fact in fresh[:15]))
@@ -69,10 +72,13 @@ class Desk:
         must("gh", "issue", "create", "--title", finding.title, "--label", LABEL, "--assignee", self.owner, "--body", text)
         self._say(f"New issue: {finding.title}")
 
+    def _over(self, issue):
+        """With this mark the subject may come back later. Changing the text of an issue sends no mail."""
+        patiently("gh", "issue", "edit", str(issue["number"]), "--body", MARK.sub(lambda _: mark(json.loads(MARK.search(issue["body"])[1])["subject"], OVER), issue["body"]))
+
     def _close(self, issue):
-        # The mark first: with it the subject may come back later. A close by hand keeps the facts.
         number = str(issue["number"])
-        patiently("gh", "issue", "edit", number, "--body", MARK.sub(lambda _: mark(json.loads(MARK.search(issue["body"])[1])["subject"], OVER), issue["body"]))
+        self._over(issue)  # first, because a close by hand keeps the facts
         must("gh", "issue", "close", number, "--comment", f"This is over: the [run of {self.day}]({self.url}) found nothing wrong here any more.")
         self._say(f"Issue {number} is closed: {issue['title']}")
 

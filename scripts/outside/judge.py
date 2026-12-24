@@ -9,12 +9,14 @@ import difflib
 import fnmatch
 import json
 import pathlib
+import re
 
 KNOWN = pathlib.Path(__file__).with_name("known.json")
 OLD_TOOL = 120  # days
 WORKSHOP = "https://steamcommunity.com/sharedfiles/filedetails/?id="
 BROWSERS = {"chromium": "Chrome and Edge", "firefox": "Firefox", "webkit": "Safari"}
-RELEASE = "When it is merged into `dev`, publish as usual. Servers get the new lists with the next release."
+PUBLISH = "publish: type `/publish` in Cursor, in the WARHOST folder"
+RELEASE = f"When it is merged into `dev`, {PUBLISH}. Servers get the new lists with that release."
 
 
 @dataclasses.dataclass
@@ -96,12 +98,15 @@ def versions(facts, ours):
     else:
         asked = {mod: seen[mod] for mod in ours.mods if mod in seen and seen[mod]["shown"]}
         unread = {mod: about for mod, about in asked.items() if not (about["version"] and about["built_for"])}
+        silent = [mod for mod in unread if unread[mod]["away"]]
         if not asked:
             return Doubt(facts["steam"]["problem"] or "Steam said nothing about any mod.")
         if len(unread) == len(asked):
             return Doubt("No version of any mod could be read: " + " ".join([next(iter(unread.values()))["problem"], *next(iter(unread.values())).get("log", [])]))
+        for mod in silent:
+            del unread[mod]
         if not unread:
-            return FINE
+            return Doubt(f"Steam went silent before it had answered for {', '.join(ours.mods[mod].name for mod in silent)}.") if silent else FINE
         everything = False
         facts_ = [f"{mod} unread" for mod in unread]
         broken = [f"- [{ours.mods[mod].name}]({WORKSHOP}{mod}) (`{mod}`): "
@@ -114,7 +119,7 @@ def versions(facts, ours):
          "three times within an hour, and could not do it for these:", "", *broken, *(["", hint] if hint else [])],
         "Servers still start, on the last number they know. After the next update of such a mod, players are refused and nobody is told why. A new server may not start with it.",
         "**High.** " + ("It concerns every server with a mod." if everything else "It concerns every server with one of these mods."),
-        ["Let Claude Code find the cause. It is most often a DepotDownloader that is too old, or a mod with an unusual `Config.ini`.", "Merge the repair into `dev`, wait for `:dev`, then publish."],
+        ["Let Claude Code find the cause. It is most often a DepotDownloader that is too old, or a mod with an unusual `Config.ini`.", f"Merge the repair into `dev`, then {PUBLISH}."],
         "WARHOST cannot read the version of some WARNO Workshop mods from Steam any more: reproduce it with scripts/outside/ask.py against ghcr.io/matthewariel/warhost:latest, "
         "find the cause in warhost/steam.py, DepotDownloader or the mod, repair it with a test, and run sh scripts/check_repo.sh.")
 
@@ -123,7 +128,13 @@ def newer_downloader(tools):
     if isinstance(tools, dict):
         return ""
     tool = next((tool for tool in tools if tool["name"] == "DepotDownloader"), None)
-    return f"DepotDownloader {tool['newest']} is out, and WARHOST has {tool['ours']}. That may be the whole repair." if tool and tool["ours"] != tool["newest"] else ""
+    return f"DepotDownloader {tool['newest']} is out, and WARHOST has {tool['ours']}. That may be the whole repair." if tool and newer(tool) else ""
+
+
+def newer(tool):
+    """Whether there is a newer one. GitHub's "latest" can also be a repair of an older line."""
+    numbers = lambda version: [int(number) for number in re.findall(r"\d+", version)]
+    return "newest" in tool and numbers(tool["newest"]) > numbers(tool["ours"])
 
 
 def off(facts, listed):
@@ -144,6 +155,9 @@ def off(facts, listed):
 
 
 def maps(facts, ours, dev, pull):
+    answers = [facts["steam"]["maps"][mod]["setups"] for mod, about in ours.mods.items() if about.setups and "setups" in facts["steam"]["maps"].get(mod, {})]
+    if answers and not any(answers):
+        return Doubt("Not one pack seems to have a map. More likely the files in the packs, or DepotDownloader's list of them, look different now.")
     found, unknown = off(facts, ours)
     if not found:
         return Doubt(f"Steam gave no list of files for {', '.join(unknown)}.") if unknown else FINE
@@ -157,11 +171,11 @@ def maps(facts, ours, dev, pull):
                      *(f"- {code(name)} is new." for name in words["new"] if name not in pairs.values()),
                      *(f"- The pack itself has a new name, {code(name)}." for name in words["called"])]
     if dev and not any(off(facts, dev)):
-        steps = ["The change is on `dev` already. Publish as usual, and this closes by itself."]
+        steps = [f"The change is on `dev` already. Now {PUBLISH}. Then this closes by itself."]
     elif pull:
         steps = [f"Look at [the change that is ready for this]({pull}). When its checks are green, merge it.", RELEASE]
     else:
-        steps = ["The lists could not be changed by themselves this time, so let Claude Code do it.", "Merge the change into `dev`.", RELEASE]
+        steps = ["The lists could not be changed by themselves this time, so let Claude Code do it.", RELEASE]
     return Finding(
         "A map pack on Steam has changed its maps or its name", [line for lines in found.values() for line in lines],
         ["Authors have changed their map packs, and WARHOST's lists do not fit any more.", *happened],
@@ -199,7 +213,7 @@ def new_game(facts, ours, dev):
         lines += ["", "All mods in the lists are made for the new version already."]
     steps = ["Read the patch notes. Look for new maps, and for anything about dedicated servers." if "url" in game else "Look for the patch notes on Steam. This version was only seen in the mods."]
     if int(dev.game) >= int(game["version"]):
-        steps = ["The lists on `dev` are checked for this version already. Publish as usual, and this closes by itself."]
+        steps = [f"The lists on `dev` are checked for this version already. Now {PUBLISH}. Then this closes by itself."]
     else:
         steps += ["Are there new maps? Then start WARNO once, so that Steam updates it. The game's folder has a file `MAPS.txt` with the names of all maps. Give it to Claude Code.",
                   "No new maps? Then only the version in WARHOST's lists has to change. Claude Code does that without the file.", RELEASE]
@@ -219,10 +233,13 @@ def tools(facts):
     if isinstance(found, dict):
         return Doubt(found["problem"])
     today, entries, lines, all_facts = datetime.date.fromisoformat(facts["day"]), known(), [], []
+    unknown = [f"{tool['name']}: {tool['problem']}" for tool in found if "problem" in tool]
     for tool in found:
+        if "problem" in tool:
+            continue
         age = (today - datetime.date.fromisoformat(tool["since"])).days
         # The newest there is can be as old as it likes. And Dependabot brings the rest once a month, so 120 days mean that nobody merged it.
-        if tool["ours"] == tool["newest"] or (tool["name"] != "DepotDownloader" and age <= OLD_TOOL):
+        if not newer(tool) or (tool["name"] != "DepotDownloader" and age <= OLD_TOOL):
             continue
         fact = f"{tool['name']} {tool['newest']}"
         if matters("tools", [fact], entries):
@@ -230,7 +247,7 @@ def tools(facts):
             lines.append(f"- **{tool['name']}** {tool['ours']} in `{tool['where']}` is {age} days old. {code(tool['newest'])} is out."
                          + (f" SHA-256 of its `DepotDownloader-linux-x64.zip`: {code(tool['digest'].removeprefix('sha256:'))}" if tool.get("digest") else ""))
     if not all_facts:
-        return FINE
+        return Doubt(" ".join(unknown)) if unknown else FINE
     ours = any(fact.startswith("DepotDownloader ") for fact in all_facts)
     others = not ours or len(all_facts) > 1
     return Finding(
@@ -240,7 +257,7 @@ def tools(facts):
         "Low, as long as there is no issue about reading the versions of mods." if ours else "Low.",
         [*(["Let Claude Code change the version and the checksum of DepotDownloader in the `Dockerfile` on `dev`. The push tests it."] if ours else []),
          *(["Merge the open pull requests of Dependabot, when their checks are green. Is there none? Then let Claude Code change the version."] if others else []),
-         *([RELEASE.replace("lists", "tool")] if ours else [])],
+         *([f"Then {PUBLISH}. Servers get the new tool with that release."] if ours else [])],
         "Bring the pinned tools of WARHOST up to date on dev (" + ", ".join(all_facts) + "): read their release notes, compute the checksum of a new DepotDownloader from the file itself, "
         "check with scripts/outside/ask.py that the new image reads every mod, and run sh scripts/check_repo.sh.")
 
@@ -255,20 +272,21 @@ def trial(subject, result, version):
     if result["exit"] != 1:
         return Doubt(f"The test could not work (exit code {result['exit']}): {result['tail'][-300:]}")
     kind, _, name = subject.partition("-")
-    # A test that stops before it names anything is a fact, too.
-    failed = matters(subject, result["failed"] or ["it stopped without naming a check"], known())
+    if not result["failed"]:
+        return Doubt(f"It failed, but no check failed in every try: {result['tail'][-300:]}")
+    failed = matters(subject, result["failed"], known())
     if not failed:
         return FINE
     # With the version, an issue that was closed after the repair comes back when the next release still has the fault.
     facts = [*failed, f"seen in WARHOST {version}"]
-    saw = ["", *(f"- {code(line)}" for line in failed[:15]), *([f"- and {len(failed) - 15} more"] if len(failed) > 15 else []), "", "<details><summary>The end of its log</summary>", "", "```text",
-           result["tail"].replace("```", "'''")[-4000:], "```", "", "</details>"]
-    fix = "Merge the repair into `dev` and publish."
+    saw = ["", *(f"- {code(line)}" for line in failed[:15]), *([f"- and {len(failed) - 15} more"] if len(failed) > 15 else []), "", "<details><summary>What the test said</summary>", "", "```text",
+           result["said"].replace("```", "'''")[:8000], "```", "", "</details>"]
+    fix = f"Merge the repair into `dev`, then {PUBLISH}."
     if kind == "page":
         browser = BROWSERS[name]
         return Finding(
             f"WARHOST's page has a fault in the newest {browser}", facts,
-            [f"The page of the version that is out was tested in the newest engine of {browser}, twice, and failed both times. The browser has changed, not the page. This is what did not work:", *saw],
+            [f"The page of the version that is out was tested in the newest engine of {browser}, twice, and the same checks failed both times. The browser has changed, not the page. This is what did not work:", *saw],
             f"Hosts with an up-to-date {browser} meet this now or within a few weeks, when the new version reaches them.", "**This week.** Everybody's browser updates by itself.",
             ["Let Claude Code repeat it and repair the page.", fix],
             f"WARHOST's page test fails in the newest {name}: run PAGE_BROWSER={name} PAGE_NEWEST=1 sh scripts/check_page.sh flows, find out whether the page or the test is wrong, repair it, "

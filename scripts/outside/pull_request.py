@@ -33,7 +33,7 @@ def text(notes, checked):
         *(["", "New maps have no drawing yet. The page shows a sketch for them until somebody draws them, and everything else works."] if sketch else []),
         "", "### What it means", "",
         "Servers look up the versions of mods by themselves, so the numbers here only count when Steam is away at the very first start. New and removed maps reach the page with the next release: "
-        "merge this into `dev`, then publish as usual.", "",
+        "merge this into `dev`, then type `/publish` in Cursor, in the WARHOST folder.", "",
         "To hand it to Claude Code, open it in the WARHOST folder and paste this:", "", "```text",
         f"Look at the pull request \"{TITLE}\" of WARHOST: compare it with Steam, do what its text says a script cannot know, run sh scripts/check_repo.sh and sh scripts/check_page.sh, and tell me whether I can merge it.",
         "```", "", "The checks were started by the script, because GitHub does not start them for changes that a workflow makes. They take most of an hour."]) + "\n"
@@ -74,7 +74,8 @@ def publish(folder, notes, checked):
     if branch and now_open and git("log", "-1", "--format=%ae", branch, cwd=folder) != ROBOT[1]:
         summary("Somebody has worked on the open pull request, so it is left alone.")
         return now_open["url"]
-    same = branch and run("git", "diff", "--quiet", branch, "--", *FILES, cwd=folder).returncode == 0
+    # The rest of the README goes on without us. That must not bring back what was closed by hand.
+    same = branch and run("git", "diff", "--quiet", branch, "--", *(FILES if now_open else FILES[2:]), cwd=folder).returncode == 0
     if same and any(pull["headRefOid"] == branch for pull in before):
         summary("There is a pull request with exactly this already.")
         return now_open["url"] if now_open else ""  # closed by hand: that was an answer

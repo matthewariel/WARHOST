@@ -2,8 +2,8 @@
 
   python3 scripts/outside/trial.py SUBJECT RESULTS [--tries 2] -- sh scripts/check_page.sh flows
 
-A test counts as failed only when every try fails (exit code 1). It then ends with 0 all the same: the news goes into an
-issue, and a red run means that the weekly look itself is broken.
+A test counts as failed only when every try fails (exit code 1), and only the checks count that failed in all of them. It
+then ends with 0 all the same: the news goes into an issue, and a red run means that the weekly look itself is broken.
 """
 import argparse
 import json
@@ -23,7 +23,7 @@ WALK = re.compile(r"^walk \d+")
 
 def failed_checks(log):
     """The names of the checks that failed, without the numbers they measured: an issue is written again when a name is new."""
-    found, lines = [], [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in log.splitlines()] + [""]
+    found, lines = [], [*log.splitlines(), ""]
     for line, after in zip(lines, lines[1:]):
         failed = FAILED.match(line)
         if not failed:
@@ -37,6 +37,11 @@ def failed_checks(log):
     return list(dict.fromkeys(found))
 
 
+def about_them(log):
+    """What the test said about its failures. In a long log they are far from its end, and a walk's number is among them."""
+    return "\n".join(found[:3000].rstrip() for found in re.findall(r"^ *(?:FAIL|not ok)\s.*\n?(?:^ {4,}.*\n?)*", log, re.M))
+
+
 def once(command):
     """(exit code, log). The log is shown while the test runs."""
     lines = []
@@ -45,19 +50,20 @@ def once(command):
             sys.stdout.write(line)
             sys.stdout.flush()
             lines.append(line)
-    return running.returncode, "".join(lines)
+    return running.returncode, re.sub(r"\x1b\[[0-9;]*m", "", "".join(lines))
 
 
 def try_out(subject, command, tries):
-    begin, failed = time.monotonic(), None
+    begin, always = time.monotonic(), None
     for number in range(1, tries + 1):
         status, log = once(command)
-        result = {"subject": subject, "exit": status, "tries": number, "failed": failed_checks(log) if status else [], "tail": log[-6000:]}
+        # A test that failed once and could not work the second time says nothing.
+        names = failed_checks(log) if status == 1 else []
+        always = names if always is None else [name for name in always if name in names]
+        result = {"subject": subject, "exit": status, "tries": number, "failed": always, "said": about_them(log), "tail": log[-1000:]}
         if status == 0:
             break
-        # A test that failed once and could not work the second time says nothing.
-        failed = status
-        print(f"\nTry {number} of {tries} ended with exit code {failed}.\n", flush=True)
+        print(f"\nTry {number} of {tries} ended with exit code {status}.\n", flush=True)
     return {**result, "seconds": round(time.monotonic() - begin)}
 
 

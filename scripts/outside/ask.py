@@ -2,10 +2,11 @@
 
   IMAGE=ghcr.io/OWNER/warhost@sha256:... python3 scripts/outside/ask.py FACTS [FOLDER]
 
-Steam is asked by the image that is out, with its own code. FOLDER is a second copy of the repository (dev), whose mods are
-asked for as well. An answer that does not come is asked for again after ten minutes, and after another half an hour.
+Steam is asked by the image that is out, with its own code. FOLDER is a second copy of the repository (dev). Its mods are asked
+for as well, and its tools count: what is new there already needs nobody to do anything. An answer that does not come is asked for again after ten minutes, and after another half an hour.
 What is missing then stands in FACTS as missing. This ends with an error only when FACTS cannot be written.
 """
+import http.client
 import json
 import os
 import pathlib
@@ -65,9 +66,10 @@ def steam(image, ids):
     """{"mods", "maps", "problem"}. Only what is still missing is asked for again."""
     found = {"mods": {}, "maps": {}, "problem": ""}
     for wait in [*WAITS, None]:
-        mods = [mod for mod in ids if not complete(found["mods"].get(mod, {}))]
+        # One mod that hangs uses up the time of all behind it. So whatever nobody got to is first the next time.
+        mods = sorted((mod for mod in ids if not complete(found["mods"].get(mod, {}))), key=lambda mod: found["mods"].get(mod, {}).get("asked", False))
         packs = [mod for mod in ids if "setups" not in found["maps"].get(mod, {}) and found["mods"].get(mod, {"shown": True})["shown"]]
-        answer = inside(image, mods, packs) if mods or packs else {"mods": {}, "maps": {}, "problem": ""}
+        answer = {"mods": {}, "maps": {}, "problem": "", **(asked(inside, image, mods, packs) if mods or packs else {})}
         found["mods"].update(answer["mods"])
         found["maps"].update(answer["maps"])
         found["problem"] = answer["problem"]
@@ -79,10 +81,10 @@ def steam(image, ids):
 
 
 def newest_game(news):
-    """The newest version among Eugen's patch notes. Their titles begin with it: "v217301: Patch Notes"."""
+    """The newest version among Eugen's patch notes. Their titles have it: "v217301: Patch Notes"."""
     found = []
     for item in news["appnews"]["newsitems"]:
-        number = re.match(r"\s*v\.? ?(\d{5,7})\b", item["title"]) or re.match(r"\W*Update (\d{5,7})\b", item["contents"])
+        number = re.search(r"\bv\.? ?(\d{5,7})\b", item["title"]) or re.match(r"\W*Update (\d{5,7})\b", item["contents"])
         if number:
             found.append((int(number[1]), item["date"], item["title"], item["url"]))
     if not found:
@@ -104,31 +106,37 @@ def on_github(path):
     return json.loads(patiently("gh", "api", path))
 
 
-def tools(root):
-    """[{name, ours, since, newest, where}] for everything this repository pins, `since` being the day our version came out."""
-    found = []
-    pinned = re.search(r"DEPOTDOWNLOADER_VERSION=(\S+)", pathlib.Path(root, "Dockerfile").read_text())[1]
+def downloader(_, ours):
     newest = on_github(f"repos/{DOWNLOADER}/releases/latest")
-    digest = next((asset.get("digest") or "" for asset in newest["assets"] if asset["name"] == "DepotDownloader-linux-x64.zip"), "")
-    found.append({"name": "DepotDownloader", "ours": pinned, "since": on_github(f"repos/{DOWNLOADER}/releases/tags/DepotDownloader_{pinned}")["published_at"][:10],
-                  "newest": newest["tag_name"].removeprefix("DepotDownloader_"), "where": "Dockerfile", "digest": digest})
-    for name, version in json.loads(pathlib.Path(root, "tests/ui/package.json").read_text())["dependencies"].items():
-        about = fetch(NPM + name)
-        found.append({"name": name, "ours": version, "since": about["time"][version][:10], "newest": about["dist-tags"]["latest"], "where": "tests/ui/package.json"})
-    used = set()
-    for path in pathlib.Path(root, ".github/workflows").glob("*.yml"):
-        used.update(re.findall(r"uses: ([\w-]+/[\w-]+)\S*@[0-9a-f]{40}\s+# v(\S+)", path.read_text()))
-    for name, version in sorted(used):
-        found.append({"name": name, "ours": version, "since": on_github(f"repos/{name}/releases/tags/v{version}")["published_at"][:10],
-                      "newest": on_github(f"repos/{name}/releases/latest")["tag_name"].removeprefix("v"), "where": ".github/workflows"})
-    return found
+    return {"since": on_github(f"repos/{DOWNLOADER}/releases/tags/DepotDownloader_{ours}")["published_at"][:10], "newest": newest["tag_name"].removeprefix("DepotDownloader_"),
+            "digest": next((asset.get("digest") or "" for asset in newest["assets"] if asset["name"] == "DepotDownloader-linux-x64.zip"), "")}
+
+
+def package(name, ours):
+    about = fetch(NPM + name)
+    return {"since": about["time"][ours][:10], "newest": about["dist-tags"]["latest"]}
+
+
+def action(name, ours):
+    return {"since": on_github(f"repos/{name}/releases/tags/v{ours}")["published_at"][:10], "newest": on_github(f"repos/{name}/releases/latest")["tag_name"].removeprefix("v")}
+
+
+def tools(root):
+    """[{name, ours, where, since, newest}] for everything the repository pins, `since` being the day our version came out.
+    One that nobody answered for has a `problem` instead of the last two."""
+    root = pathlib.Path(root)
+    pinned = [("DepotDownloader", re.search(r"DEPOTDOWNLOADER_VERSION=(\S+)", (root / "Dockerfile").read_text())[1], "Dockerfile", downloader)]
+    pinned += [(name, version, "tests/ui/package.json", package) for name, version in json.loads((root / "tests/ui/package.json").read_text())["dependencies"].items()]
+    used = {found for path in (root / ".github/workflows").glob("*.yml") for found in re.findall(r"uses: ([\w-]+/[\w-]+)\S*@[0-9a-f]{40}\s+# v(\S+)", path.read_text())}
+    pinned += [(name, version, ".github/workflows", action) for name, version in sorted(used)]
+    return [{"name": name, "ours": ours, "where": where, **asked(question, name, ours)} for name, ours, where, question in pinned]
 
 
 def asked(question, *args):
     """The answer, or {"problem": why there is none}."""
     try:
         return question(*args)
-    except (Problem, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as problem:
+    except (Problem, OSError, http.client.HTTPException, ValueError, KeyError, TypeError, IndexError, AttributeError) as problem:
         return {"problem": f"{type(problem).__name__}: {problem}"[:600]}
 
 
@@ -143,7 +151,7 @@ def news():
 def from_arguments():
     facts, folders = pathlib.Path(sys.argv[1]), [ROOT, *sys.argv[2:]]
     ids = list(dict.fromkeys(mod for folder in folders for mod in lists.read(folder).mods))
-    found = {"day": day(time.time()), "game": news(), "tools": asked(tools, ROOT)}
+    found = {"day": day(time.time()), "game": news(), "tools": asked(tools, folders[-1])}
     image = os.environ.get("IMAGE", "")
     found["steam"] = steam(image, ids) if image else {"mods": {}, "maps": {}, "problem": "The image that is out is from before WARHOST 1.30."}
     facts.parent.mkdir(parents=True, exist_ok=True)
@@ -154,7 +162,7 @@ def from_arguments():
         lines.append(f"- {mod} {about.get('title', '')}: version {about.get('version') or '?'} for WARNO {about.get('built_for') or '?'}, "
                      f"{len(maps['setups']) if 'setups' in maps else 'no list of'} setups. {about.get('problem', '')}")
     tools_found = found["tools"] if isinstance(found["tools"], list) else []
-    lines += [f"- {tool['name']} {tool['ours']} of {tool['since']}, newest is {tool['newest']}" for tool in tools_found]
+    lines += [f"- {tool['name']} {tool['ours']}" + (f": {tool['problem']}" if "problem" in tool else f" of {tool['since']}, newest is {tool['newest']}") for tool in tools_found]
     lines += [f"- Not answered: {part['problem']}" for part in (found["steam"], found["tools"]) if isinstance(part, dict) and part.get("problem")]
     summary("\n".join(["**What Steam, npm and GitHub say**", "", *lines]))
 

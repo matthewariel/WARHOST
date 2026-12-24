@@ -63,6 +63,15 @@ elif command == "pr edit":
     world["pulls"][int(args[2]) - 1]["body"] = value("--body")
 elif command == "pr close":
     world["pulls"][int(args[2]) - 1]["state"] = "CLOSED"
+elif command == "run list":
+    for one in [one for one in world["runs"] if value("--status") in ("", one["status"], one["conclusion"])][:int(value("--limit", 20))]:
+        print(one["number"])
+elif command == "run download":
+    found = next(one["artifacts"].get(value("--name")) for one in world["runs"] if str(one["number"]) == args[2])
+    if found is None:
+        sys.exit("no valid artifacts found to download")
+    pathlib.Path(value("--dir")).mkdir()
+    pathlib.Path(value("--dir"), value("--name") + ".json").write_text(json.dumps(found))
 elif command == "workflow run":
     world["log"].append(f"run {args[2]} on {value('--ref')}")
 elif args[0] == "api" and args[1] in world.get("answers", {}):

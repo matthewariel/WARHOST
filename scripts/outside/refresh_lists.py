@@ -137,7 +137,7 @@ def refresh_older(readme, code, facts, ours, notes):
     """The sentence under the README's table that says which mods are made for an older WARNO."""
     game = judge.newest_game(facts).get("version", ours.game)
     builds = {mod: facts["steam"]["mods"].get(mod, {}).get("built_for") or listed.built_for for mod, listed in ours.mods.items()}
-    older = [(ours.mods[mod].name, build) for mod, build in builds.items() if int(build) < int(game)]
+    older = [(ours.mods[mod].name, build) for mod, build in builds.items() if build.isdigit() and int(build) < int(game)]
     words = {name for _, name in older}
     if older and len(words) == 1 and OLDER.search(readme.text):
         names = [name for name, _ in older]

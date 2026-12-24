@@ -15,7 +15,7 @@ import tempfile
 import threading
 
 APP = "1611600"
-LISTING = 240  # seconds for the list of files of one pack
+LISTING = 150  # seconds for the list of files of one pack. All of them have to fit into WHOLE of ask.py
 
 
 def versions(ids):
@@ -23,13 +23,15 @@ def versions(ids):
     from warhost import mods, steam
 
     class Listening(steam.Steam):
-        """Keeps why a download failed, which a server only says in its log."""
+        """Keeps why a download failed, which a server only says in its log, and whether that was the mod or Steam."""
         def __init__(self, *args):
             super().__init__(*args)
-            self.said = {}
+            self.said, self.silent = {}, set()
 
         def config(self, mod, *args, **more):
             self.said[mod] = super().config(mod, *args, **more)
+            if self.no_downloads:
+                self.silent.add(mod)
             return self.said[mod]
 
     with tempfile.TemporaryDirectory() as folder:
@@ -39,9 +41,10 @@ def versions(ids):
         return {}
     answer = {}
     for mod, about in found.items():
-        said = asked.said.get(mod)
-        answer[mod] = {"shown": "title" in about, "title": about.get("title", ""), "version": about.get("version", ""),
-                       "built_for": about.get("built_for", ""), "problem": about.get("note", ""), "asked": said is not None}
+        said, shown = asked.said.get(mod), "title" in about
+        # `away`: Steam went silent at this mod or before it, so nothing is known about the mod itself.
+        answer[mod] = {"shown": shown, "title": about.get("title", ""), "version": about.get("version", ""), "built_for": about.get("built_for", ""),
+                       "problem": about.get("note", ""), "asked": said is not None, "away": shown and (said is None or mod in asked.silent)}
         if said is not None and said.problem:
             answer[mod].update(problem=said.problem, log=list(said.log))
     return answer

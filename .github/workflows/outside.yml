@@ -127,7 +127,7 @@ jobs:
     needs: released
     if: needs.released.outputs.image != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 300
     permissions:
       contents: read
     steps:
@@ -142,7 +142,7 @@ jobs:
       - name: Let the released image run for a long time
         env:
           IMAGE: ${{ needs.released.outputs.image }}
-        run: python3 scripts/outside/trial.py soak found -- sh released/scripts/lab.sh --image "$IMAGE" --suite soak
+        run: python3 scripts/outside/trial.py soak found --tries 2 -- sh released/scripts/lab.sh --image "$IMAGE" --suite soak
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: outside-soak
@@ -221,13 +221,13 @@ jobs:
         with:
           pattern: outside-*
           path: found
-      # One answer that did not come is nothing. Only what fails in two runs in a row is told.
+      # One answer that did not come is nothing. Only what fails in two runs in a row is told. The last run counts also when it
+      # was red: a test that ran out of time makes it so.
       - name: What the last run could not say
         run: |
-          last="$(gh run list --workflow outside.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-          if [ -n "$last" ]; then
-            gh run download "$last" --name doubts --dir before || echo "It left nothing."
-          fi
+          for last in $(gh run list --workflow outside.yml --status completed --limit 5 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$last" --name doubts --dir before; then break; fi
+          done
       - name: Keep the issues
         env:
           VERSION: ${{ needs.released.outputs.version }}

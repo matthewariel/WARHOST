@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stands in for wget and DepotDownloader, whichever name it is copied to. steam.json beside it says what Steam has:
 
-  {"mods": {id: {"updated", "title", "version", "built_for", "files": [...], "hidden", "refused"}}, "away": rounds, "silent": bool}
+  {"mods": {id: {"updated", "title", "version", "built_for", "files": [...], "hidden", "refused", "silent"}}, "away": rounds, "silent": bool}
 
 The answers and exit codes are the ones of the real programs, see docs/EVIDENCE.md.
 """
@@ -33,6 +33,8 @@ if "-manifest-only" in args:
     lines = ["Content Manifest for Depot 1611600 ", "", "          Size Chunks File SHA                                 Flags Name"]
     lines += [f"        172032      1 {'0' * 40}     0 {name}" for name in ["Config.ini", *about["files"]]]
     (folder / "manifest_1611600_1.txt").write_text("\n".join(lines) + "\n")
+elif about.get("silent"):  # Steam goes away at this mod
+    sys.exit("Could not connect to Steam after 10 tries\nError: InitializeSteam failed")
 elif about.get("refused"):
     print(f"Encountered 401 for depot manifest {mod}. Aborting.")
     sys.exit(1)
