@@ -14,7 +14,7 @@ It needs Docker 26 or newer, Python 3, and Node 20 or newer. The first run insta
 | Suite | What it is for | Time |
 | --- | --- | --- |
 | `quick` | The main paths, while working | about 5 minutes |
-| `release` | Everything a release has to pass, the upgrade from v1.20 and the way back included | about 10 minutes, more on a busy machine |
+| `release` | Everything a release has to pass, the upgrade from v1.20 and the way back included | 9 to 11 minutes on a busy machine |
 | `soak` | Starts, restarts, and idle time in a row. `LAB_SOAK_CYCLES` (20) and `LAB_SOAK_MINUTES` (30) set how long | about 1.5 hours |
 
 - `--only NAME` runs one check, or a pattern such as `'ui-*'`. `--list` names all checks and says what each one shows.
@@ -42,6 +42,11 @@ These checks report `known`. They turn red when the fault is gone, so the fix ha
 - `players-vs-ai`: a lobby against AI saved from the page opens without computer players. Eugen's server wants decks on both sides and the page asks for one (`docs/EVIDENCE.md`, 2026-12-23).
 - `stop-while-steam-hangs`: a start that waits for Steam ignores `docker stop`, so Docker kills it after 10 seconds. The settings are not harmed. To see it: list a mod, let `wget` hang, start, and stop within 40 seconds.
 - `ui-accessibility`: the failures in `tests/ui/known-accessibility.json`. The AI deck fields have no names, and the map lists cannot be used with the keyboard.
+
+Two more faults showed up while the lab was built. No check fails on them yet:
+
+- With mods that were never looked up and a Steam that never answers, the first start took 353 seconds. All that time there is no page and not one line in the log. `soak-new-mods-steam-hangs` measures it and allows 7 minutes.
+- When the game process dies, the container ends with an error, and the log still ends on `status: lobby`. To see it: `kill -9` the `warno-server` process in a running container and read the log.
 
 ## Does it catch real bugs
 
