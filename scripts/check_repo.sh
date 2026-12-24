@@ -345,6 +345,17 @@ print("repository invariants ok")
 print("XML parse recorded. Unraid install behavior was not tested.")
 PY
 
+# The compose file is public: placeholders only, and the ports and folder the README names.
+for line in 'EUGEN_LOGIN: "YOUR_EUGEN_LOGIN_HERE"' 'EUGEN_DEDICATED_KEY: "YOUR_EUGEN_DEDICATED_KEY_HERE"' 'EXPOSEDIP: "YOUR_PUBLIC_IP_HERE"'; do
+  name=${line%%:*}
+  if [ "$(grep -c "${name}:" docker-compose.yml)" -ne "$(grep -cF "$line" docker-compose.yml)" ]; then
+    echo "docker-compose.yml has a ${name} that is not the placeholder" >&2
+    exit 1
+  fi
+done
+for text in 'image: ghcr.io/matthewariel/warhost:latest' 'network_mode: host' 'EXPOSEDPORT: "10400"' 'WEB_PORT: "11400"' './warhost/10400:/server/settings'; do
+  grep -qF "$text" docker-compose.yml || { echo "docker-compose.yml is missing: $text" >&2; exit 1; }
+done
 sh -n entrypoint-unraid.sh
 sh -n tests/entrypoint_test.sh
 sh -n moved/moved.sh

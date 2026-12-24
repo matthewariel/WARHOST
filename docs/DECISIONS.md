@@ -60,6 +60,7 @@ Durable choices for this repository. Dates are the commit date or the day the de
 - 2026-11-10 Releases are published as matthewariel: the release workflow uses the `RELEASE_TOKEN` secret, and the Releases page names that account. The tag ref is pushed with the workflow credential.
 - 2026-12-23 A looked-up mod version is not a pin: every start checks each mod on Steam again; only a number WARHOST did not write is kept as typed.
 - 2026-12-23 The test lab runs the real server offline: `scripts/lab.sh` tests one image as an owner uses it, page included; checks say what WARHOST does, not how.
+- 2026-12-24 Unraid first, any Linux Docker host too: `docker-compose.yml` and a README section cover plain Docker; the image is the same.
 - 2026-12-21 One moved image at the old name: `ghcr.io/suchamoneypit/warhost:latest` gets one hand-pushed image that prints the move, then starts WARHOST; it is not kept updated.
 
 ## 2026-10-09 — Wrap Eugen's image
@@ -403,3 +404,9 @@ Durable choices for this repository. Dates are the commit date or the day the de
 **Decision:** `scripts/lab.sh --image REF` starts the image with Eugen's real `warno-server`, the placeholder login, and a fake Steam, on a Docker network that has no way out, and drives the page in a real browser. Checks describe what an owner gets and never how the code does it. What knows today's page sits in `tests/lab/page.py` and `tests/ui/page-object.mjs`; what knows how WARHOST asks Steam sits in the class `Steam` in `tests/lab/rig.py` and in `tests/lab/fakes/`. A check that WARHOST fails today is marked `known_broken` and turns red when it starts to pass. `.github/workflows/lab.yml` runs the release suite on pull requests and work branches. It does not block a publish yet.
 
 **Rationale:** `tests/entrypoint_test.sh` and `webui/test_page.sh` never start the game server, so they could not see mods that stopped updating in v1.20 or a server name that ends `warno-server`. The start script will be ported and the page redesigned, and only checks that judge the old and the new code alike can show that nothing was lost on the way. An offline server never has players, so the few checks about players use a stand-in, and the check `stub-matches-real` compares its status file with the real one.
+
+## 2026-12-24 — Unraid first, any Linux Docker host too
+
+**Decision:** The repository ships `docker-compose.yml` for Docker machines without Unraid, and the README has a short section for it. The image is the same. It keeps host networking, the ports `10400` and `11400`, and one container and settings folder per server. Unraid stays the platform WARHOST is made for and tested on.
+
+**Rationale:** Nothing in the image needs Unraid; the test lab has always run on plain Docker. On 2026-12-24 the file was started with Docker Compose 5.8.1 on a Linux machine without Unraid, on a closed network with the placeholder login: one and two servers opened their lobbies, Save and restart worked in both, and the settings survived `docker compose down` and `up`. A real key and a player from the internet were not tested on a machine without Unraid.
