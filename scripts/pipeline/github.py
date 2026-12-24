@@ -46,13 +46,15 @@ def prepare(tag, commit):
     state = release(tag)
     if state == "public":
         return who
+    # Without --target: GitHub refuses the workflow's token a commit whose workflow files differ from those on main, and
+    # main may have moved on during the tests. publish() pushes the tag first, and the tag decides which commit it is.
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt") as file:
         file.write(notes)
         file.flush()
         if state == "draft":
-            patiently("gh", "release", "edit", tag, "--draft", "--target", commit, "--notes-file", file.name)
+            patiently("gh", "release", "edit", tag, "--draft", "--notes-file", file.name)
         else:
-            must("gh", "release", "create", tag, "--draft", "--title", tag, "--target", commit, "--notes-file", file.name)
+            must("gh", "release", "create", tag, "--draft", "--title", tag, "--notes-file", file.name)
     print(f"{tag} is prepared as a draft, published by {who[0]}.")
     return who
 

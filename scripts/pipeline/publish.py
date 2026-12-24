@@ -18,7 +18,9 @@ def too_late(mine, now):
         return ""
     if older(mine.commit, now.commit):
         return f"the image that is out was built from the newer commit {now.commit[:7]}"
-    if now.created > mine.created:
+    # A newer commit goes out even when the daily run has built the old one again since. Otherwise a release that
+    # stopped halfway could not be finished. The next daily run puts it on Eugen's newest image.
+    if now.created > mine.created and not older(now.commit, mine.commit):
         return f"the image that is out was built later, on {now.created}"
     return ""
 

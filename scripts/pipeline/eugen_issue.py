@@ -43,12 +43,12 @@ def failed_checks(folder):
 
 def text(channel, version, stage, upstream, url, folder, today):
     if stage == "build":
-        broke = ["WARHOST could not even be built on the new image. Something it needs from Eugen's image is gone or has moved."]
+        broke = ["WARHOST could not even be built on the new image. Either something it needs from Eugen's image is gone or has moved, or a download failed. The run below says which."]
     else:
         lines, complete = failed_checks(folder)
         broke = ["The new image was built and then tested with Eugen's real server. Each line is something that has to work and did not:", "", *lines] if lines else []
-        if not complete:
-            broke += ["", "The tests did not get to their end, so there may be more, or the fault may lie with the test machine and not with Eugen's image."]
+        if not complete or not lines:
+            broke += ["", "The tests did not get to their end. So this may not be all, and the fault may lie with the test machine and not with Eugen's image."]
     return "\n".join([
         "Eugen published a new image of the WARNO server. WARHOST builds itself on it once a day and tests the result before anybody gets it. This time it did not pass.",
         "", FOR_HOSTS[channel].format(version=version), "", "### What broke", "", *broke, "",

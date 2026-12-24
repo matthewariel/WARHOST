@@ -70,7 +70,7 @@ class World:
         shutil.copytree(ROOT / "scripts", self.work / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
         notes = self.work / "scripts/release_notes.py"
         notes.write_text(notes.read_text().replace("REQUIRED = {", 'WRITTEN["v1.23"] = "- New."\nWRITTEN["v1.24"] = "- Newer."\n\nREQUIRED = {', 1))
-        for name in ("Dockerfile", "README.md", "templates/warhost.xml", "tests/lab/check.py", "warhost/engine.py", "webui/index.html"):
+        for name in ("Dockerfile", "README.md", "templates/warhost.xml", "tests/lab/check.py", "tests/lab/parts.py", "warhost/engine.py", "webui/index.html"):
             (self.work / name).parent.mkdir(parents=True, exist_ok=True)
             (self.work / name).write_text("1\n")
         (self.work / "Dockerfile").write_text("FROM eugensystems/warno:latest\nARG UPSTREAM_DIGEST\n"
@@ -288,7 +288,7 @@ class Cases(unittest.TestCase):
         day = self.world.look("latest")[1]["org.opencontainers.image.created"][:10].replace("-", "")
         self.assertOut(f"1.23-{day}", done)
         world = self.world.read()
-        self.assertEqual({**world["releases"]["v1.23"], "notes": ""}, {"draft": False, "commit": commit, "notes": ""})
+        self.assertEqual({**world["releases"]["v1.23"], "notes": ""}, {"draft": False, "notes": ""})
         self.assertIn("- New.", world["releases"]["v1.23"]["notes"])
         self.assertEqual(run("git", "rev-parse", "v1.23^{commit}", cwd=self.world.origin).stdout.strip(), commit)
         if not REGISTRY:
@@ -352,6 +352,21 @@ class Cases(unittest.TestCase):
         self.assertOut("latest", done)
         self.assertFalse(self.world.read()["releases"]["v1.23"]["draft"])
 
+    def test_release_is_finished_after_a_daily_run(self):
+        Run(self.world, "main", event="manual", force=True)  # an image that says what it was built from
+        self.world.push("main", "warhost/engine.py")
+        self.world.set(github_fails="--draft=false")
+        done = Run(self.world, "main")
+        self.world.set(github_fails="")
+        self.assertOut("latest", Run(self.world, "main", event="daily", eugen=NEW))
+        self.world.push("main", "README.md")
+        done.publish()
+        self.assertOut("latest", done)
+        self.assertEqual(run("git", "rev-parse", "v1.23^{commit}", cwd=self.world.origin).stdout.strip(), done.plan["commit"])
+        next_day = Run(self.world, "main", event="daily", eugen=NEW)
+        self.assertEqual(next_day.plan["version"], "1.23")
+        self.assertOut("latest", next_day)
+
     def test_old_release_run_started_again(self):
         first = self.world.push("main", "warhost/engine.py")
         old = Run(self.world, "main", checks=False)  # its checks failed, and somebody starts only the last job again later
@@ -400,6 +415,17 @@ class Cases(unittest.TestCase):
         self.assertOut("latest", done)
         self.assertEqual((done.plan["commit"], done.plan["lab_commit"], done.plan["version"]), (released, released, "1.22"))
 
+    def test_release_from_before_this_lab(self):
+        self.world.git("checkout", "-q", "main")
+        self.world.git("rm", "-q", "tests/lab/parts.py")
+        self.world.push("main", "warhost/engine.py")
+        self.world.git("tag", "-a", "v1.23", "-m", "v1.23")
+        self.world.git("push", "-q", "origin", "v1.23")
+        self.world.push("main", "warhost/engine.py", "tests/lab/parts.py")
+        done = Run(self.world, "main", event="daily", eugen=NEW, lab=FAIL)
+        self.assertEqual(done.plan["build"], "false")
+        self.assertEqual(self.world.issues(), [])
+
     def test_daily_run_of_dev_builds_what_is_out(self):
         good = self.world.push("dev", "warhost/engine.py")
         Run(self.world, "dev")
@@ -445,6 +471,13 @@ class Cases(unittest.TestCase):
         Run(self.world, "main", event="daily", eugen=NEW)
         self.assertStays("latest")
         self.assertIn("could not even be built", self.world.issues()[0]["body"])
+
+    def test_lab_without_a_report(self):
+        """One part of the lab broke before it had a report, and the others passed."""
+        done = Run(self.world, "main", event="daily", eugen=NEW, lab=FAIL)
+        (done.checkout / "reports/lab-1/x/report.json").write_text(json.dumps(PASS))
+        done.script("eugen_issue.py", "broken", "reports", CHANNEL="latest", VERSION="1.22", STAGE="tests", UPSTREAM=NEW, RUN_URL="https://example.org/run")
+        self.assertIn("did not get to their end", self.world.issues()[0]["body"])
 
     # The registry
 

@@ -15,12 +15,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import next_version  # noqa: E402
 import release_notes  # noqa: E402
 import release_scope  # noqa: E402
-import upstream_digest  # noqa: E402
 from registry import look  # noqa: E402
 from shell import git, main, older, output, patiently, run, summary  # noqa: E402
 
 # A push to dev that changes one of these runs the test lab, also when the image stays the same.
 LAB_FILES = ("tests/lab/", "tests/ui/", "scripts/lab.sh", "scripts/pipeline/", ".github/workflows/")
+UPSTREAM_DIGEST = str(pathlib.Path(next_version.ROOT, "scripts/upstream_digest.py"))
 
 
 @dataclasses.dataclass
@@ -103,6 +103,8 @@ def new_from_eugen(branch, head, now, upstream, force):
         commit, version = (head, dev_number(head)) if branch == "dev" else (git("rev-parse", f"v{released}^{{commit}}"), released)
     # Tests that were repaired since then count, as long as they are about the same product.
     lab_commit = head if same_image(commit, head) else commit
+    if run("git", "cat-file", "-e", f"{lab_commit}:tests/lab/parts.py").returncode != 0:
+        return Plan(f"{version} is from before this test lab, so nothing can judge it on a new image of Eugen. It stays until the next release.")
     why = f"Eugen has a new image, so {version} is built on it." if not force else f"{version} is built again because somebody asked for it."
     return Plan(why, True, "eugen", commit, lab_commit, version)
 
@@ -121,7 +123,7 @@ def from_environment():
     if branch not in ("dev", "main"):
         raise ValueError(f"only dev and main have an image, not {branch}")
     channel = "dev" if branch == "dev" else "latest"
-    upstream = os.environ.get("UPSTREAM") or upstream_digest.read()
+    upstream = os.environ.get("UPSTREAM") or patiently(sys.executable, UPSTREAM_DIGEST)
     plan = decide(branch, os.environ["EVENT"], look(f"{image}:{channel}"), upstream, git("rev-parse", "HEAD"),
                   os.environ.get("BEFORE", ""), os.environ.get("FORCE") == "true")
     values = dataclasses.asdict(plan)

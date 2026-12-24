@@ -33,7 +33,9 @@ elif command in ("release create", "release edit"):
         entry["draft"] = False
         world["log"].append("release " + args[2])
     else:
-        entry.update(draft=True, commit=value("--target"), notes=pathlib.Path(value("--notes-file")).read_text())
+        if "--target" in args:
+            sys.exit("HTTP 404: Not Found")  # what the workflow's token gets when main's workflow files have changed since
+        entry.update(draft=True, notes=pathlib.Path(value("--notes-file")).read_text())
         world["log"].append("draft " + args[2])
 elif command == "issue list":
     print(json.dumps([{"number": at + 1, "title": issue["title"]} for at, issue in enumerate(world["issues"]) if issue["open"]]))
