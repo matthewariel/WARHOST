@@ -76,6 +76,6 @@ Each mod: `id`, `name`, `author`, `kind` (`maps` or `mod`), `on` in the saved se
 | `ai` | only from PID 1: how many computer players such a lobby opens with. That is `players`, or 19 of 20, or 0 when a side has no deck |
 | `other` | only from PID 1: `{players, team, minPlayers}` of the setup that is not in use, or null |
 
-A field that is not sent stays as it is, and so does one that comes back unchanged: its line keeps its spelling, quotes included. `mods`, `setup`, `humanSide` and `decks` keep what the page cannot show as long as they do not change. The one exception is a lobby against AI with decks on one side only, which every save repairs. Numbers may be sent as text. There is no field for the number of people against AI, because Eugen's server has none: it fills the whole lobby with computer players.
+A field that is not sent stays as it is, and so does one that comes back unchanged: its line keeps its spelling, quotes included. `mods`, `setup`, `humanSide` and `decks` keep what the page cannot show as long as they do not change, and `ModTagList` changes only together with `mods`. The one exception is a lobby against AI with decks on one side only, which every save repairs. Numbers may be sent as text. There is no field for the number of people against AI, because Eugen's server has none: it fills the whole lobby with computer players.
 
 `webui/server.py` says what the page gets from its environment, and `warhost/page.py` gives it.

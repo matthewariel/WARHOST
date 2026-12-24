@@ -142,6 +142,12 @@ class Saving(unittest.TestCase):
         self.assertNotIn("Mod", text)
         self.assertEqual(value(save({"mods": [RAMSTEIN, "5"]}, BY_HAND, pins={"5": "7"})[0], "ModList"), f"{RAMSTEIN}/9-5/7")
 
+    def test_tags_of_the_owners_stay_until_the_mods_change(self):
+        for tags in ("", "ModTagList = My-Own\n"):
+            text = BY_HAND.replace("ModTagList = Maps-Scenarios\n", tags)
+            self.assertEqual(save({"serverName": "New"}, text)[0], text.replace("Test lobby", "New"))
+            self.assertEqual(value(save({"mods": [RAMSTEIN, "5"]}, text)[0], "ModTagList"), "Maps-Scenarios")
+
     def test_without_write_config_a_new_mod_brings_its_number(self):
         known = {"5": "11"}
         options = {"looked_up": False, "known_version": lambda mod: known.get(mod, "")}

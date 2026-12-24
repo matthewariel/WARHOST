@@ -395,10 +395,10 @@ def save(new, text, raw_decks, catalog, sample="", remembered=None, pins=None, k
         refuse(f"That map needs the mod {catalog.name(place.pack)}. Turn it on, or pick another map.")
     sizes(given, now, want, ai)
 
-    # Mods the owner did not touch keep their line, also one that this page cannot read as a whole.
-    want["ModList"] = (values.get("ModList") if chosen == now["mods"] else
-                       mod_list(chosen, values.get("ModList", ""), pins or {}, known_version, looked_up) or None)
-    want["ModTagList"] = catalog.tags(chosen, values.get("ModTagList", "")) or None
+    # Mods the owner did not touch keep their lines, also ones that this page cannot read as a whole, and tags of his own.
+    if chosen != now["mods"]:
+        want["ModList"] = mod_list(chosen, values.get("ModList", ""), pins or {}, known_version, looked_up) or None
+        want["ModTagList"] = catalog.tags(chosen, values.get("ModTagList", "")) or None
     keeps_ai = same_ai(given, now, raw_decks)
     remembered = other_setup(given, now, values, want, ai, keeps_ai, remembered)
     decks = None if keeps_ai else new_decks(given, now, raw_decks, ai, sample)
