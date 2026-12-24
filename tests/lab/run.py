@@ -16,6 +16,7 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 import checks  # noqa: E402
+import parts  # noqa: E402
 from common import PATIENCE, Failed, Infra, TooLong  # noqa: E402
 from rig import REPO, Rig, docker  # noqa: E402
 
@@ -54,12 +55,16 @@ def image_facts(ref):
             "upstream": labels.get("warno.upstream.digest", ""), "revision": labels.get("org.opencontainers.image.revision", "")}
 
 
-def pick(suite, only):
+def pick(suite, only, part):
     """(the checks to run, the names of those the suite has to do without)"""
     if not only:
         chosen = [item for item in checks.ALL if suite in item.suites]
-        without = [item.name for item in chosen if item.name.startswith("ui-") and not checks.BROWSER]
-        return [item for item in chosen if item.name not in without], without
+        without = [item.name for item in chosen if parts.needs_browser(item.name) and not checks.BROWSER]
+        chosen = [item for item in chosen if item.name not in without]
+        if part:
+            mine = parts.share([item.name for item in chosen], part)
+            chosen = [item for item in chosen if item.name in mine]
+        return chosen, without
     # A check named outright runs even when the suite does not have it.
     found = [item for item in checks.ALL if any(fnmatch.fnmatch(item.name, pattern) for pattern in only)]
     for pattern in only:
@@ -107,7 +112,7 @@ def show(result):
 def markdown(report):
     image, commit = report["image"], report["git"]
     lines = [f"# WARHOST lab: {report['verdict']}", "",
-             f"- Suite `{report['suite']}`{' (only ' + ', '.join(report['only']) + ')' if report['only'] else ''}, "
+             f"- Suite `{report['suite']}`{' (only ' + ', '.join(report['only']) + ')' if report['only'] else ''}{', part ' + report['part'] if report['part'] else ''}, "
              f"{report['started']}, {report['seconds']:.0f} s",
              f"- Image `{image['ref']}`, id `{image['id']}`" + (f", {', '.join(image['digests'])}" if image["digests"] else ""),
              f"- Image built from commit `{image['revision'] or 'not recorded'}` on Eugen's image `{image['upstream'] or 'not recorded'}`",
@@ -136,12 +141,17 @@ def main():
     parser.add_argument("--image", help="the image to test, such as warhost-lab:test-lab")
     parser.add_argument("--suite", choices=("quick", "release", "soak"), default="release")
     parser.add_argument("--only", action="append", default=[], metavar="NAME", help="one check, or a pattern such as 'ui-*'. May be repeated")
+    parser.add_argument("--part", metavar="N/M", help="share N of M of the suite, for several machines beside each other")
+    parser.add_argument("--needs-browser", action="store_true", help="say yes or no for these checks, and stop")
     parser.add_argument("--upgrade-from", default=UPGRADE_FROM, metavar="REF", help="the old release for the upgrade checks")
     parser.add_argument("--list", action="store_true", help="name every check and stop")
     options = parser.parse_args()
     if options.list:
         for item in checks.ALL:
             print(f"{item.name:<34} {','.join(item.suites):<14} {item.what}")
+        return 0
+    if options.needs_browser:
+        print("yes" if any(parts.needs_browser(item.name) for item in pick(options.suite, options.only, options.part)[0]) else "no")
         return 0
     if not options.image:
         parser.error("--image is needed")
@@ -156,13 +166,13 @@ def main():
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, on_stop)
     begin = time.monotonic()
-    report = {"suite": options.suite, "only": options.only, "started": started.isoformat(timespec="seconds"), "upgrade_from": options.upgrade_from,
+    report = {"suite": options.suite, "only": options.only, "part": options.part or "", "started": started.isoformat(timespec="seconds"), "upgrade_from": options.upgrade_from,
               "image": {"ref": options.image, "id": "", "digests": [], "revision": "", "upstream": ""}, "warnings": [], "checks": [],
               "git": {"commit": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"), "dirty": bool(git("status", "--porcelain"))},
               "machine": {"cpus": os.cpu_count(), "load": os.getloadavg()[0]}}
     rig, chosen, broken = None, [], ""
     try:
-        chosen, without = pick(options.suite, options.only)
+        chosen, without = pick(options.suite, options.only, options.part)
         if without:
             report["warnings"].append(f"Not run, because the browser checks do not know this page yet (BROWSER in tests/lab/checks/__init__.py): {', '.join(without)}.")
             print(f"WARNING {report['warnings'][-1]}")
@@ -206,7 +216,7 @@ def main():
     code = 1 if count["fail"] else 2 if broken or count["infra"] or count["skip"] or not report["checks"] else 0
     report["counts"] = (f"{count['pass']} passed, {count['fail']} failed, {count['known']} known to be broken, "
                         f"{count['infra']} lab problems, {count['skip']} not run")
-    report["verdict"] = {0: "pass", 1: "fail", 2: "infrastructure problem"}[code] + (" (part of the suite only)" if options.only else "")
+    report["verdict"] = {0: "pass", 1: "fail", 2: "infrastructure problem"}[code] + (" (part of the suite only)" if options.only or options.part else "")
     report["exit"], report["seconds"] = code, round(time.monotonic() - begin, 1)
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     (out / "report.md").write_text(markdown(report))

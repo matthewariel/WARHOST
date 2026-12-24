@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the test lab against one WARHOST image: the real game server, offline, in containers.
 #
-#   sh scripts/lab.sh --image REF [--suite quick|release|soak] [--only NAME] [--list]
+#   sh scripts/lab.sh --image REF [--suite quick|release|soak] [--only NAME] [--part N/M] [--list]
 #
 # Exit 0 pass, 1 a check failed, 2 the lab itself could not work. docs/TESTING.md explains the rest.
 # Results go to build/lab/<time>/ (report.md, report.json, logs, screenshots).
