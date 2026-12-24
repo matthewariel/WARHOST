@@ -107,7 +107,7 @@ The WebUI checklist loads the mod that contains the maps. Check the Workshop id 
 | [Galactic Divide](https://steamcommunity.com/sharedfiles/filedetails/?id=3595948209) | `3595948209` | `3595948209/16` | `Gameplay-Interface-Sound-Scenarios-Maps` |
 | [A World in Flames](https://steamcommunity.com/sharedfiles/filedetails/?id=3388575848) | `3388575848` | `3388575848/8` | `Gameplay-Interface`, or `Gameplay-Interface-Maps-Scenarios` with a map pack |
 
-The example pin is that mod's `Version` from `Config.ini` at the time the table was written. A pin holds that number, so players are refused once the author increments `Version`. The WebUI writes the bare id. A pin you typed into `variables.ini` stays until that mod is saved again from the page. A number equal to the one WARHOST looked up last is not a pin. The dated reads are in `docs/EVIDENCE.md`.
+The example pin is that mod's `Version` from `Config.ini` at the time the table was written. A pin holds that number, so players are refused once the author increments `Version`. A mod you turn on in the WebUI follows Steam. A pin you typed into `variables.ini` or set in the WebUI stays until you let that mod follow Steam there, or remove the slash and the number from `ModList`. Saving other settings keeps it. A number equal to the one WARHOST looked up last is not a pin. The dated reads are in `docs/EVIDENCE.md`.
 
 A mod is made for one WARNO version. On 2026-12-23 the Red Dragon map pack and Galactic Divide were still made for v201602, while the game was at v217301. Eugen keeps that older game on Steam: in WARNO's Properties, under Betas, choose `compat_201602`. Everyone in the lobby needs the same choice. This has not been tried against a WARHOST server yet.
 
@@ -452,7 +452,7 @@ Every container uses the same image, stored once. The settings folder holds `log
 
 On each start, **Write Config From Form** (`true`) rewrites `login.ini` in the settings folder. It creates `variables.ini` only when that file is missing, using the Hesse preset, and creates `params_for_ai.json` only when that file is missing, as two empty deck lists. An existing `variables.ini` stays, except a bare Workshop id in `ModList`, which that start rewrites as `id/Version`. A symlink at `params_for_ai.json` is replaced; a regular file is kept.
 
-When `ModList` holds a bare Workshop id, the start also writes `warhost-workshop-versions.txt`: one line per id with Steam's update time and the `Version` written. Delete it to make the next start read each `Config.ini` again, after a WebUI save has put the bare id back.
+When `ModList` holds a bare Workshop id, the start also writes `warhost-workshop-versions.txt`: one line per id with Steam's update time and the `Version` written. To make the next start read each `Config.ini` again, delete it and remove the numbers from `ModList`.
 
 The wrapper writes those files in a private `.warhost-stage.*` folder first, then moves them into place. The next start that locks the settings folder removes one left by a crash or power loss, so do not keep anything under that name.
 
@@ -468,7 +468,7 @@ After the startup lines, the Docker log prints a status line when it changes, an
 
 `status: lobby, 1 player, including AI, minimum 2, maximum 4` is a lobby still short of its minimum. Once the count reaches that minimum, the line is `status: lobby, 2 players, including AI, minimum 2 reached, maximum 4, warmup setting 60s`. The warmup number is `WarmupCountdown` in `variables.ini`. It is the saved setting, not seconds remaining. `status: GameState 3, 4 players, including AI, maximum 4` is any state other than the lobby. Eugen documents `0` as no game in progress and does not define the other numbers, so the log prints the number. `warning: dedicated server status is stale. It has not updated for more than 30 seconds.` means the status file stopped changing.
 
-The same lines are appended to `.warhost-status.log` in the settings folder. That file stays when the container is recreated, rotates at 1 MB, and keeps one previous file. The server rewrites `.warhost-status` there with the raw snapshot. A quiet server adds about 1 KB an hour.
+The same lines are appended to `.warhost-status.log` in the settings folder. That file stays when the container is recreated, rotates at 1 MB, and keeps one previous file. The raw snapshot is `/run/warhost/status` inside the container and no longer `.warhost-status` in that folder, so that the disk can sleep while nobody plays.
 
 ## WebUI
 

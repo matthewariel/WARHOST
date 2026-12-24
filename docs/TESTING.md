@@ -27,12 +27,12 @@ The lab touches only containers, volumes, and networks with the label `scope=war
 
 ## What it covers
 
-- **Start:** the default lobby, the form fields, taken ports, a folder in use, server names that used to stop the server, the owner's own files with Write Config From Form off.
-- **Start and Stop:** the port is free after a stop, stopped survives a restart and an update, a stop once everyone has left, a refused start that keeps the page, a server that dies and comes back twice and not a third time.
+- **Start:** the default lobby, the form fields, taken ports, a folder in use, server names that used to stop the server, the owner's own files with Write Config From Form off, a port that comes free, a new named volume, a container that runs as another user.
+- **Start and Stop:** the port is free after a stop, stopped survives a restart and an update, a stop once everyone has left, a refused start that keeps the page, a server that dies and comes back twice and not a third time, a crash and a stop on a full disk, people who come in just before "when everyone has left", a save while the old server goes down.
 - **PID 1 and the page:** the page dies and comes back, only its user may use the socket, nothing root runs can be replaced, an idle server writes nothing into the settings folder.
 - **Save and restart:** the question first, then a new game process with the new settings and nothing left behind. Save alone leaves the match running. Stopping takes less than 10 seconds.
 - **Mods:** updates followed at every start and restart and, on an empty server, while it runs, a typed number kept, Steam away, one refused mod, eight known and eight new mods with a Steam that never answers.
-- **Upgrade and rollback:** a folder from v1.20 with a mod number that stopped moving, and back to v1.20.
+- **Upgrade and rollback:** a folder from v1.20 with a mod number that stopped moving, and back to v1.20. A server that was stopped here and has run on the old release since.
 - **The page:** answers after dropped connections, runs without rights, never shows the login, the key or the password. Every command works from it. Sign-in, wrong tries, a changed password, foreign names, and changes from other websites.
 - **Five servers** side by side on one network, and what an idle server costs. They find each other, one sign-in opens all, and each can be stopped, started and changed from the page of another. One whose container is off, one with an older WARHOST, one with a password of its own.
 - **In the browser, when the switch is on:** loading, search and filters, picking a map, a map pack, match settings, Save, Save and restart with its question, an unreadable settings file, the last entry of every list by mouse wheel at four window sizes, accessibility with axe-core, screenshots at 1440 and 390 pixels.
@@ -70,9 +70,12 @@ The released images were run on 2026-12-23, the ones broken on purpose on 2026-1
 | broken on purpose | Every number in `ModList` counts as typed, as in v1.20 | `mods-follow-steam` |
 | broken on purpose | The time spent waiting for a Steam that hangs is not counted, so one start waits for it twice | `new-mods-steam-hangs` |
 | broken on purpose | The log says nothing about a game process that died | `game-dies-no-page` |
+| broken on purpose | A mod saved while the old server goes down runs without its number | `save-during-restart` |
+| broken on purpose | A port that is taken for some seconds leaves the server off | `port-comes-free` |
+| broken on purpose | A stop on a full disk is never saved | `full-disk` |
 | broken on purpose | The map lists do not scroll | `ui-lists`, with the page of v1.22. Left out until the browser checks are back |
 
-`python3 tests/lab/prove.py --image REF` breaks copies of the image in those nineteen ways again and fails when the lab misses one. Run it after changing a check, without `LAB_PATIENCE`: a doubled limit hides the start that waits twice.
+`python3 tests/lab/prove.py --image REF` breaks copies of the image in those twenty-two ways again and fails when the lab misses one. Run it after changing a check, without `LAB_PATIENCE`: a doubled limit hides the start that waits twice.
 
 ## The page's backend
 
