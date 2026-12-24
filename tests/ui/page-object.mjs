@@ -16,6 +16,13 @@ export class ServerPage {
   async open() {
     await this.page.goto(this.base + "/");
     await this.page.reload(); // the address of the open tab stays the same, so goto alone would not load anything again
+    await this.settled();
+  }
+  async reload() {
+    await this.page.reload();
+    await this.settled();
+  }
+  async settled() {
     await this.page.waitForSelector("body:not(.unread) #strip, #gate:not([hidden])");
     if (!await this.asksForPassword()) await this.page.waitForSelector("#wall[data-complete]", { state: "attached" });
   }
@@ -31,29 +38,42 @@ export class ServerPage {
   async tab(name) { await this.page.locator("#tab-" + name).click(); }
   text(selector) { return this.page.locator(selector).innerText().then((words) => words.replace(/\s+/g, " ").trim()); }
 
-  // The servers of the machine
+  // The servers of the machine. With only one there is no row of tiles, and the list is empty.
 
   async servers() { return this.page.locator(".tile .t-open").evaluateAll((tiles) => tiles.map((tile) => +tile.id.slice(4))); }
   async openServer(port) {
     await this.page.locator("#srv-" + port).click();
-    await this.page.waitForSelector("body:not(.unread) #strip");
+    await this.page.waitForSelector("body:not(.unread) #strip, #shut:not([hidden])");
   }
   async state(port) { return port ? this.text("#ts-" + port) : this.text("#strip"); }
-  async waitForState(pattern, port) {
-    const where = port ? "#ts-" + port : "#strip";
-    await this.page.waitForFunction(([selector, source]) => new RegExp(source).test(document.querySelector(selector)?.innerText), [where, pattern], { timeout: 60000 }).catch(async () => {
-      throw new Error(`the state never was "${pattern}", the page says ${JSON.stringify(await this.state(port))}`);
+  async waitForState(pattern, port) { await this.waitForWords(port ? "#ts-" + port : "#strip", pattern, "the state"); }
+  async waitForNotice(pattern) { await this.waitForWords("#slips", pattern, "a notice"); }
+  async waitUntilNoNotice() { await this.waitForWords("#slips", "^$", "the end of all notices"); }
+  async waitForWords(where, pattern, what) {
+    await this.page.waitForFunction(([selector, source]) => new RegExp(source).test(document.querySelector(selector)?.innerText.replace(/\s+/g, " ")), [where, pattern], { timeout: 60000 }).catch(async () => {
+      throw new Error(`${what} never was "${pattern}", the page says ${JSON.stringify(await this.text(where))}`);
     });
   }
   // The large Start or Stop of the open server, or the small one on the tile of another.
   async press(port) { await this.page.locator(port ? "#go-" + port : "#go-big").click(); }
   async mainButton() { return this.text("#go-big"); }
+  // Whether anything on the page still offers to start, stop or save.
+  async canAct() { return await this.page.locator("#go-big, .go:visible, #restart").count() > 0 || await this.canSave(); }
+  async tileButton(port) { return await this.page.locator("#go-" + port).isVisible() ? this.text("#go-" + port) : ""; }
+  // What stands instead of the maps when this page cannot change the open server.
+  async whatToDo() { return await this.page.locator("#shut").isVisible() ? this.text("#shut") : ""; }
 
   // Messages
 
   async notices() { return (await this.page.locator(".slip").allInnerTexts()).join("\n"); }
+  async restartFromNotice() { await this.page.locator("#slip-restart").click(); }
   async memos() { return this.text("#plate-memos"); }
-  async waitUntilSaved() { await this.page.locator("#dock").waitFor({ state: "hidden" }); }
+  // What is not saved yet, or "".
+  async unsaved() { return await this.page.locator("#dock").isVisible() ? this.text("#dock") : ""; }
+  async waitUntilSaved() {
+    await this.page.locator("#dock").waitFor({ state: "hidden" });
+    await this.pause();
+  }
   async canSave() {
     const save = this.page.locator("#dock-save");
     return await save.isVisible() && await save.isEnabled();
@@ -157,16 +177,26 @@ export class ServerPage {
     await this.tab("mods");
     return this.mod(name).locator("input").isChecked();
   }
+  async switchOff(name) {
+    await this.tab("mods");
+    if (await this.isOn(name)) await this.mod(name).click();
+  }
+  // Everything the page says about one mod: the version that runs, the newest, and so on.
+  async aboutMod(name) {
+    await this.tab("mods");
+    return (await this.page.locator(".mod", { hasText: name }).innerText()).replace(/\s+/g, " ");
+  }
 
-  // The last thing of every tab, which must be reachable with the mouse wheel. `chosen` tells whether a click worked.
+  // The last thing of every tab, which must be reachable with the wheel, a finger, and the keyboard. `chosen` tells whether using it
+  // worked. `press` is the key that uses it, `jump` one that leads to the end once the focus is in the list.
   lists() {
     const area = this.page.locator("#table"), nothing = () => "";
     const sheet = this.page.locator("#wall li:not([hidden])").last().locator("[data-id]:not([hidden])").last();
     return [
-      { name: "the maps", tab: "maps", area, box: this.page.locator("#wall"), last: sheet, key: () => sheet.getAttribute("data-id"), chosen: async (id) => await this.chosenMap() === id },
-      { name: "the mods", tab: "mods", area, box: this.page.locator("#view-mods"), last: this.page.locator(".mod:visible").last().locator(".switch"), key: nothing,
+      { name: "the maps", tab: "maps", area, box: this.page.locator("#wall"), last: sheet, press: "Enter", jump: "End", key: () => sheet.getAttribute("data-id"), chosen: async (id) => await this.chosenMap() === id },
+      { name: "the mods", tab: "mods", area, box: this.page.locator("#view-mods"), last: this.page.locator(".mod:visible").last().locator(".switch"), press: "Space", key: nothing,
         chosen: () => this.page.locator(".mod:visible").last().locator("[role=switch]").isChecked() },
-      { name: "the match rules", tab: "rules", area, box: this.page.locator("#rules"), last: this.page.locator("[aria-label='Fewer: Min players']"), key: nothing,
+      { name: "the match rules", tab: "rules", area, box: this.page.locator("#rules"), last: this.page.locator("[aria-label='Fewer: Min players']"), press: "Space", key: nothing,
         chosen: async () => await this.page.locator("#r-minPlayers").inputValue() === "1" },
     ];
   }
@@ -178,11 +208,29 @@ export class ServerPage {
     await this.page.locator("label:has([name=r-setup][value=pve])").click();
     await this.page.locator("#add-deck").click();
   }
+  async fillDeck(name, code, difficulty) {
+    const deck = this.page.locator(".deck").last();
+    await deck.locator(".d-name input").fill(name);
+    await deck.locator(".d-code input").fill(code);
+    await deck.locator(".d-level select").selectOption(String(difficulty));
+  }
+
+  // How the page looks
+
+  static looks = ["signal", "chart", "olive", "field", "graphite"].flatMap((theme) => ["dark", "light"].map((light) => ({ theme, light })));
+  async chooseLook({ theme, light }) {
+    await this.page.locator("#look-open").click();
+    await this.page.locator(`.pal:has([value=${theme}])`).click();
+    await this.page.locator(`#look-light label:has([value=${light}])`).click();
+    await this.page.keyboard.press("Escape");
+  }
+  async look() { return this.page.evaluate(() => ({ theme: document.documentElement.dataset.palette, light: document.documentElement.dataset.theme })); }
 
   // Saving
 
   async save() { await this.page.locator("#dock-save").click(); }
   async saveAndRestart() { await this.page.locator("#dock-go").click(); }
+  async saveAndStart() { await this.page.locator("#dock-go").click(); }
   async undo() {
     if (await this.page.locator("#dock-undo").isVisible()) await this.page.locator("#dock-undo").click();
     await this.pause();
@@ -190,14 +238,23 @@ export class ServerPage {
   // After a press in the save bar or on an answer the page takes no other for a moment, so that a double tap does no harm.
   async pause() { await this.page.waitForTimeout(660); }
 
+  // Somebody else saved in the meantime: what the page says about it, and the two ways on.
+  async waitForConflict() {
+    await this.page.locator("#dock-mine").waitFor();
+    return this.unsaved();
+  }
+  async keepMine() { await this.answer("#dock-mine"); }
+  async takeTheirs() { await this.answer("#dock-theirs"); }
+
   // The question before people are sent out, or "" when none is open.
   async question() { return await this.page.locator("#ask").isVisible() ? this.text("#ask") : ""; }
-  async confirm() {
+  async answers() { return this.page.locator("#ask button").allInnerTexts(); }
+  async confirm() { await this.answer("#ask-now"); }
+  async stopWhenEveryoneHasLeft() { await this.answer("#ask-later"); }
+  async cancel() { await this.answer("#ask-no"); }
+  async answer(button) {
     await this.pause();
-    await this.page.locator("#ask-now").click();
-  }
-  async cancel() {
+    await this.page.locator(button).click();
     await this.pause();
-    await this.page.locator("#ask-no").click();
   }
 }

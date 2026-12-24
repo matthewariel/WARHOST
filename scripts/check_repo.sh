@@ -369,13 +369,13 @@ for module in warhost/*.py webui/*.py tests/*.py; do
 done
 sh -n moved/moved.sh
 sh -n scripts/lab.sh
+sh -n scripts/check_page.sh
 for script in tests/lab/fakes/wget tests/lab/fakes/DepotDownloader tests/lab/fakes/entrypoint2.sh; do
   sh -n "$script"
 done
 # Loads every check of the test lab without Docker. scripts/lab.sh runs them, see docs/TESTING.md.
 python3 tests/lab/run.py --list > /dev/null
 python3 tests/lab/prove.py --help > /dev/null
-python3 -B tests/page_backend_test.py
 sh -n scripts/check_repo.sh
 sh -n scripts/print_template_fetch.sh
 sh -n scripts/ask_claude.sh
@@ -396,6 +396,7 @@ python3 -c 'import pathlib; compile(pathlib.Path("scripts/upstream_digest.py").r
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/next_version.py").read_text(), "scripts/next_version.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/release_notes.py").read_text(), "scripts/release_notes.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/release_scope.py").read_text(), "scripts/release_scope.py", "exec")'
+python3 -c 'import pathlib; compile(pathlib.Path("scripts/run_together.py").read_text(), "scripts/run_together.py", "exec")'
 python3 -c 'import pathlib; compile(pathlib.Path("scripts/list_workshop_mods.py").read_text(), "scripts/list_workshop_mods.py", "exec")'
 echo "syntax ok"
 
@@ -458,13 +459,12 @@ fi
 
 python3 tests/lobby_test.py
 python3 tests/engine_test.py
-sh tests/entrypoint_test.sh
-python3 tests/start_code_test.py
-python3 tests/differential.py --fast
+# These four take about a minute each and spend most of it waiting, so they run at the same time.
+python3 scripts/run_together.py 'python3 -B tests/page_backend_test.py' 'sh tests/entrypoint_test.sh' 'python3 tests/start_code_test.py' 'python3 tests/differential.py --fast'
 python3 webui/make_catalog.py --check
 python3 -B tests/page_files_test.py
 python3 -B tests/demo_test.py
-# What the page does needs a browser: tests/ui/page_test.mjs and the lab, see docs/TESTING.md. Here only its syntax is read.
+# What the page does needs a browser: scripts/check_page.sh and the lab, see docs/TESTING.md. Here only its syntax is read.
 if command -v node > /dev/null; then
   for script in webui/look.js webui/js/*.js demo/new/*.js tests/ui/*.mjs tests/*.mjs; do
     node --check "$script"
