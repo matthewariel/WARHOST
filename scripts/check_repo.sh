@@ -84,6 +84,11 @@ if template is not None:
         web_port = configs[targets.index("WEB_PORT")]
         if web_port.attrib.get("Type") != "Variable":
             fail("WEB_PORT must be a Variable")
+    passwords = [config for config in configs if config.attrib.get("Target") == "WEB_PASSWORD"]
+    if len(passwords) != 1 or passwords[0].attrib.get("Mask") != "true":
+        fail("template needs one WEB_PASSWORD field with Mask=true")
+    elif passwords[0].attrib.get("Default") or (passwords[0].text or "").strip():
+        fail("WEB_PASSWORD must have no default, or every new server gets the same known password")
     webui = (template.findtext("WebUI") or "").strip()
     if webui != "http://[IP]:[PORT:11400]/":
         fail("template WebUI must stay http://[IP]:[PORT:11400]/")
@@ -244,18 +249,13 @@ def run_fetch(args):
     return completed.stdout
 
 
-readme = (root / "README.md").read_text()
 install_doc = (root / "docs/INSTALL-UNRAID.md").read_text()
 fetch = run_fetch([])
 private_fetch = run_fetch(["--private"])
-if command_block(fetch) not in command_block(readme):
-    fail("README.md is missing the output of scripts/print_template_fetch.sh")
 if command_block(fetch) not in command_block(install_doc):
     fail("docs/INSTALL-UNRAID.md is missing the output of scripts/print_template_fetch.sh")
-if command_block(private_fetch) not in command_block(install_doc):
-    fail("docs/INSTALL-UNRAID.md is missing the output of scripts/print_template_fetch.sh --private")
-if "scripts/print_template_fetch.sh" not in readme:
-    fail("README.md does not name scripts/print_template_fetch.sh")
+if command_block(run_fetch(["--branch", "dev"])) not in command_block(install_doc):
+    fail("docs/INSTALL-UNRAID.md is missing the output of scripts/print_template_fetch.sh --branch dev")
 
 main_branch = run_fetch(["--branch", "main"])
 if command_block(main_branch) != command_block(fetch):

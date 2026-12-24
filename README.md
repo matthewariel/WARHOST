@@ -1,41 +1,56 @@
-# WARHOST — WARNO Dedicated Server for Unraid
+# WARHOST: WARNO Dedicated Server for Unraid
 
-WARHOST runs Eugen Systems' official [WARNO](https://store.steampowered.com/app/1611600/WARNO/) dedicated server on Unraid. It is made and tested on Unraid, and the same image runs on [any other Linux machine with Docker](#other-docker-hosts). The install form takes the login and dedicated key Eugen sends you and writes `login.ini`. The WebUI writes the lobby. The container then starts Eugen's server.
+WARHOST runs Eugen Systems' official [WARNO](https://store.steampowered.com/app/1611600/WARNO/) dedicated server on Unraid and gives it a page in your browser. There you start and stop up to five servers and pick the map, the mods, and the match rules. The same image runs on [any other Linux machine with Docker](#other-docker-hosts). WARHOST is a community project and is not made or endorsed by Eugen.
 
-The first start is a 2v2 Conquest lobby on Hesse (`_2x2_Hesse_2vs2_CONQ`), named `WARHOST - Default Server Name`, with no workshop mods. Open the WebUI to change the name, map, player limits, and mods.
-
-If you have hosted game servers before, the field descriptions on the Unraid form and a TCP and UDP port forward are likely all you need. Its like other game servers. Setup the server setups, and make sure the game port is port forwarded to the host. WARHOST is listed in Unraid Community Applications: Apps, search WARHOST, Install. The full walkthrough is [docs/INSTALL-UNRAID.md](docs/INSTALL-UNRAID.md). Workshop mods and scenario IDs are further down this page (but probably unnecessary with the WebUI).
+If you have hosted game servers before, the field descriptions on the Unraid form and a TCP and UDP port forward are likely all you need. Its like other game servers. Setup the server setups, and make sure the game port is port forwarded to the host. The full walkthrough is [docs/INSTALL-UNRAID.md](docs/INSTALL-UNRAID.md). Workshop mods and scenario IDs are further down this page (but probably unnecessary with the WebUI).
 
 ## What you need
 
-- A dedicated-server **login and key** from Eugen. Email `eugsupport@eugensystems.com` with the email address of your EugNet account and ask for a dedicated-server key; Eugen replies with a login and key pair ([Docker Hub](https://hub.docker.com/r/eugensystems/warno)). A dedicated key from another Eugen game also works. One pair can run up to five servers.
-- Your **public WAN IP**, and the game port forwarded on your router **as both TCP and UDP** to the Unraid server. Eugen recommends host networking and this container uses it, so Unraid shows no Docker port mapping.
-- Outbound internet from the Unraid server, so the game server can reach Eugen's master server (no offline LAN play), and so each start can read a Workshop mod's `Version` from Steam.
-
+- A dedicated-server **login and key** from Eugen. Email `eugsupport@eugensystems.com` with the email address of your EugNet account and ask for a dedicated-server key ([Docker Hub](https://hub.docker.com/r/eugensystems/warno)). A dedicated key from another Eugen game also works. One pair can run up to five servers.
+- Your **public IP address**, and the game port forwarded on your router **as both TCP and UDP** to the Unraid server.
+- Internet access for the server. It has to reach Eugen's online service, so there is no offline LAN play.
 
 ## Install
 
-WARHOST is listed in Community Applications. In the Unraid **Apps** tab, search for **WARHOST**, choose **Install**, fill in the [form fields](#form-fields), and **Apply**. That installs the `main` template, which runs `ghcr.io/matthewariel/warhost:latest`.
+In the Unraid **Apps** tab, search for **WARHOST**, choose **Install**, fill in the [form](#form-fields), and **Apply**. Then click the container on the **Docker** tab and choose **WebUI**.
 
-### Without Community Applications
+The first start opens a 2v2 on Hesse named `WARHOST - Default Server Name`, without mods. Change it on the page.
 
-Use this route for the `dev` template, or to install a template change before Community Applications picks it up. Unraid 7 has no field for a template URL (Unraid 6.10 removed it), so copy the template to the flash drive and pick it from the **Template** dropdown.
+To install without Community Applications, or to try the `dev` version, see [the install guide](docs/INSTALL-UNRAID.md#without-community-applications).
 
-In a checkout of this repository, `sh scripts/print_template_fetch.sh` prints the command in step 1. Paste that command in the Unraid terminal. Paste only the branch you are about to add. Applying a downloaded template still writes `my-WARHOST.xml`, because `<Name>` is `WARHOST`, and leaves a differently named download in the dropdown. A clean-slate command for contributors is in [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md).
+### Form fields
 
-1. Unraid web UI → terminal icon (`>_`):
+| Field | What to enter |
+| --- | --- |
+| Settings Folder | Where this server keeps its settings. `/mnt/user/appdata/warno/10400/settings` for the first server. |
+| Eugen Login | The login from Eugen's reply, exactly as written. Not your Steam name. |
+| Eugen Dedicated Key | The key from the same reply. |
+| Public WAN IP | The public address of your internet connection, as a number and not as a name. [whatismyip.com](https://www.whatismyip.com/) shows it. |
+| WebUI | `true` turns the page on. With `false` there is no page, and the server always runs. |
+| Game Port | `10400` for the first server. This is the port to forward. |
+| WebUI Port | `11400` for the first server. Do not forward this one. |
+| WebUI Password | Optional, see [Password](#password). |
+| Write Config From Form | Under **Show more settings**. Leave it on `true`, unless you want to look after the [settings files](#settings-files) yourself. |
 
-   ```sh
-   mkdir -p /boot/config/plugins/dockerMan/templates-user
-   curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-WARHOST.xml \
-     https://raw.githubusercontent.com/matthewariel/WARHOST/main/templates/warhost.xml
-   ```
+Unraid shows no port mapping for this container, because it uses the network of the host, as Eugen recommends.
 
-2. **Docker → Add Container → Template → User templates**, choose **WARHOST**, fill in the fields below, **Apply**.
+### A second server
 
-The dropdown label is the flash filename with `my-` removed, so `my-WARHOST.xml` shows **WARHOST**. On Apply, Unraid writes `/boot/config/plugins/dockerMan/templates-user/my-<Name>.xml` from the Name on the form. With Name left as `WARHOST`, that is this download. A different Name leaves this file in the dropdown as a second entry, still labeled **WARHOST**. Delete `warno-dedicated-server.xml` or `my-WARNO-Dedicated-Server.xml` if either is still in that folder. `sh scripts/print_template_fetch.sh --private` saves `warhost.xml` under `/boot/config/plugins/community.applications/private/matthewariel/`. The full command is in the install guide.
+Each server is its own container.
 
-The template on `main` installs `ghcr.io/matthewariel/warhost:latest`. The template on `dev` installs `ghcr.io/matthewariel/warhost:dev`. A container whose repository is still `ghcr.io/suchamoneypit/warhost` cannot pull that path and gets no more updates. Edit it to `ghcr.io/matthewariel/warhost:latest`, or `:dev` for the dev template, then Apply. If Apply cannot pull the image, use the pull check in the install guide's troubleshooting table. The first server's settings folder is `/mnt/user/appdata/warno/10400/settings`.
+1. On the **Docker** tab choose **Add Container** and pick **WARHOST** under **Template**.
+2. Change **Name** first. Apply with the name of a container you already have replaces that container. Reinstall in the Apps tab does the same.
+3. Turn on **Advanced View**, change the other fields in this table, and **Apply**. Login, key, and public IP stay the same.
+
+| Field | First server | Second server |
+| --- | --- | --- |
+| Name | `WARHOST` | `WARHOST2` |
+| Settings Folder | `/mnt/user/appdata/warno/10400/settings` | `/mnt/user/appdata/warno/10401/settings` |
+| Game Port | `10400` | `10401` |
+| WebUI Port | `11400` | `11401` |
+| WebUI (Advanced View) | `http://[IP]:[PORT:11400]/` | `http://[IP]:[PORT:11401]/` |
+
+Forward the new game port too, and give the server a name of its own on the page. For each further one, take the next numbers that none of your other servers uses. The servers find each other when their WebUI Ports are between `11400` and `11409`, and then every page shows all of them.
 
 ### Other Docker hosts
 
@@ -52,70 +67,43 @@ docker compose up -d
 docker compose logs -f      # the lobby is open when it says "Entering in matchmaking state"
 ```
 
-The WebUI is at `http://<address of that machine>:11400/`. Forward the game port, `10400`, on your router as TCP and UDP, but not the WebUI port. Settings are kept in `./warhost/10400/`, next to the file. A second server is in the file already, as comments.
+The page is at `http://<address of that machine>:11400/`. Forward `10400` on your router as TCP and UDP, and open it in the firewall of the machine if it has one. Settings are kept in `./warhost/10400/`, next to the file. A second server is in the file already, as comments. The names in the `environment:` list are the same settings as on Unraid's form.
 
-- **Update:** `docker compose pull && docker compose up -d`. This ends a running match.
-- **Firewall:** the container uses the machine's own network, so open `10400` as TCP and UDP there too, if it has a firewall.
-- **Where this page says Unraid's form,** the names in the `environment:` list are the same settings.
+To update: `docker compose pull && docker compose up -d`. This ends a running match.
 
-### Form fields
+## The page
 
-<table>
-<thead>
-<tr>
-<th align="left" nowrap>Field</th>
-<th align="left">What to enter</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td nowrap>Settings Folder</td>
-<td><code>/mnt/user/appdata/warno/10400/settings</code> for the first server. The next container uses this path with the port number plus 1, for example <code>/mnt/user/appdata/warno/10401/settings</code>. The folder holds the ini files only. Set Advanced View WebUI to <code>http://[IP]:[PORT:11401]/</code>.</td>
-</tr>
-<tr>
-<td nowrap>Eugen Login</td>
-<td>The login from Eugen's reply, exactly as written, not your Steam name. This login and the key are a matching pair good for five containers.</td>
-</tr>
-<tr>
-<td nowrap>Eugen Dedicated Key</td>
-<td>The key from the same reply. Paste the whole key. The log shows only the last 4 characters.</td>
-</tr>
-<tr>
-<td nowrap>Public WAN IP</td>
-<td>The address Eugen's lobby should advertise to players. Look it up at <a href="https://www.whatismyip.com/">https://www.whatismyip.com/</a> from a device on that network if you do not know it.</td>
-</tr>
-<tr>
-<td nowrap>WebUI</td>
-<td><code>true</code> serves the lobby page on WebUI Port. Set the server name, map, and mods there. For the next container, set Advanced View WebUI to <code>http://[IP]:[PORT:11401]/</code>. <code>false</code> leaves the Docker button with nothing listening.</td>
-</tr>
-<tr>
-<td nowrap>Game Port</td>
-<td><code>10400</code> for the first server. This port must be free on the Unraid host. The next container uses that number plus 1. Forward each number to this Unraid server as TCP and UDP. Set WebUI Port to this number plus 1000. Set Advanced View WebUI to <code>http://[IP]:[PORT:11401]/</code>. Players join by the server name set in the WebUI.</td>
-</tr>
-<tr>
-<td nowrap>WebUI Port</td>
-<td>Port the lobby page listens on: <code>11400</code> on the first server, then the next number. Set Advanced View WebUI to <code>http://[IP]:[PORT:11401]/</code> or the Docker button still opens <code>11400</code>. Do not forward it.</td>
-</tr>
-<tr>
-<td nowrap>Write Config From Form (Show more settings)</td>
-<td><code>true</code> rewrites <code>login.ini</code> each start, fills in missing lobby files, and refreshes a bare Workshop id to <code>id/Version</code>. <code>false</code> leaves the file contents in place and sets <code>login.ini</code> to mode 600.</td>
-</tr>
-</tbody>
-</table>
+The Docker button opens it, or `http://<your Unraid server>:11400/`.
 
-**Show more settings** holds Write Config From Form. Two new containers both use `WARHOST - Default Server Name` until each is changed in its WebUI. Scenario IDs and named mods are in the tables below.
+- **Start and Stop.** A stopped server stays stopped after an update or a reboot. If people are in, the page asks first and can wait until everyone has left.
+- **Maps.** The base game and six map packs. The maps are WARHOST's own drawings. The map packs show their zones and starting sides. For most base-game maps the zones are still missing.
+- **Mods.** Switch them on and off, and keep each one up to date or pinned to one version.
+- **Match rules.** Server name, sides, income, points, limits, and lobby size, for players against each other or against the AI.
+- **Save** is for the next start. **Save and restart** uses it now. If the new settings cannot start, the running server goes on and the page says why.
 
-A container saved from an earlier template can still show Server Name, Map, player counts, combat rule, and the workshop fields. This entrypoint ignores those values and prints `Lobby settings on the Docker template are ignored. Change the server in the WebUI.`
+If the game server crashes, WARHOST starts it again. After three crashes within ten minutes it stays off until you press Start.
 
-### Map
+Players find the server by its name in WARNO's server browser. They do not type an address or a port.
 
-The WebUI map list uses a scenario ID from the [lists below](#scenario-ids). Base-game maps need no workshop mod. A workshop map needs its pack checked under Steam Workshop Maps on that page, from the [workshop mods](#workshop-mods) table. When the startup log warns about the map or the mod list, the [troubleshooting table](docs/INSTALL-UNRAID.md#troubleshooting) in the install guide says what to change.
+## Password
 
-The size in the ID is the usual lobby. Eugen's [variables.ini](https://hub.docker.com/r/eugensystems/warno) page does not tie player count to that size. The usual settings are Max Players 2 and Team Size 1 for 1v1, 4 and 2 for 2v2, 6 and 3 for 3v3, 8 and 4 for 4v4, and 20 and 10 for 10v10. Choosing a map in the WebUI fills Max players (`NbMaxPlayer`) and Team size (`MaxTeamSize`) from that map, and sets Minimum players (`NbMinPlayer`) to the same count as Max players. Eugen's [variables.ini](https://hub.docker.com/r/eugensystems/warno) page says the server starts its launch countdown when that many players have joined, and that the minimum should not be higher than the maximum. A 10v10 therefore fills 20, 10, and 20. PvE hides those three; PvP keeps them editable, and a save writes what they show, so a 2v2 map can still be saved as 8 and 4 or as a 1v1 (max 2, team size 1, minimum 2). A count already in `variables.ini` is what the page shows until the map is changed.
+A password for the page is optional. Without one, anybody in your home network can open the page and change your servers. Put it in **WebUI Password** on the form, or in `WEB_PASSWORD` in the compose file.
+
+Use the same password on all your servers, and one sign-in is good for all of them. It lasts 30 days and survives restarts and updates. A new password signs everybody out.
+
+Do not forward the page's port to the internet, with or without a password. If you open the page under a name from outside your home network, such as a domain of your own, it answers `Set a WebUI password to use this address.` until it has one.
+
+A container from before 1.30 does not get the new field by itself. [Add it by hand](docs/INSTALL-UNRAID.md#add-the-password-to-an-existing-container).
+
+## Maps and mods
+
+A map from a pack switches its pack on, and the page sets the lobby size to fit the map. You can change the size afterwards.
+
+Mods that are kept up to date are looked up on Steam at every start and about every 30 minutes while the server runs. When a mod has a new version, the server restarts for it by itself once nobody has been in for 2 minutes. Until then, players who already have the new version cannot join. With AI players in the lobby WARHOST cannot tell whether anybody is in, so that restart is yours to press. A pinned mod keeps its version, and players are refused once its author has published a newer one.
+
+Everybody who joins needs the same Workshop mods, enabled in WARNO's Mod Center. Eugen's [server page](https://hub.docker.com/r/eugensystems/warno) says that the game offers to download the ones a player is missing.
 
 #### Workshop mods
-
-The Mods tab of the WebUI loads the mod that contains the maps, and picking one of its maps switches it on. Save writes the bare id. The next start reads that mod's current `Version` and writes `id/Version`. Pick the map from that mod's scenario list below. Red Dragon is the first row: `3811913066`, which sets tags `Maps-Scenarios`, and choose `RDPort_JungleLaw_2v2_CONQ` for Jungle Law.
 
 | Mod | Workshop Mod List | Example pin | Workshop Mod Tags |
 | --- | --- | --- | --- |
@@ -128,17 +116,17 @@ The Mods tab of the WebUI loads the mod that contains the maps, and picking one 
 | [Galactic Divide](https://steamcommunity.com/sharedfiles/filedetails/?id=3595948209) | `3595948209` | `3595948209/16` | `Gameplay-Interface-Sound-Scenarios-Maps` |
 | [A World in Flames](https://steamcommunity.com/sharedfiles/filedetails/?id=3388575848) | `3388575848` | `3388575848/9` | `Gameplay-Interface`, or `Gameplay-Interface-Maps-Scenarios` with a map pack |
 
-The example pin is that mod's `Version` from `Config.ini` at the time the table was written. A pin holds that number, so players are refused once the author increments `Version`. A mod you turn on in the WebUI follows Steam. A pin you typed into `variables.ini` or set in the WebUI stays until you let that mod follow Steam there, or remove the slash and the number from `ModList`. Saving other settings keeps it. A number equal to the one WARHOST looked up last is not a pin. The dated reads are in `docs/EVIDENCE.md`.
+The example pin is the version at the time this table was written.
 
 A mod is made for one WARNO version. On 2026-12-23 the Red Dragon map pack and Galactic Divide were still made for v201602, while the game was at v217301. Eugen keeps that older game on Steam: in WARNO's Properties, under Betas, choose `compat_201602`. Everyone in the lobby needs the same choice. This has not been tried against a WARHOST server yet.
 
-Galactic Divide is a total conversion and A World in Flames is a modern-day overhaul. Neither has scenario IDs of its own, so the map comes from the base game or a map pack. Check a conversion and a map pack together. The page joins their ids with a hyphen, for example `3595948209-3811913066`. Tags are the union of the checked mods. A World in Flames uses `Gameplay-Interface` alone, and `Gameplay-Interface-Maps-Scenarios` when a map pack is also checked.
+Galactic Divide and A World in Flames have no maps of their own. They play on the base-game maps or together with a map pack.
 
-Joining players subscribe to each Workshop item in the list and enable it in WARNO's Mod Center. Eugen's [variables.ini](https://hub.docker.com/r/eugensystems/warno) page says a joining player who is missing a `ModList` mod is prompted to download and enable it. To read `Version`, the container downloads just the mod's `Config.ini` from Steam with [DepotDownloader](https://github.com/SteamRE/DepotDownloader), on the first start and after each update the author publishes.
+A mod that is not in this table can be added in `variables.ini`. [The install guide](docs/INSTALL-UNRAID.md#a-mod-or-map-that-is-not-in-the-lists) shows how.
 
 #### Scenario IDs
 
-Map packs come first and the base game is last. Choose the value from the **Scenario ID** column in the WebUI. The `SM_` names under some packs are Army General files; pick a scenario from the tables. For a mod not listed here, [step 3 of the install guide](docs/INSTALL-UNRAID.md#3-decide-the-map-and-find-a-scenario-id) shows how to find its IDs. An id already in `variables.ini` that is not in this list stays if you leave it checked.
+These are the maps on the page, with the IDs Eugen's server uses for them. You need an ID only when you edit `variables.ini` yourself. The `SM_` names under some packs are Army General files and not for a server.
 
 <details>
 <summary>Red Dragon map pack (28 scenario IDs)</summary>
@@ -467,93 +455,64 @@ These need no mod. They are the match setups of WARNO v217301 (Nemesis #9). Alqu
 
 </details>
 
-### A second server
+## Updates
 
-Each server is its own container. Add another one from this same template. Do not use Unraid's reinstall action. Reinstall replaces the container you already have.
+On the **Docker** tab, update each WARHOST container when Unraid says **update ready**. That restarts the container and ends a match on it. Settings, map, mods, and pins stay.
 
-The container name, Game Port, WebUI Port, and Settings Folder are unique. The server name is set in that container's WebUI, and it has to differ from the other servers. The directory before `/settings` is that container's Game Port. The next container adds 1 to the Game Port and to the WebUI Port. In Advanced View, change `11400` in the WebUI box to that container's WebUI Port so the Docker button opens its page.
+When Eugen publishes a new server, WARHOST is rebuilt on it, usually within a day. Every image is tested with Eugen's real server before you get it. When a test fails, you keep the last good one. A new WARNO patch does not have to wait for that: Eugen's server says in its own help text that it takes any game version, as long as everyone in the lobby has the same one.
 
-| Field | First server | Second server |
-| --- | --- | --- |
-| Name | `WARHOST` | `WARHOST2` |
-| Game Port | `10400` | `10401` |
-| WebUI Port | `11400` | `11401` |
-| Advanced View WebUI | `http://[IP]:[PORT:11400]/` | `http://[IP]:[PORT:11401]/` |
-| Settings Folder | `/mnt/user/appdata/warno/10400/settings` | `/mnt/user/appdata/warno/10401/settings` |
-| Server name in the WebUI | `WARHOST - Default Server Name` until you change it | a different name |
+**Going back.** Put a fixed name into **Repository** on the container's form, for example `ghcr.io/matthewariel/warhost:1.22`, and Apply. The [package page](https://github.com/matthewariel/WARHOST/pkgs/container/warhost) lists the names. Your settings keep working. Put `ghcr.io/matthewariel/warhost:latest` back when you want updates again. What 1.22 does differently is in the [install guide](docs/INSTALL-UNRAID.md#going-back).
 
-The map and workshop mods also belong to each container, so one server can run the Red Dragon map pack while another runs a base-game map. Public WAN IP, Eugen login, and Eugen dedicated key stay the same for up to five servers. A sixth container needs another login and key pair. Forward each Game Port to this Unraid server as TCP and UDP. Players join from the WARNO server browser by server name. They are not given a port to type.
-
-Every container uses the same image, stored once. The settings folder holds `login.ini`, `variables.ini`, and `params_for_ai.json`. The wrapper also creates `warhost.lock` there so two running containers cannot share the folder. Do not copy WARNO or a Workshop folder into it. If the folder is already in use, or the game port is already taken, the start stops and the log says what to change. One pair runs five servers.
+A container still set to `ghcr.io/suchamoneypit/warhost`, the old name, gets no more updates. Change Repository to `ghcr.io/matthewariel/warhost:latest`.
 
 ## Settings files
 
-On each start, **Write Config From Form** (`true`) rewrites `login.ini` in the settings folder. It creates `variables.ini` only when that file is missing, using the Hesse preset, and creates `params_for_ai.json` only when that file is missing, as two empty deck lists. An existing `variables.ini` stays, except a bare Workshop id in `ModList`, which that start rewrites as `id/Version`. A symlink at `params_for_ai.json` is replaced; a regular file is kept.
+The settings folder holds small text files and never the game.
 
-When `ModList` holds a bare Workshop id, the start also writes `warhost-workshop-versions.txt`: one line per id with Steam's update time and the `Version` written. To make the next start read each `Config.ini` again, delete it and remove the numbers from `ModList`.
+| File | What it is |
+| --- | --- |
+| `variables.ini` | The lobby: name, map, mods, and rules. You can edit it, and the next start uses it. The page keeps your own lines and comments. |
+| `params_for_ai.json` | The decks of the AI players. |
+| `login.ini` | Your Eugen login and key, written from the form at every start. |
+| `warhost.json` | Whether you stopped the server, your pins, and what is known of the mods. |
+| `*.bak` | The file as it was before the last save on the page. |
 
-The wrapper writes those files in a private `.warhost-stage.*` folder first, then moves them into place. The next start that locks the settings folder removes one left by a crash or power loss, so do not keep anything under that name.
+With **Write Config From Form** on `false`, WARHOST does not write `login.ini` and does not look up mod versions, so `login.ini`, `variables.ini`, and `params_for_ai.json` have to be there already. Saving on the page still works.
 
-`samples/` shows the shape of those files with placeholders only. Do not replace the placeholders in this repository.
-
-The faction matchup is NATO vs PACT (`GameType = 0`). Teams must stay the same size (`DeltaMaxTeamSize = 0`) until a PvE setup save says otherwise. The first `params_for_ai.json` has no decks. RCON is not configured.
-
-Set **Write Config From Form** to `false` only when you need to edit those files by hand. While it is `true`, the next start still rewrites `login.ini`, leaves an existing `variables.ini` and an existing `params_for_ai.json` in place, and refreshes bare Workshop ids in `variables.ini`. While it is `false`, the three files stay as edited, `login.ini` is set to mode `600`, and no Workshop id is looked up on Steam. Any other file the server itself creates in that folder (for example `admins.ini` or `banned_clients.ini`, if it creates them) is left alone.
+`samples/` in this repository shows what the files look like.
 
 ## Logs
 
-After the startup lines, the Docker log prints a status line when it changes, and repeats that line about every 5 minutes. `status: dedicated server has not reported yet` is normal until the server writes its first snapshot. A file left from the previous run is removed at start, so it is not reported as the current lobby. `The dedicated server ended by itself ...` as the last line means that the game server stopped or crashed; its own lines above that one can say why. The count includes players and computer players, so a PvE lobby can look full before a human joins.
+Click the container on the **Docker** tab and choose **Logs**. A line like `status: lobby, 2 players, including AI, minimum 2 reached, maximum 4, warmup setting 60s` says who is in. It is printed when it changes, and again about every 5 minutes. The history of these lines is in `.warhost-status.log` in the settings folder.
 
-`status: lobby, 1 player, including AI, minimum 2, maximum 4` is a lobby still short of its minimum. Once the count reaches that minimum, the line is `status: lobby, 2 players, including AI, minimum 2 reached, maximum 4, warmup setting 60s`. The warmup number is `WarmupCountdown` in `variables.ini`. It is the saved setting, not seconds remaining. `status: GameState 3, 4 players, including AI, maximum 4` is any state other than the lobby. Eugen documents `0` as no game in progress and does not define the other numbers, so the log prints the number. `warning: dedicated server status is stale. It has not updated for more than 30 seconds.` means the status file stopped changing.
+Eugen's server prints some lines at every start that look like errors and are normal:
 
-The same lines are appended to `.warhost-status.log` in the settings folder. That file stays when the container is recreated, rotates at 1 MB, and keeps one previous file. The raw snapshot is `/run/warhost/status` inside the container and no longer `.warhost-status` in that folder, so that the disk can sleep while nobody plays.
+- `Couldn't read 'pkey' or 'cert' file.` and the `openssl` lines under it
+- `No rcon port or no rcon password specified, rcon won't be available`
+- `Error with deck file params_for_ai.json : you have not specified deck for some alliances, ai won't be available`, as long as you do not play against AI
 
-## WebUI
+`Failed to connect to match making server` does mean trouble: nobody can find the server while that goes on.
 
-The page listens on WebUI Port. The first server is `http://<unraid>:11400/`. The next server, with WebUI Port `11401`, is `http://<unraid>:11401/`. Do not forward that port. A container from before this field still listens on the game port plus 1000. When the page is up, the log says `WebUI listening on http://10.0.1.50:11400/.` That address is this server's, not the public WAN IP. It can differ from the host in the Docker button when the default route uses another interface. When WebUI Port is not 11400, the next line is `If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:11401]/.`
-
-The first server leaves WebUI Port and the Advanced View WebUI box at `http://[IP]:[PORT:11400]/`. The Docker button already opens that page. A later container's button opens its page only after that box uses the same number as WebUI Port. Changing WebUI Port does not change the box.
-
-`false` leaves nothing listening. The log says `WebUI is off. Nothing is listening on port 11400.` If that port is already taken, it says `WebUI is off. Port 11400 is already in use.` With WebUI left on, a taken page port logs `warning: WebUI port 11400 is already in use. The game server will still start.` The Docker button still opens the port in the Advanced View box.
-
-- **All servers on one page.** Up to five WARHOST containers on the same machine find each other and stand in a row at the top, each with its own Start or Stop. Click one to see and change it. A stopped server stays stopped after an update or a reboot. If people are in when you press Stop, the page asks, and can wait until everyone has left.
-- **Maps.** Pick a sheet on the Maps tab. Search by name, or narrow it by size, rule, and map pack. Sheets with zones show where the points are and where each side starts, and Larger shows them big. A map that has no such drawing yet has a sketch and says so. Picking a map from a pack switches the pack on.
-- **Mods.** Each mod is kept up to date or pinned to one version. You see the version that runs, the newest one, and the WARNO it was made for. A mod you added to `variables.ini` by hand is shown and kept. When a mod gets a new version, the server restarts by itself once nobody is in.
-- **Match rules.** Name, sides, income, points, limits, and sizes are on one tab. Players vs AI needs at least one deck for the AI: a deck code from the game and a difficulty from 1 to 6. WARNO fills the whole lobby with AI players, so there is no number to set for them.
-- **Save.** Nothing changes until you save. Save keeps the match running and is used at the next start. Save and restart looks everything up first: if the new settings could not start, the running match goes on and the page says why. It touches only what you changed and keeps your own lines and comments, with the copy before as `variables.ini.bak`. If somebody else saved in the meantime, the page shows both and you choose.
-- **Appearance.** Five looks, each light and dark, kept in your browser.
-
-If the page fails to start, the log warns, the game server still starts, and the page is tried again. A page that cannot give up its root rights does not run. If the game server crashes, WARHOST starts it again. After three crashes within ten minutes it stays off until you start it. The page does not show the Eugen login or dedicated key.
+What to do about a warning is in the [troubleshooting table](docs/INSTALL-UNRAID.md#troubleshooting).
 
 ## Keys
 
-The dedicated key belongs in the Unraid form, which stores it for that container and writes `login.ini` on the server. The startup log names only the last 4 characters. The key does not belong in this git repository, in an example file, or in a GitHub issue. If a key is ever committed, treat it as compromised even after a later delete, because git history keeps it. `.gitignore` ignores `login.ini` and a local `settings/` directory.
-
-## Updates
-
-Eugen publishes game updates as `eugensystems/warno:latest`. This repo does not copy their listen, IP, or matchmaking arguments. The wrapper appends `-statusfile` so the log can report the lobby. `entrypoint-unraid.sh` writes the settings files and then runs `/server/entrypoint2.sh` from their image. It stays the container's main process. Save and restart runs that start again so the saved lobby and Workshop versions load.
-
-`.github/workflows/rebuild-image.yml` checks Eugen's image once a day. A new image is tested with Eugen's real server before it becomes `:latest`, and when a test fails, everybody keeps the last good one. In Unraid, update each server container. Every image also has a name that never changes, such as `ghcr.io/matthewariel/warhost:1.30-20261224`, listed on the [package page](https://github.com/matthewariel/WARHOST/pkgs/container/warhost). To go back to an older version, put that name into **Repository** of the container in Unraid, and `ghcr.io/matthewariel/warhost:latest` when you want updates again. Eugen's server says in its own help text that it lets any game version connect, provided everyone in the lobby has the same one, so a new WARNO patch does not have to wait for a new image.
-
-Change the entrypoint only if Eugen renames `entrypoint2.sh` or the settings filenames. A normal game patch does not require an edit here.
-
-Workshop mods update apart from the image. Every start asks Steam for the current `Version` of each mod in `variables.ini` and writes `id/Version`. While a server runs, WARHOST asks Steam about every 30 minutes, and restarts the server for a newer mod once nobody has been in for 2 minutes. It never does that with players in it, or on a server with computer players, because Eugen's server counts those like people. Until the restart, players who have the update are refused. You can restart it yourself at any time. If Steam cannot be reached, the server starts on the last known numbers after a minute and a half at most. A mod that has no known number at all keeps the game server from starting, and the page stays up so that you can turn that mod off. A number you typed into `variables.ini` yourself is a pin: it stays, and the log warns when Steam has a newer one. To follow updates again, remove the number.
-
-Versions before v1.21 looked a mod up only once and then kept that number. The first start on v1.21 corrects this by itself when the number came from WARHOST.
+Your Eugen login and key come from the Unraid form, and WARHOST writes them only into `login.ini`. The page never shows them. The log shows only the last 4 characters of the key. Leave both out of screenshots, forum posts, and GitHub issues.
 
 ## License
 
-Repository files are MIT ([LICENSE](LICENSE)). The image is built from Eugen's `eugensystems/warno`, which states no license, and includes [DepotDownloader 3.4.0](https://github.com/SteamRE/DepotDownloader/releases/tag/DepotDownloader_3.4.0) under GPL-2.0. Publishing steps for maintainers are in [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md).
+Repository files are MIT ([LICENSE](LICENSE)). The image is built from Eugen's `eugensystems/warno`, which states no license, and includes [DepotDownloader 3.4.0](https://github.com/SteamRE/DepotDownloader/releases/tag/DepotDownloader_3.4.0) under GPL-2.0.
 
 ## Documentation
 
 | File | Contents |
 | --- | --- |
-| [docs/INSTALL-UNRAID.md](docs/INSTALL-UNRAID.md) | First install, step by step, with verification and troubleshooting |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the wrapper, WebUI, and image behave, with sources |
+| [docs/INSTALL-UNRAID.md](docs/INSTALL-UNRAID.md) | First install step by step, upgrading, going back, and troubleshooting |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the image, the start code, and the page work, with sources |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Why things are the way they are |
+| [docs/RELEASING.md](docs/RELEASING.md) | How an image is built, tested, and published |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Goals and known issues |
-| [docs/UNRAID-TEMPLATE-GUIDE.md](docs/UNRAID-TEMPLATE-GUIDE.md) | Generic Unraid template guidance, reusable for other game servers |
+| [docs/UNRAID-TEMPLATE-GUIDE.md](docs/UNRAID-TEMPLATE-GUIDE.md) | Unraid template guidance that also fits other game servers |
 | [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md) | Working on this repository with Cursor and Claude Code |
 
 ## Made with AI tools

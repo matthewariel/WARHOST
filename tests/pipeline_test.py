@@ -313,14 +313,14 @@ class Cases(unittest.TestCase):
 
     def test_release_without_a_summary_stops_before_the_build(self):
         self.world.push("main", "warhost/engine.py")
-        self.world.push("main", "VERSION", text="1.30")
+        self.world.push("main", "VERSION", text="9.90")  # a number the real notes will not have
         done = Run(self.world, "main")
-        self.assertIn("no written summary for v1.30", done.error)
+        self.assertIn("no written summary for v9.90", done.error)
         self.assertEqual(self.world.read()["log"], [])
         notes = self.world.work / "scripts/release_notes.py"
-        notes.write_text(notes.read_text().replace('WRITTEN["v1.23"] = "- New."', 'WRITTEN["v1.30"] = "- Big."'))
+        notes.write_text(notes.read_text().replace('WRITTEN["v1.23"] = "- New."', 'WRITTEN["v9.90"] = "- Big."'))
         self.world.push("main", "README.md")
-        self.assertOut("1.30", Run(self.world, "main"))
+        self.assertOut("9.90", Run(self.world, "main"))
 
     def test_token_of_somebody_else(self):
         self.world.set(token_of="somebody")
