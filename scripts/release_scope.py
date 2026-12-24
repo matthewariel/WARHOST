@@ -34,6 +34,7 @@ import next_version
 # edit is not in this set.
 EXACT = (
     "Dockerfile",
+    ".dockerignore",
     "entrypoint-unraid.sh",
     "VERSION",
     "LICENSE",
@@ -87,6 +88,12 @@ def is_worthy(path):
         if normal.startswith(prefix):
             return False
     return True
+
+
+def in_image(path):
+    """The part of it that ends up in the image. The rest is the Unraid form, the number, and the license."""
+    normal = normalize(path)
+    return is_worthy(path) and normal not in ("VERSION", "LICENSE") and not normal.startswith("templates/")
 
 
 def decide(names, already_tagged=False, no_tags=False):
@@ -164,6 +171,7 @@ def self_test():
         (["--names", "webui/previews/hesse.webp"], "skip"),
         (["--names", "webui/../README.md"], "skip"),
         (["--names", "Dockerfile"], "release"),
+        (["--names", ".dockerignore"], "release"),
         (["--names", "entrypoint-unraid.sh"], "release"),
         (["--names", "templates/warhost.xml"], "release"),
         (["--names", "webui/index.html"], "release"),

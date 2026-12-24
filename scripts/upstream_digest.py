@@ -12,7 +12,7 @@ def fetch(url, headers):
         return response.read(), response.headers
 
 
-def main():
+def read():
     token_body, _ = fetch(
         "https://auth.docker.io/token?service=registry.docker.io&scope=repository:eugensystems/warno:pull",
         {},
@@ -34,11 +34,12 @@ def main():
     )
     digest = headers.get("Docker-Content-Digest", "").strip()
     if len(digest) != 71 or not digest.startswith("sha256:"):
-        print("Unexpected digest: {0!r}".format(digest), file=sys.stderr)
-        return 1
-    print(digest)
-    return 0
+        raise ValueError("Unexpected digest: {0!r}".format(digest))
+    return digest
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        print(read())
+    except ValueError as problem:
+        sys.exit(str(problem))

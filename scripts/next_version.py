@@ -122,8 +122,15 @@ def main(argv):
         dest="points_at",
         help="Tags already on this commit. A version tag is kept as-is.",
     )
+    parser.add_argument("--latest", action="store_true", help="Print the newest version tag, such as v1.22, and not the next number.")
     args = parser.parse_args(argv)
     try:
+        if args.latest:
+            current = highest(read_git_tags() if args.tags is None else args.tags)
+            if current is None:
+                raise ValueError("there is no version tag")
+            print("v{0}".format(format_version(current)))
+            return 0
         if args.points_at is not None:
             already = versions_in(args.points_at)
             if already:
