@@ -61,6 +61,7 @@ Durable choices for this repository. Dates are the commit date or the day the de
 - 2026-12-23 A looked-up mod version is not a pin: every start checks each mod on Steam again; only a number WARHOST did not write is kept as typed.
 - 2026-12-23 The test lab runs the real server offline: `scripts/lab.sh` tests one image as an owner uses it, page included; checks say what WARHOST does, not how.
 - 2026-12-24 The start code is Python: `warhost/` replaces the shell script with the same files, log lines, and exit codes, compared case by case with v1.22; Save and restart no longer re-execs.
+- 2026-12-24 The page only passes on: the WebUI's backend has no rights and no settings of its own; PID 1 checks and writes everything; one sign-in covers all servers on a machine.
 - 2026-12-21 One moved image at the old name: `ghcr.io/suchamoneypit/warhost:latest` gets one hand-pushed image that prints the move, then starts WARHOST; it is not kept updated.
 
 ## 2026-10-09 — Wrap Eugen's image
@@ -410,3 +411,9 @@ Durable choices for this repository. Dates are the commit date or the day the de
 **Decision:** `entrypoint-unraid.sh` keeps its name and only starts the package `warhost/`, standard library only, which is PID 1. For the same form and the same settings folder it writes the same bytes, modes, and log lines as v1.22, and gives Eugen's `entrypoint2.sh` the same arguments and environment. `tests/differential.py` proves that against a copy of the v1.22 script. The game server is a child in a loop of named states, so Save and restart goes through the start again without replacing the process. Meant differences: a stop works at every moment, a dead game server is named in the log, a Steam that hangs costs one start at most 80 seconds, a page save during the mod lookup is kept, and port numbers with a leading zero are read as decimal. This updates "Save and restart re-execs the wrapper" and "Follow the dedicated server when setsid forks."
 
 **Rationale:** Start and Stop from the page, a mod check while the server runs, and a page with sign-in all need a parent that outlives the game server and can wait for several things at once. In the shell script every wait was deaf to `docker stop`, the watch loop woke 20 times a second, and checking a port started four processes per socket of the host. The lab measured one idle server at 6.8 % of a core with v1.22 and 0.4 % with this code on the same machine, page and game server included.
+
+## 2026-12-24 — The page only passes on
+
+**Decision:** The WebUI's backend runs as `warhost-web`, or not at all, and does two things: it checks who asks, and it passes the request to PID 1's socket or to the page of another WARHOST server on `127.0.0.1`. It holds no copy of the rules for a lobby. With `WEB_PASSWORD` set, PID 1 gives it a check value and a cookie key through a pipe. The key comes from the password and the Eugen key, so servers that share both accept each other's cookie, and nothing about sign-ins is stored. Without a password the page answers only to names that belong to a home network. A request that got no answer in time is reported as unknown, never as failed.
+
+**Rationale:** The page is the only part that strangers can reach. Before, it could stay root after a failed drop, wrote its request log into the settings folder until the disk was full, and called a slow save a rejected one. A home page without a password can be reached by any website the owner visits, through a name that points to his own address, so a foreign name gets one sentence and nothing else.
