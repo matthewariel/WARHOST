@@ -9,13 +9,22 @@ from typing import NamedTuple
 from warhost import folder
 from warhost.form import is_number
 from warhost.log import Refused, complain, say
-from warhost.steam import Steam
+from warhost.steam import About
 
 SAVED_FILE = "warhost-workshop-versions.txt"
 
 
 def is_valid(mods):
     return not mods or re.fullmatch(r"[0-9]+(/[0-9]+)?(-[0-9]+(/[0-9]+)?)*", mods) is not None
+
+
+def split(mods):
+    """[(id, number or "")] of a ModList."""
+    return [(mod, number) for mod, _, number in (entry.partition("/") for entry in mods.split("-")) if mod] if mods else []
+
+
+def join(entries):
+    return "-".join(f"{mod}/{number}" if number else mod for mod, number in entries)
 
 
 class Saved(NamedTuple):
@@ -35,94 +44,144 @@ def read_saved(settings):
     return found
 
 
-def listed_version(catalog, mod):
-    """The number this image was built with for a mod in the page's lists, or ""."""
-    found = re.search(rf'"modList": "{mod}/([0-9]+)"', folder.read_text(catalog) or "")
-    return found[1] if found else ""
+def is_pin(number, saved, about):
+    """Whether a number in ModList was typed by the owner, there or on the page. `about` is what warhost.json has on the mod."""
+    return bool(number) and (number != saved.version or saved.mark == "pin" or number == about.get("pin"))
+
+
+def newer(saved, about):
+    """The better of what the last start wrote down and what a check found since then, as (time, version)."""
+    time, version = about.get("time", ""), about.get("version", "")
+    if version and (not saved.version or int(time or 0) > int(saved.time or 0)):
+        return time, version
+    return saved.time, saved.version
 
 
 class Lookup:
-    """Resolves mod lists for one start. `lines` is what the next start finds in the saved file."""
+    """Resolves mod lists for one start. `lines` is what the next start finds in the saved file, `found` what warhost.json gets to know.
 
-    def __init__(self, form, environment, pause, catalog):
-        self.steam, self.catalog = Steam(form, environment, pause), catalog
-        self.saved = read_saved(form.settings)
-        self.lines, self.known = [], {}
+    `about` is what warhost.json knows of every mod. This runs beside the main thread, so it is a copy.
+    """
+
+    def __init__(self, settings, steam, catalog, about, page=False):
+        self.steam, self.catalog, self.about, self.page = steam, catalog, about, page
+        self.saved = read_saved(settings)
+        self.lines, self.known, self.found, self.details = [], {}, {}, {}
 
     def resolve(self, mods):
         """Returns the list with every number filled in, and the same list with followed mods bare,
         for the warnings that are about numbers somebody typed. Only the latest list is remembered."""
-        self.lines, self.known = [], {}
+        self.lines, self.known, self.found = [], {}, {}
         if not mods:
             return "", ""
+        entries = split(mods)
+        pins = {(mod, number) for mod, number in entries if is_pin(number, self.saved.get(mod, Saved()), self.about.get(mod, {}))}
+        asked = [entry[0] for entry in entries if entry not in pins or self.steam.can_download()]
+        new = [mod for mod in dict.fromkeys(asked) if mod not in self.details]
+        if new:
+            waits = any(not newer(self.saved.get(mod, Saved()), self.about.get(mod, {}))[1] for mod in new)
+            self.details.update(dict.fromkeys(new, About("")))
+            self.details.update(self.steam.updated(new, waits))
         resolved, typed = [], []
-        for entry in mods.split("-"):
-            mod, _, number = entry.partition("/")
-            saved = self.saved.get(mod, Saved())
-            if number and (number != saved.version or saved.mark == "pin"):
-                self._check_pin(mod, number, saved)
-                resolved.append(entry)
-                typed.append(entry)
+        for mod, number in entries:
+            if (mod, number) in pins:
+                self._check_pin(mod, number)
+                resolved.append((mod, number))
+                typed.append((mod, number))
             else:
-                resolved.append(f"{mod}/{self._follow(mod, saved)}")
-                typed.append(mod)
-        return "-".join(resolved), "-".join(typed)
+                resolved.append((mod, self._follow(mod)))
+                typed.append((mod, ""))
+        return join(resolved), join(typed)
 
-    def _remember(self, mod, time, version, mark=""):
-        self.lines.append(f"{mod} {time} {version}" + (f" {mark}" if mark else ""))
+    def _remember(self, mod, time, version, pin="", built_for=""):
+        self.lines.append(f"{mod} {time} {version}" + (" pin" if pin else ""))
         self.known[mod] = version
+        self.found[mod] = {"time": time, "version": version, "pin": pin, "title": self.details[mod].title, "built_for": built_for}
         return version
 
-    def _follow(self, mod, saved):
+    def _name(self, mod):
+        name = self.catalog.name(mod) or self.details[mod].title or self.about.get(mod, {}).get("title", "")
+        return f"{mod} ({name})" if name and self.page else mod
+
+    def _follow(self, mod):
         if mod in self.known:
             return self.known[mod]
-        updated = self.steam.updated(mod, waits=not saved.version)
-        if saved.version and updated == saved.time:
-            say(f"Workshop item {mod} is unchanged on Steam since the last check. Version {saved.version}.")
-            return self._remember(mod, saved.time, saved.version)
-        if saved.version and not updated:
-            say(f"warning: Steam gave no update time for Workshop item {mod}, so Version {saved.version} from the last check is used. "
+        time, version = newer(self.saved.get(mod, Saved()), self.about.get(mod, {}))
+        updated = self.details[mod].updated
+        if version and updated == time:
+            say(f"Workshop item {mod} is unchanged on Steam since the last check. Version {version}.")
+            return self._remember(mod, time, version)
+        if version and not updated:
+            say(f"warning: Steam gave no update time for Workshop item {mod}, so Version {version} from the last check is used. "
                 "If the author has published since, players are refused until a later start reads the new Version.")
-            return self._remember(mod, saved.time, saved.version)
+            return self._remember(mod, time, version)
 
-        fallback = saved.version or listed_version(self.catalog, mod)
+        fallback = version or self.catalog.version(mod)
         if self.steam.left <= 0 or self.steam.no_downloads and fallback:
-            version, why, log = "", "An earlier download in this start failed, so this one was not tried.", []
+            new, why, log, built_for = "", "An earlier download in this start failed, so this one was not tried.", (), ""
         else:
-            version, why, log = self.steam.version(mod, waits=not saved.version)
-        if version:
-            say(f"Workshop item {mod} is Version {version}, read from its Config.ini.")
-            if saved.version and saved.version != version:
-                say(f"Workshop item {mod} went from Version {saved.version} to {version}.")
-            return self._remember(mod, updated or "0", version)
+            new, built_for, why, log = self.steam.config(mod, waits=not version)
+        if new:
+            say(f"Workshop item {mod} is Version {new}, read from its Config.ini.")
+            if version and version != new:
+                say(f"Workshop item {mod} went from Version {version} to {new}.")
+            return self._remember(mod, updated or "0", new, built_for=built_for)
         for line in log:
             complain(f"DepotDownloader: {line}")
-        if saved.version:
-            say(f"warning: Could not read Config.ini for Workshop item {mod}. {why} Version {saved.version} from the last check is used, "
+        if version:
+            say(f"warning: Could not read Config.ini for Workshop item {mod}. {why} Version {version} from the last check is used, "
                 "and the next start tries again.")
-            return self._remember(mod, saved.time, saved.version)
+            return self._remember(mod, time, version)
         if fallback:
             say(f"warning: Could not read the current Version of Workshop item {mod}. {why} Version {fallback} from this image is used. "
                 "If the author has published since, players are refused until a later start reads the new Version.")
             return self._remember(mod, "0", fallback)
-        raise Refused(f"Could not read Version for Workshop item {mod}. {why} No earlier Version is saved for it, so the server does not start. "
+        what_to_do = ("Turn this mod off on the page, or check its id and the connection to Steam and press Start again." if self.page else
                       "Check the id and the connection to Steam, then start the container again, or pin the number as "
                       f"{mod}/<Version from that mod's Config.ini>.")
+        raise Refused(f"Could not read Version for Workshop item {self._name(mod)}. {why} No earlier Version is saved for it, so the server does not start. "
+                      f"{what_to_do}", "mod")
 
-    def _check_pin(self, mod, pin, saved):
+    def _check_pin(self, mod, pin):
         """Looks up the current Version of a pinned mod, only to say in the log when the pin is behind. Never stops the start."""
         if not self.steam.can_download():
+            self.found[mod] = {"pin": pin}
             return
-        time, version = saved.time, saved.version
-        updated = self.steam.updated(mod)
-        if updated and updated != time and not self.steam.no_downloads:
-            current, _, _ = self.steam.version(mod)
-            if current:
-                time, version = updated, current
+        time, version = newer(self.saved.get(mod, Saved()), self.about.get(mod, {}))
+        updated, built_for = self.details[mod].updated, ""
+        if updated and updated != time and not self.steam.no_downloads and self.steam.left > 0:
+            current = self.steam.config(mod)
+            if current.version:
+                time, version, built_for = updated, current.version, current.built_for
         # Nothing better is known, so the typed number is the one to fall back on if the pin is removed while Steam is away.
         if not version or time == "0":
             time, version = "0", pin
-        self._remember(mod, time, version, "pin")
+        self._remember(mod, time, version, pin, built_for)
         if version != pin:
             say(f"warning: Workshop item {mod} is pinned at Version {pin}, and Steam has Version {version}. Players with the current mod are refused. "
-                f"To follow updates, remove /{pin} from ModList in variables.ini. For a mod in the WebUI's lists, Save and restart there does the same.")
+                f"To follow updates, remove /{pin} from ModList in variables.ini, or let this mod follow Steam on the page.")
+
+
+def look_again(steam, mods, about):
+    """One check while the server runs. Returns {id: what is new about it}, or None when Steam did not answer.
+
+    The Version is read only when Steam's update time has moved, or when nothing is known yet that only Config.ini tells.
+    """
+    details = steam.updated(mods)
+    if not details:
+        return None
+    found = {}
+    for mod in mods:
+        if mod not in details:
+            found[mod] = {"note": "Steam does not show this mod."}
+            continue
+        known, updated = about.get(mod, {}), details[mod].updated
+        found[mod] = {"title": details[mod].title, "note": ""}
+        if updated == known.get("time") and known.get("version") and known.get("built_for"):
+            continue
+        config = steam.config(mod) if steam.left > 0 and not steam.no_downloads else None
+        if config and config.version:
+            found[mod].update(time=updated, version=config.version, built_for=config.built_for)
+        elif updated != known.get("time"):
+            found[mod]["note"] = "This mod was updated, but its new Version could not be read yet. WARHOST tries again at the next check."
+    return found

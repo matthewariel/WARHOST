@@ -34,7 +34,20 @@ def next_container(form, page_port):
     page = page_port + 1 if page_port and page_port < 65535 else None
     game = form.next_port
     ports = f"{f'Game Port {game}' if game else 'a free Game Port'}, {f'WebUI Port {page}' if game and page else 'a free WebUI Port'}"
+    if not form.unraid:
+        say(f"Next container on this host: {ports}, a settings folder of its own, and a different server name in the WebUI.")
+        return
     settings = f"settings folder /mnt/user/appdata/warno/{game}/settings" if game else "its own settings folder"
     button = f"set WebUI to http://[IP]:[PORT:{page}]/" if game and page else "set WebUI to that WebUI Port"
     say(f"Next container on this host: {ports}, {settings}, and a different server name in the WebUI. "
         f"In Advanced View, {button} so the Docker button opens that page.")
+
+
+def port_in_use(form):
+    port, following = form.port, form.next_port
+    if following and form.unraid:
+        what_to_do = (f"Set this container's Game Port to {following}, forward {following} as TCP and UDP, and set Settings Folder to "
+                      f"/mnt/user/appdata/warno/{following}/settings. Give it a different Server Name in the WebUI.")
+    else:
+        what_to_do = "Pick a free Game Port, forward it as TCP and UDP, and give this container its own settings folder and a Server Name in the WebUI."
+    return f"Game port {port} is already in use. {what_to_do} Players join by Server Name."

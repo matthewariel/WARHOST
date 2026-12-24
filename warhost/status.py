@@ -1,8 +1,8 @@
-"""The status file that Eugen's server rewrites every 10 seconds, as a line in the log."""
+"""The status file that Eugen's server rewrites every 10 seconds: who is in, and a line in the log when that changes."""
 import os
-import time
+from typing import NamedTuple
 
-from warhost import folder, lobby_file
+from warhost import folder, ini
 from warhost.form import is_number
 from warhost.log import say
 
@@ -11,10 +11,19 @@ HISTORY_LIMIT = 1048576
 KEYS = ("Timestamp", "GameState", "NbPlayersAndIA")
 
 
-def arrange(form, arguments):
+class Report(NamedTuple):
+    """What the game server says about itself. `players` counts computer players too."""
+    stamp: int
+    playing: bool
+    players: int
+    fresh: bool
+
+
+def arrange(form, arguments, place):
     """Which status file to watch, or None, and the argument the game server needs for it.
 
-    An owner's own -statusfile stays as it is and is watched instead.
+    An owner's own -statusfile stays as it is and is watched instead. `place` is a folder only root can write to,
+    in memory or in the container, so that the owner's disks can sleep. Without one the settings folder has to do.
     """
     given = None
     rest = iter(arguments)
@@ -28,6 +37,9 @@ def arrange(form, arguments):
             say("warning: -statusfile needs a path, so lobby status is not reported.")
             return None, []
         return os.path.join(form.settings, given), []
+    if place:
+        folder.remove_file(f"{place}/status")
+        return f"{place}/status", [f"-statusfile={place}/status"]
 
     path = f"{form.settings}/.warhost-status"
     if os.path.islink(path):
@@ -57,7 +69,11 @@ def read(path):
         if file is None:
             return found
         with file:
-            looks.append(file.read(65537))
+            try:
+                looks.append(file.read(65537))
+            except OSError:
+                # A disk that has a bad moment must not end a match.
+                return None
     if looks[0] != looks[1] or len(looks[0]) > 65536:
         return None
     for line in looks[0].replace(b"\0", b"").decode("latin-1").split("\n"):
@@ -84,38 +100,46 @@ def describe(numbers, limits):
     return f"status: lobby, {people}" + (f", minimum {least}" if least else "") + most
 
 
-def read_limits(form):
-    values, _ = lobby_file.read(folder.read_text(f"{form.settings}/variables.ini") or "")
-    return {key: value for key, value in values.items() if is_number(value)}
+def report(numbers, fresh):
+    if not numbers["GameState"] or not numbers["NbPlayersAndIA"]:
+        return None
+    return Report(int(numbers["Timestamp"] or 0), int(numbers["GameState"]) != 0, int(numbers["NbPlayersAndIA"]), fresh)
 
 
 class Reporter:
     """Watches one run of the game server: prints a line when it changes, and again after every heartbeat."""
 
-    def __init__(self, form, path, heartbeat):
-        self.path, self.heartbeat, self.limits = path, heartbeat, read_limits(form)
+    def __init__(self, form, path, heartbeat, clock, variables):
+        """`variables` is the text of variables.ini the server was started with."""
+        self.path, self.heartbeat, self.clock = path, heartbeat, clock
+        self.limits = {key: value for key, value in ini.read(variables)[0].items() if is_number(value)}
         self.history = f"{form.settings}/.warhost-status.log"
         self.last, self.printed, self.stale, self.warned = "", 0.0, False, False
 
-    def look(self, now):
-        """`now` is the steady clock. The status file has the time of day."""
+    def look(self):
+        """Returns a Report, or None when the server has not said anything that can be read."""
         numbers = read(self.path)
         if numbers is None:
-            return
-        stamp = numbers["Timestamp"]
-        if stamp and int(time.time()) - int(stamp) > STALE_AFTER:
+            return None
+        now, stamp = self.clock.steady(), int(numbers["Timestamp"] or 0)
+        age = int(self.clock.now()) - stamp if stamp else 0
+        if age > STALE_AFTER:
             if not self.stale:
                 self.stale = True
                 self._print("warning: dedicated server status is stale. It has not updated for more than 30 seconds.", now)
-            return
+            return report(numbers, False)
         self.stale = False
         line = describe(numbers, self.limits)
         if line != self.last or now - self.printed >= self.heartbeat - 0.5:
             self._print(line, now)
+        return report(numbers, bool(stamp) and abs(age) < STALE_AFTER)
 
     def _print(self, line, now):
         say(line)
-        self.last, self.printed = line, now
+        again, self.last, self.printed = line == self.last, line, now
+        if again:
+            # The same line every five minutes would keep a disk awake all night.
+            return
         try:
             self._save(line)
         except OSError:

@@ -1,10 +1,17 @@
-"""The container log, which is all an owner sees of a start."""
+"""The container log, which is all an owner sees of a start without the page."""
 import contextlib
 import sys
 
 
 class Refused(Exception):
-    """The server cannot start. The message is the last line the owner reads."""
+    """Something cannot be done. The message is a sentence for the owner, `code` one word for the page.
+
+    `fatal` marks what no page can repair, so the container ends.
+    """
+
+    def __init__(self, message, code="settings", fatal=False):
+        super().__init__(message)
+        self.code, self.fatal = code, fatal
 
 
 def prepare():
@@ -16,7 +23,9 @@ def prepare():
 def say(line, stream=None):
     # A log nobody reads any more must not end a running match.
     with contextlib.suppress(OSError):
-        print(line, file=stream or sys.stdout, flush=True)
+        # In one piece, so that another thread's line cannot come between it and its end.
+        (stream or sys.stdout).write(line + "\n")
+        (stream or sys.stdout).flush()
 
 
 def complain(line):

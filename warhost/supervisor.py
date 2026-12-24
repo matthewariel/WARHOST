@@ -1,26 +1,30 @@
-"""PID 1 of the container: starts the game server, watches it, and starts it again after Save and restart.
+"""PID 1 of the container: puts the parts together and hands every event to the main thread.
 
-    starting --> running --> stopping --> stopped --> starting       Save and restart
-        |           |                        |
-        '-----------'--> failed              '--> the container ends     docker stop
+    engine.py    when the game server starts and stops          desk.py    what the page asks for
+    page.py      the page as a child                            control.py the socket between the two
 
-Each state is one method that returns the next state. `failed` is a start that was refused or a server
-that ended by itself. Today the container ends there and in `stopped` after docker stop. A server that
-waits to be started again would stay in one of the two.
+Other threads (Steam, the socket, the server's output) only put something into `events` and wake the main thread.
 """
 import os
-import signal
-import time
+import queue
+import secrets
+import shutil
+from typing import NamedTuple
 
-from warhost import advice, folder, form as unraid, game, mods, page, ports, programs, settings, status
+from warhost import advice, catalog, folder, form as unraid, ini, lobby, mods, page, ports, programs, settings, sign_in, status, version, work
+from warhost.clock import Clock
+from warhost.control import Control
+from warhost.desk import Desk
+from warhost.engine import AFTER_DOCKER_STOP, Engine
+from warhost.game import Game
 from warhost.log import Refused, complain, say
-from warhost.signals import Signals, Stopped
+from warhost.memory import Memory
+from warhost.signals import Signals
+from warhost.steam import Steam
 
-STARTING, RUNNING, STOPPING, STOPPED, FAILED = "starting", "running", "stopping", "stopped", "failed"
-AFTER_DOCKER_STOP = 143
-# How long the game server gets after SIGTERM, and then after SIGKILL.
-GRACE = 2.5
-RESTARTING = "Restarting the dedicated server to load variables.ini."
+RUN = "/run/warhost"
+# Files of v1.22 that nothing reads any more.
+LEFT_OVER = (".warhost-supervisor.pid", ".warhost-upstream.pid", ".warhost-webui.pid", ".warhost-webui.ready", ".warhost-webui.log")
 
 
 def given_environment():
@@ -35,143 +39,223 @@ def seconds(text, default):
     return int(text) if unraid.is_number(text) and int(text) >= 1 else default
 
 
-class Supervisor:
-    def __init__(self, form, arguments, environment, signals, home):
-        self.form, self.arguments, self.signals = form, arguments, signals
-        self.launcher, self.catalog = f"{home}/webui/launch.sh", f"{home}/webui/scenarios.json"
-        self.environment = environment
-        # What only this code reads stays here. The old lobby fields would reach nobody who wants them.
-        self.for_game = {name: value for name, value in environment.items() if name not in (*unraid.OLD_LOBBY_FIELDS, "WARHOST_WEBUI_KEEP")}
-        if "SETTINGS_DIR" in environment:
-            self.for_game["SETTINGS_DIR"] = form.settings
-        self.look_every = seconds(environment.get("WARHOST_STATUS_POLL", ""), 15)
+def run_folder(environment):
+    """A folder of our own outside the settings, for the socket and the status file. None when the container has nowhere to write.
+
+    WARHOST_RUN_DIR is a test seam, not a form field.
+    """
+    path = environment.get("WARHOST_RUN_DIR") or RUN
+    try:
+        os.makedirs(path, exist_ok=True)
+        os.chmod(path, 0o755)
+        probe = f"{path}/.probe"
+        folder.remove_file(probe)
+        folder.write_new(probe, "")
+        folder.remove_file(probe)
+    except OSError:
+        return None
+    return path
+
+
+class Running(NamedTuple):
+    """The settings the game server was started with."""
+    lobby: dict
+    versions: dict
+    counts_ai: bool
+
+
+class Parts:
+    """The files, ports and Steam behind the engine. See Engine for when each is used."""
+
+    def __init__(self, form, arguments, environment, clock, memory, lists, place, events):
+        self.form, self.arguments, self.environment, self.clock = form, arguments, environment, clock
+        self.memory, self.catalog, self.place, self.put = memory, lists, place, events
         self.heartbeat = seconds(environment.get("WARHOST_STATUS_HEARTBEAT", ""), 300)
-        self.pid_file = f"{form.settings}/.warhost-supervisor.pid"
-        self.lock = self.server = self.reporter = self.exit_code = None
-        self.state, self.again = STARTING, False
+        # Without this WARHOST does not write the numbers, so there is nothing to restart for.
+        self.follows_mods = form.write_config
+        self.url = ""
 
-    def run(self):
-        """Goes from state to state until the container has to end. Returns its exit code."""
-        states = {STARTING: self.starting, RUNNING: self.running, STOPPING: self.stopping, STOPPED: self.stopped, FAILED: self.failed}
-        try:
-            while self.exit_code is None:
-                try:
-                    self.state = states[self.state]()
-                except Stopped:
-                    self.state, self.exit_code = STOPPED, AFTER_DOCKER_STOP
-                except Refused as problem:
-                    complain(str(problem))
-                    self.state, self.exit_code = FAILED, 1
-                except OSError as problem:
-                    complain(f"The container stops because of an unexpected error: {problem}. Check the settings folder, then start it again.")
-                    self.state, self.exit_code = FAILED, 1
-        finally:
-            if self.lock is not None:
-                folder.remove_file(self.pid_file)
-        return self.exit_code
+    def where(self):
+        return f": {self.url}" if self.url else ""
 
-    def starting(self):
-        self.signals.restart = False
-        form, pause = self.form, self.signals.pause
-        if not form.write_config:
-            settings.need_own_files(form)
-        if self.lock is None:
-            self.lock = folder.lock(form)
-        folder.sweep(form.settings)
-        if ports.taken(form.port, form.port_table):
-            raise Refused(self.port_in_use())
-        if form.write_config:
-            settings.write(form, mods.Lookup(form, self.environment, pause, self.catalog), pause, self.environment.get("WARHOST_STAGING_HOLD"))
-        else:
-            settings.leave_alone(form)
-        advice.next_container(form, page.port_of(form)[0])
-        if page.start(form, self.launcher, self.environment, pause, self.again):
-            # v1.22 passed it on to the game server as well.
-            self.for_game["SETTINGS_DIR"] = form.settings
-        self.again = True
-        self.write_pid()
-        pause(0)
-        if self.signals.restart:
-            say(RESTARTING)
-            return STARTING
-        watched, extra = status.arrange(form, self.arguments)
-        self.reporter = status.Reporter(form, watched, self.heartbeat) if watched else None
-        # v1.22 left this file behind when it was killed.
-        folder.remove_file(f"{form.settings}/.warhost-upstream.pid")
-        self.server = game.start(form, [*self.arguments, *extra], self.for_game, self.lock)
-        return RUNNING
+    def mod_name(self, mod):
+        name = self.catalog.name(mod) or self.memory.mods.get(mod, {}).get("title", "")
+        return f"{name} ({mod})" if name else f"Workshop item {mod}"
+
+    def port_taken(self):
+        return ports.taken(self.form.port, self.form.port_table)
+
+    def port_problem(self):
+        return Refused(advice.port_in_use(self.form), "port")
+
+    def prepare(self, has_page):
+        about = {mod: dict(found) for mod, found in self.memory.mods.items()}
+
+        def look(called_off):
+            lookup = mods.Lookup(self.form.settings, Steam(self.form.settings, self.environment, called_off), self.catalog, about, has_page)
+            return settings.prepare(self.form, lookup)
+        return work.Job(look, lambda job: self.put("prepared", job))
+
+    def publish(self, new):
+        settings.publish(self.form, new)
+        for mod, found in new.found.items():
+            about = self.memory.about(mod)
+            about.pop("note", None)
+            about.pop("pin", None)
+            about.update({name: value for name, value in found.items() if value})
+            if found.get("version"):
+                about["checked"] = int(self.clock.now())
+        self.memory.save()
+        advice.next_container(self.form, page.port_of(self.form)[0])
+
+    def versions(self, new):
+        return dict(mods.split(new.mods))
+
+    def look_again(self, wanted):
+        about = {mod: dict(self.memory.mods.get(mod, {})) for mod in wanted}
+        return work.Job(lambda called_off: mods.look_again(Steam(self.form.settings, self.environment, called_off), wanted, about),
+                   lambda job: self.put("checked", job))
+
+    def arrange(self):
+        """The arguments of the next server, and what watches its status file."""
+        watched, extra = status.arrange(self.form, self.arguments, self.place)
+        reporter = status.Reporter(self.form, watched, self.heartbeat, self.clock, self._variables()) if watched else None
+        return [*self.arguments, *extra], reporter
+
+    def _variables(self):
+        return folder.read_text(settings.path_of(self.form)) or ""
 
     def running(self):
-        """Sleeps until a signal comes or the status file is due, and leaves when the server has to end or has ended."""
-        # The first look waits a moment, so that the server's own first lines come before it.
-        due = time.monotonic() + 0.1
-        while True:
-            if self.signals.stop or self.signals.restart:
-                return STOPPING
-            if self.server.poll() is not None:
-                return FAILED
-            programs.collect_orphans()
-            now = time.monotonic()
-            if self.reporter and now >= due:
-                self.reporter.look(now)
-                due = now + self.look_every
-            self.signals.sleep(due - now if self.reporter else 3600)
+        text = self._variables()
+        values = ini.read(text)[0]
+        decks = folder.read_text(settings.path_of(self.form, settings.DECKS))
+        return Running(lobby.read(text, decks), dict(mods.split(values.get("ModList", ""))), lobby.counts_ai(values))
 
-    def stopping(self):
-        begin = time.monotonic()
-        while self.server.poll() is None:
-            spent = time.monotonic() - begin
-            if spent > 2 * GRACE:
-                raise Refused("The dedicated server did not exit after Save and restart. Restart the container in Unraid.")
-            programs.signal_group(self.server, signal.SIGTERM if spent < GRACE else signal.SIGKILL)
-            self.signals.sleep(0.25)
-        # Whatever the server has started must not hold the port or the folder.
-        programs.signal_group(self.server, signal.SIGKILL)
-        programs.ours.discard(self.server.pid)
-        return STOPPED
 
-    def stopped(self):
-        if self.signals.stop:
-            self.exit_code = AFTER_DOCKER_STOP
-            return STOPPED
-        end = time.monotonic() + 5
-        while ports.taken(self.form.port, self.form.port_table):
-            if time.monotonic() > end:
-                raise Refused(f"Game port {self.form.port} was still in use after Save and restart, so the dedicated server did not start again. "
-                              "Restart the container in Unraid.")
-            self.signals.pause(0.1)
-        say(RESTARTING)
-        return STARTING
+class Supervisor:
+    def __init__(self, form, arguments, environment, signals, home):
+        self.signals, self.events = signals, queue.SimpleQueue()
+        self.clock, self.leaving, self.reported = Clock(), False, None
+        self.lock = folder.lock(form)
+        folder.check_writable(form.settings)
+        folder.sweep(form.settings)
+        for name in LEFT_OVER:
+            folder.remove_file(f"{form.settings}/{name}")
+        lists = catalog.load(f"{home}/webui/scenarios.json")
+        self.memory, place = Memory(form.settings), run_folder(environment)
+        self.page = self.arrange_page(form, environment, home, place)
 
-    def failed(self):
-        """The game server ended without being told to."""
-        say(f"The dedicated server ended by itself {game.last_words(self.server)}, so this container stops too.")
-        self.exit_code = programs.exit_status(self.server)
-        return FAILED
+        # What only WARHOST reads stays here. The old lobby fields would reach nobody who wants them.
+        for_game = {name: value for name, value in environment.items() if name not in (*unraid.OLD_LOBBY_FIELDS, "WARHOST_WEBUI_KEEP", "WEB_PASSWORD")}
+        if "SETTINGS_DIR" in environment:
+            for_game["SETTINGS_DIR"] = form.settings
+        parts = Parts(form, arguments, environment, self.clock, self.memory, lists, place, self.put)
+        parts.url = self.page.url() if self.page else ""
+        self.game = Game(form, for_game, self.lock, lambda *said: self.put("said", said))
+        self.engine = Engine(self.clock, self.memory, self.game, parts, self.page is not None, seconds(environment.get("WARHOST_STATUS_POLL", ""), 5))
+        self.desk = Desk(form, self.engine, self.memory, self.clock, lists, self.page, version.running(),
+                         folder.read_text(f"{os.path.dirname(os.path.abspath(__file__))}/sample_decks.json") or "")
 
-    def port_in_use(self):
-        port, following = self.form.port, self.form.next_port
-        if following:
-            advice = (f"Set this container's Game Port to {following}, forward {following} as TCP and UDP, and set Settings Folder to "
-                      f"/mnt/user/appdata/warno/{following}/settings. Give it a different Server Name in the WebUI.")
-        else:
-            advice = "Pick a free Game Port, forward it as TCP and UDP, and give this container its own settings folder and a Server Name in the WebUI."
-        return f"Game port {port} is already in use. {advice} Players join by Server Name."
-
-    def write_pid(self):
-        """The page's helper sends its restart signal to the process named here."""
-        path = self.pid_file
-        if os.path.islink(path):
-            folder.remove_file(path)
-        if os.path.islink(path) or os.path.isdir(path):
-            say(f"warning: {path} is in the way, so Save and restart cannot work. Remove that path and start the container again.")
-            return
+    def arrange_page(self, form, environment, home, place):
+        """The page, with its socket open, or None when there will be none."""
+        port, problem = page.port_of(form)
+        if problem:
+            say(problem)
+            return None
+        page.warn_about_default(form, port)
+        if not form.web_ui:
+            taken = ports.taken(port, form.port_table)
+            say(f"WebUI is off. Port {port} is already in use." if taken else f"WebUI is off. Nothing is listening on port {port}.")
+            return None
+        program = f"{home}/webui/server.py"
+        if not os.path.isfile(program):
+            say("warning: The WebUI was not found in this image. Update the container. The game server will still start.")
+            return None
+        if not place:
+            say(f"warning: WebUI did not start. {RUN} in the container is not writable. The game server will still start.")
+            return None
+        own = f"{place}/page"
+        os.makedirs(own, exist_ok=True)
+        if page.user():
+            shutil.chown(own, page.USER, page.USER)
+        os.chmod(own, 0o700)
+        socket, account = f"{place}/control.sock", page.user()
         try:
-            handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
-            with os.fdopen(handle, "w") as file:
-                file.write(f"{os.getpid()}\n")
-        except OSError:
-            say("warning: could not record the server process, so Save and restart cannot work. Check that the settings folder is writable.")
+            self.control = Control(socket, account and account.pw_gid, {os.geteuid(), account.pw_uid if account else os.geteuid()},
+                                   lambda request: self.put("asked", request))
+        except OSError as problem:
+            say(f"warning: WebUI did not start. Its way to the game server could not be opened ({problem}). The game server will still start.")
+            return None
+        return page.Page(form, port, self.clock, environment, program, socket, version.running(), self.sign_in_values(form), own)
+
+    @staticmethod
+    def sign_in_values(form):
+        if not form.password:
+            return None
+        key = form.key
+        if not key:
+            # With Write Config From Form off the key is only in the owner's own file.
+            key = ini.unquoted(ini.read(folder.read_text(f"{form.settings}/login.ini") or "")[0].get("dedicated_key", ""))
+        return sign_in.derive(form.password, key or secrets.token_hex(32))
+
+    def put(self, kind, what):
+        """From any thread."""
+        self.events.put((kind, what))
+        self.signals.wake()
+
+    def run(self):
+        """Until the container has to end. Returns its exit code."""
+        engine = self.engine
+        if self.page:
+            self.page.tick()
+        engine.boot()
+        while engine.exit_code is None:
+            try:
+                self.turn()
+            except Exception as problem:
+                # A disk with a bad moment, or a mistake in here, must not end a match that is being played.
+                if self.leaving:
+                    raise
+                self.report(problem)
+                self.signals.sleep(1)
+        if self.page:
+            self.page.end()
+        work.let_end(1)
+        return engine.exit_code
+
+    def turn(self):
+        engine = self.engine
+        if self.signals.stop and not self.leaving:
+            self.leaving = True
+            engine.shut_down()
+        self.take_events()
+        engine.tick()
+        if self.page and not self.leaving:
+            self.page.tick()
+        programs.collect_orphans()
+        if engine.exit_code is None and self.events.empty():
+            self.signals.sleep(min(engine.wait(), self.page.wait() if self.page and not self.leaving else 3600))
+
+    def report(self, problem):
+        """At most one line a minute, because what fails once may fail every second."""
+        now = self.clock.steady()
+        if self.reported is None or now - self.reported >= 60:
+            self.reported = now
+            where = problem.__traceback__
+            while where.tb_next:
+                where = where.tb_next
+            complain(f"warning: WARHOST had a problem of its own and goes on: {type(problem).__name__}: {problem} "
+                     f"({os.path.basename(where.tb_frame.f_code.co_filename)}, line {where.tb_lineno}).")
+
+    def take_events(self):
+        while not self.events.empty():
+            kind, what = self.events.get()
+            if kind == "asked":
+                self.desk.handle(what)
+            elif kind == "said":
+                self.engine.server_said(*what)
+            else:
+                getattr(self.engine, kind)(what)
 
 
 def main(starter, arguments):
@@ -179,9 +263,15 @@ def main(starter, arguments):
     signals = Signals()
     os.umask(0o022)
     environment = given_environment()
+    say(f"This is WARHOST {version.running()}.")
     try:
         form = unraid.read(environment)
+        if signals.stop:
+            return AFTER_DOCKER_STOP
+        return Supervisor(form, arguments, environment, signals, os.path.dirname(os.path.abspath(starter))).run()
     except Refused as problem:
         complain(str(problem))
         return 1
-    return Supervisor(form, arguments, environment, signals, os.path.dirname(os.path.abspath(starter))).run()
+    except OSError as problem:
+        complain(f"The container stops because of an unexpected error: {problem}. Check the settings folder, then start it again.")
+        return 1

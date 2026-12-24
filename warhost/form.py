@@ -1,4 +1,5 @@
 """The Unraid form: the container's environment, checked, and in the words the rest of the code uses."""
+import ipaddress
 import os
 import re
 from typing import NamedTuple
@@ -8,6 +9,12 @@ from warhost.log import Refused, say
 # These lobby fields left the form in October 2026. A container saved before that still passes them.
 OLD_LOBBY_FIELDS = ("SERVER_NAME", "MAP", "NB_MAX_PLAYER", "NB_MIN_PLAYER", "MAX_TEAM_SIZE", "COMBAT_RULE", "MOD_LIST", "MOD_TAG_LIST")
 LAST_PORT = 65535
+# Eugen's server ends at once on a higher one: "failed validation of new value '32768' for flag 'listenport'".
+LAST_GAME_PORT = 32767
+# Addresses nobody can reach from outside the house. Python's own is_private also has the ones for examples.
+PRIVATE = [ipaddress.ip_network(text) for text in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+                                                  "::1/128", "fc00::/7", "fe80::/10")]
+SECRETS = ("EUGEN_LOGIN", "EUGEN_DEDICATED_KEY", "WEB_PASSWORD")
 
 
 class Form(NamedTuple):
@@ -21,10 +28,12 @@ class Form(NamedTuple):
     web_ui: bool
     login: str
     key: str
+    unraid: bool = False
+    password: str = ""
 
     @property
     def next_port(self):
-        return self.port + 1 if self.port < LAST_PORT else None
+        return self.port + 1 if self.port < LAST_GAME_PORT else None
 
 
 def is_number(text):
@@ -68,19 +77,40 @@ def read(environment):
         raise Refused("Public WAN IP cannot contain spaces.")
     if not is_number(port):
         raise Refused("Game port must be a whole number.")
-    if not 1 <= int(port) <= LAST_PORT:
-        raise Refused(f"Game port must be from 1 to {LAST_PORT}.")
+    if not 1 <= int(port) <= LAST_GAME_PORT:
+        raise Refused(f"Game port must be from 1 to {LAST_GAME_PORT}. Eugen's server does not take a higher one.")
+    check_address(address)
 
     form = Form(upstream=upstream, server_root=server_root, settings=f"{server_root.rstrip('/')}/settings", port=int(port),
                 web_port=field("WEB_PORT"), port_table=field("WARHOST_PORT_TABLE", "/proc/net"),
                 write_config=yes_or_no("Write Config From Form", field("WRITE_CONFIG", "true")),
                 web_ui=yes_or_no("WebUI", field("WEB_UI", "false")),
-                login=field("EUGEN_LOGIN"), key=field("EUGEN_DEDICATED_KEY"))
+                login=field("EUGEN_LOGIN"), key=field("EUGEN_DEDICATED_KEY"),
+                # Unraid gives every container this variable.
+                unraid=field("HOST_OS") == "Unraid", password=field("WEB_PASSWORD"))
     if any(field(name) for name in OLD_LOBBY_FIELDS):
         say("Lobby settings on the Docker template are ignored. Change the server in the WebUI.")
     if form.write_config:
         check_login(form)
     return form
+
+
+def check_address(text):
+    """The game server tells Eugen's matchmaking this address, and players connect to it."""
+    if text.startswith("YOUR_"):
+        raise Refused("Public WAN IP still has the example text. Put in the public IP address of your internet connection.")
+    try:
+        address = ipaddress.ip_address(text)
+    except ValueError:
+        address = None
+    if address is None or address.is_unspecified or address.is_multicast or address == ipaddress.ip_address("255.255.255.255"):
+        raise Refused("Public WAN IP is not an IP address. Put in only the public address of your internet connection, such as 203.0.113.10, "
+                      "without a name, a port, or http.")
+    if any(address in network for network in PRIVATE if network.version == address.version):
+        say(f"warning: Public WAN IP {text} is an address inside a home network, so nobody can join from the internet. "
+            "Put in the public address of your internet connection.")
+    elif address.version == 6:
+        say("warning: Public WAN IP is an IPv6 address. Eugen's server is only known to work with IPv4.")
 
 
 def check_login(form):
@@ -95,11 +125,14 @@ def check_login(form):
             raise Refused(f"{name} cannot contain spaces, quotes, or backslashes.")
     if len(os.fsencode(form.key)) < 4:
         raise Refused("Eugen dedicated key must be at least 4 characters.")
+    for name, value in (("Eugen login", form.login), ("Eugen dedicated key", form.key)):
+        if value.startswith("YOUR_"):
+            say(f"warning: {name} still has the example text. The server starts, but Eugen refuses it and nobody can find it. Put in your own.")
 
 
 def without_secrets(environment):
     """For every program but Eugen's own server."""
-    return {name: value for name, value in environment.items() if name not in ("EUGEN_LOGIN", "EUGEN_DEDICATED_KEY")}
+    return {name: value for name, value in environment.items() if name not in SECRETS}
 
 
 def key_tail(form):

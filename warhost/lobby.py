@@ -1,0 +1,404 @@
+"""The lobby as the page sees it, read from variables.ini and params_for_ai.json and written back.
+
+Plain functions from text to text. PID 1 calls them, and never trusts what the page sends.
+
+A lobby is a dictionary with these fields. Numbers are numbers when they come from here, and may be text when they come in.
+
+    serverName, map, gameType, combatRule, initMoney, timeLimit, scoreLimit, incomeRate, upkeep
+    players, team, minPlayers     size of the lobby, players per team, and how many it takes to start
+    mods                          the ids that are on. Their Version numbers are PID 1's business
+    setup                         "pvp", or "pve" for players against AI
+    humanSide                     1 when people play the first side of gameType, 2 for the second. The computer has the other
+    decks                         {"0": [{name, deckContent, iaLevel}], "1": []}, by side. Side 0 is the first one
+    ai                            only from here: how many computer players such a lobby opens with
+    other                         only from here: {players, team, minPlayers} of the setup that is not in use, or null
+"""
+import json
+import unicodedata
+
+from warhost import ini, mods
+from warhost.form import is_number
+from warhost.log import Refused
+
+DEFAULT_NAME = "WARHOST - Default Server Name"
+DEFAULT_MAP = "_2x2_Hesse_2vs2_CONQ"
+SEED = f"""\
+ServerName = {DEFAULT_NAME}
+NbMaxPlayer = 4
+NbMinPlayer = 2
+MaxTeamSize = 2
+GameType = 0
+CombatRule = 2
+Map = {DEFAULT_MAP}
+MapRotationType = 0
+InitMoney = 750
+TimeLimit = 1200
+ScoreLimit = 2000
+WarmupCountdown = 60
+LoadingTimeMax = 120
+DeploiementTimeMax = 120
+DebriefingTimeMax = 60
+DeltaMaxTeamSize = 0
+IncomeRate = 3
+Upkeep = 0
+AllowObservers = 1
+ObserverDelay = 120
+"""
+
+# Field -> (name in variables.ini, what Eugen's server takes when the line is missing, what the page offers).
+RULES = {
+    "gameType": ("GameType", 0, (0, 1, 2, 3)),
+    "combatRule": ("CombatRule", 2, (1, 2)),
+    "initMoney": ("InitMoney", 750, (500, 750, 1000, 1500, 2000, 2500, 3000)),
+    "timeLimit": ("TimeLimit", 1200, (1200, 1800, 2400, 3600, 0)),
+    "scoreLimit": ("ScoreLimit", 2000, (1000, 2000, 4000)),
+    "incomeRate": ("IncomeRate", 3, (0, 1, 2, 3, 4, 5)),
+    "upkeep": ("Upkeep", 0, (0, 5, 7)),
+}
+SIZES = {"players": ("NbMaxPlayer", 20), "team": ("MaxTeamSize", 10), "minPlayers": ("NbMinPlayer", 10)}
+SHOWN = {"ServerName", "Map", "ModList", "ModTagList", "CoopVsAI", *(rule[0] for rule in RULES.values()), *(size[0] for size in SIZES.values())}
+# WARHOST's own first lobby has these, so the page does not call them unknown.
+KNOWN = SHOWN | {key for key in ini.read(SEED)[0]}
+LARGEST = 20
+MOST_DECKS, MOST_MODS = 50, 50
+
+
+def refuse(message):
+    raise Refused(message)
+
+
+# Reading
+
+
+def number(values, key, default):
+    text = values.get(key, "")
+    return int(text) if is_number(text) and len(text) < 10 else default
+
+
+def readable(text):
+    """Bytes that are not UTF-8 come from an older Windows editor, so they are read as one would have meant them."""
+    try:
+        text.encode()
+        return text
+    except UnicodeEncodeError:
+        return text.encode("utf-8", "surrogateescape").decode("cp1252", "replace")
+
+
+def against_ai(values):
+    return values.get("CoopVsAI") in ("1", "2")
+
+
+def counts_ai(values):
+    """Whether the server's number of players has computer players in it. AutoFillAI fills empty places with them."""
+    return values.get("CoopVsAI", "0") != "0" or values.get("AutoFillAI", "0") != "0"
+
+
+def ai_players(players):
+    """Measured: the lobby opens with as many computer players as it has places, but Eugen's server keeps one of 20 free."""
+    return min(players, LARGEST - 1)
+
+
+def parse_decks(raw):
+    """params_for_ai.json as {"0": list, "1": list} with everything in it, or None when it is not that."""
+    try:
+        data = json.loads(raw or "")
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or not all(isinstance(data.get(side, []), list) for side in "01"):
+        return None
+    return {**data, "0": data.get("0", []), "1": data.get("1", [])}
+
+
+def shown_deck(row):
+    """One deck as the page shows it, or None when it cannot. Eugen's own file has decks without a name."""
+    if not isinstance(row, dict):
+        return None
+    name, code, level = row.get("name", ""), row.get("deckContent"), row.get("iaLevel")
+    if not isinstance(name, str) or not isinstance(code, str) or type(level) is not int:
+        return None
+    try:
+        return checked_deck({"name": name, "deckContent": code, "iaLevel": level})
+    except Refused:
+        return None
+
+
+def shown_decks(decks):
+    return {side: [deck for row in (decks or {}).get(side, []) if (deck := shown_deck(row))][:MOST_DECKS] for side in "01"}
+
+
+def human_side(values, decks, remembered):
+    """Measured: CoopVsAI = 1 puts the computer on side 0, so people have the second side, and 2 the other way round."""
+    if not against_ai(values):
+        return remembered.get("humanSide") if remembered.get("humanSide") in (1, 2) else 1
+    side = 2 if values["CoopVsAI"] == "1" else 1
+    computer, people = ("0", "1") if side == 2 else ("1", "0")
+    # The page of v1.22 had the two mixed up and asked for one side's decks only. Its lobbies never worked. This is what it meant.
+    if decks[people] and not decks[computer]:
+        side = 3 - side
+    return side
+
+
+def read(text, raw_decks, remembered=None):
+    """The lobby in these two files. `remembered` is other_setup from warhost.json."""
+    remembered = remembered or {}
+    values, _ = ini.read(SEED if text is None else text)
+    decks = shown_decks(parse_decks(raw_decks))
+    lobby = {"serverName": readable(ini.unquoted(values.get("ServerName", ""))), "map": readable(values.get("Map", ""))}
+    lobby.update({field: number(values, key, default) for field, (key, default, _) in RULES.items()})
+    lobby.update({field: number(values, key, default) for field, (key, default) in SIZES.items()})
+    lobby["mods"] = list(dict.fromkeys(mod for mod, _ in mods.split(values.get("ModList", "")) if is_number(mod)))
+    lobby["setup"] = "pve" if against_ai(values) else "pvp"
+    lobby["humanSide"] = human_side(values, decks, remembered)
+    lobby["decks"] = decks
+    lobby["ai"] = ai_players(lobby["players"])
+    lobby["other"] = {field: remembered[field] for field in SIZES} if all(field in remembered for field in SIZES) else None
+    return lobby
+
+
+def kept_unseen(text, raw_decks):
+    """What the page keeps but does not show, in a sentence or two. "" when there is nothing."""
+    text = SEED if text is None else text
+    values, repeated = ini.read(text)
+    notes, broken = [], ini.broken_lines(text)
+    if broken or repeated:
+        what = [f"line {number} cannot be read" for number in broken[:3]] + [f"{readable(key)} is there more than once" for key in sorted(repeated)[:3]]
+        notes.append(f"variables.ini has a mistake that stops Eugen's server: {', '.join(what)}. The next save turns such lines into comments.")
+    unknown = sorted(readable(key) for key in values if key not in KNOWN)
+    if unknown:
+        notes.append(f"variables.ini has settings this page keeps but does not show: {', '.join(unknown[:8])}{' and more' if len(unknown) > 8 else ''}.")
+    if number(values, "MapRotationType", 0):
+        notes.append("Map rotation is on, so Eugen's server takes its maps from maps.txt and not the map chosen here.")
+    decks = parse_decks(raw_decks)
+    if decks is None and (raw_decks or "").strip():
+        notes.append("params_for_ai.json cannot be read, so its decks are not shown. It stays as it is until you save other decks, and then a copy is kept.")
+    elif decks and sum(len(decks[side]) for side in "01") > sum(map(len, shown_decks(decks).values())):
+        notes.append("params_for_ai.json has decks this page keeps but does not show.")
+    return " ".join(notes)
+
+
+# Saving
+
+
+def whole(value, what):
+    """A whole number from the page, as a number or as text."""
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and is_number(value.strip()) and len(value.strip()) < 10:
+        return int(value)
+    return refuse(f"{what} must be a whole number.")
+
+
+def between(value, low, high, what):
+    found = whole(value, what)
+    return found if low <= found <= high else refuse(f"{what} must be from {low} to {high}.")
+
+
+def one_line(value, what, limit):
+    if not isinstance(value, str) or not value.strip():
+        refuse(f"{what} is empty.")
+    if len(value) > limit:
+        refuse(f"{what} is longer than {limit} characters.")
+    if any(char != "\t" and unicodedata.category(char) in ("Cc", "Cs", "Zl", "Zp") for char in value):
+        refuse(f"{what} has a line break or another character the server cannot take.")
+    return value.strip()
+
+
+def quoted(name):
+    """Eugen's server stops at the first line on [ ] or =, and cuts the name at ; unless it is in quotes."""
+    return f'"{name}"' if any(char in "[]=;" for char in name) else name
+
+
+def server_name(value, stored):
+    name = one_line(value, "Server name", 64)
+    # The server reads a double quote inside a plain name, but not at the start of one, and not inside a name
+    # that needs quotes itself. A name that is in the file already and starts with one stays saveable.
+    if '"' in name and ((name[0] == '"' and name != stored) or quoted(name) != name):
+        refuse('Server name cannot start with ", or have " together with [ ] = or ;.')
+    return name
+
+
+def checked_map(value, stored, chosen, catalog):
+    """Any map of this image's lists, the one in the file already, or any with a mod whose maps nobody here knows."""
+    if value == stored:
+        return value
+    name = one_line(value, "Map", 100)
+    if name in catalog.maps:
+        return name
+    if not all(char.isascii() and (char.isalnum() or char in "_-.") for char in name) or not any(mod not in catalog.mods for mod in chosen):
+        refuse("Map must be a scenario ID from the list.")
+    return name
+
+
+def checked_mods(value):
+    if not isinstance(value, list) or len(value) > MOST_MODS or not all(isinstance(mod, str) and is_number(mod) and len(mod) <= 20 for mod in value):
+        refuse("The list of Workshop mods cannot be read.")
+    if len(set(value)) != len(value):
+        refuse("A Workshop mod is in the list twice.")
+    return value
+
+
+def checked_deck(row):
+    if not isinstance(row, dict):
+        refuse("A deck cannot be read.")
+    name, code = row.get("name") or "", row.get("deckContent")
+    if name:
+        name = one_line(name, "A deck name", 64)
+    code = one_line(code, "A deck code", 2000)
+    if any(char.isspace() for char in code):
+        refuse("A deck code must be one word, without spaces.")
+    return {"name": name, "deckContent": code, "iaLevel": between(row.get("iaLevel"), 1, 6, "The strength of a deck")}
+
+
+def checked_decks(value):
+    if not isinstance(value, dict) or not all(isinstance(value.get(side, []), list) for side in "01"):
+        refuse("The decks cannot be read.")
+    if any(len(value.get(side, [])) > MOST_DECKS for side in "01"):
+        refuse(f"Each side can have at most {MOST_DECKS} decks.")
+    return {side: [checked_deck(row) for row in value.get(side, [])] for side in "01"}
+
+
+def merged_decks(there, wanted):
+    """`wanted` in the page's order, each as it stands in the file already where it does, and then what the page never saw."""
+    result = {}
+    for side in "01":
+        known = [(shown_deck(row), row) for row in there[side]]
+        result[side] = [next((row for deck, row in known if deck == new), {name: value for name, value in new.items() if value != ""}) for new in wanted[side]]
+        result[side] += [row for deck, row in known if deck is None]
+    return {**there, **result}
+
+
+def filled_decks(decks, computer, sample):
+    """Measured: Eugen's server wants a deck on both sides, or it turns the AI off without a word to anybody."""
+    people = "1" if computer == "0" else "0"
+    shown = shown_decks(decks)
+    if not shown[computer]:
+        refuse("Players against AI needs a deck for the computer.")
+    if shown[people]:
+        return decks
+    spare = shown_decks(parse_decks(sample))[people]
+    if not spare:
+        refuse("Eugen's server wants a deck on both sides, also on the one people play. Add one there too.")
+    return {**decks, people: [*({**deck, "name": "Eugen's sample deck"} for deck in spare), *decks[people]]}
+
+
+def mod_list(chosen, there, pins, known_version, looked_up):
+    """ModList for these ids. A pin gets its number. A followed mod keeps the one it has, and a new one gets its number at the next start.
+
+    Without `looked_up` nothing at a start fills numbers in, so a new mod gets the newest one known.
+    """
+    numbers = dict(mods.split(there))
+    entries = []
+    for mod in chosen:
+        number_now = numbers.get(mod) or pins.get(mod, "")
+        if not number_now and not looked_up:
+            number_now = known_version(mod)
+            if not number_now:
+                refuse(f"The Version of Workshop item {mod} is not known, and with Write Config From Form off no start looks it up. "
+                       f"Write it into ModList in variables.ini as {mod}/<Version from that mod's Config.ini>.")
+        entries.append((mod, number_now))
+    return mods.join(entries)
+
+
+def save(new, text, raw_decks, catalog, sample="", remembered=None, pins=None, known_version=lambda mod: "", looked_up=True):
+    """What the two files become: (variables.ini, params_for_ai.json or None when it stays, other_setup). Refused when `new` cannot be."""
+    if not isinstance(new, dict):
+        refuse("The page sent settings that cannot be read.")
+    remembered = remembered or {}
+    text = SEED if text is None else text
+    now, (values, _) = read(text, raw_decks, remembered), ini.read(text)
+    # A field the page did not send stays as it is.
+    given = {**{name: now[name] for name in now if name not in ("ai", "other")}, **new}
+    if given["setup"] not in ("pvp", "pve"):
+        refuse("Setup must be players against players or players against AI.")
+    ai = given["setup"] == "pve"
+
+    want = {"ServerName": quoted(server_name(given["serverName"], now["serverName"]))}
+    if ini.unquoted(want["ServerName"]) == ini.unquoted(values.get("ServerName", "")):
+        # The same name in the file's own spelling. One that stops the server gets its quotes all the same.
+        want["ServerName"] = want["ServerName"] if ini.needs_quotes(values.get("ServerName", "")) else values["ServerName"]
+    chosen = checked_mods(given["mods"])
+    want["Map"] = checked_map(given["map"], now["map"], chosen, catalog)
+    if want["Map"] == now["map"]:
+        want["Map"] = values.get("Map", "")
+    for field, (key, _, offered) in RULES.items():
+        found = whole(given[field], key)
+        if found not in offered and found != now[field]:
+            refuse(f"{key} cannot be {found}.")
+        want[key] = found
+    place = catalog.maps.get(want["Map"])
+    if place and place.rule != want["CombatRule"]:
+        refuse(f"That map is {'Destruction' if place.rule == 1 else 'Conquest'} only.")
+    if place and place.pack and place.pack not in chosen:
+        refuse(f"That map needs the mod {catalog.name(place.pack)}. Turn it on, or pick another map.")
+    sizes(given, now, want, ai)
+
+    want["ModList"] = mod_list(chosen, values.get("ModList", ""), pins or {}, known_version, looked_up) or None
+    want["ModTagList"] = catalog.tags(chosen, values.get("ModTagList", "")) or None
+    remembered = other_setup(given, now, values, want, ai, remembered)
+    decks = new_decks(given, now, raw_decks, ai, sample)
+    return written(ini.mended(text), want), decks, remembered
+
+
+def sizes(given, now, want, ai):
+    players = between(given["players"], 2 if ai else 1, LARGEST, "Max players")
+    # A file by hand often leaves the team size at the server's own 10, which does no harm.
+    team = between(given["team"], 1, max(players, now["team"]), "Players per team")
+    # Two full teams. Against AI nobody has measured whom the server counts, so only the whole lobby is a limit there.
+    room = players if ai else min(players, 2 * team)
+    least = between(given["minPlayers"], 1, LARGEST, "Minimum players")
+    if least > room:
+        refuse(f"Minimum players is {least}, but this lobby holds only {room}{'' if ai or room == players else f', two teams of {team}'}. "
+               "A match would never start.")
+    want.update(NbMaxPlayer=players, MaxTeamSize=team, NbMinPlayer=least)
+
+
+def other_setup(given, now, values, want, ai, remembered):
+    """Switching between people and AI loses nothing: the numbers of the setup that is left wait in warhost.json."""
+    was_ai = now["setup"] == "pve"
+    if ai:
+        want["CoopVsAI"] = 1 if between(given["humanSide"], 1, 2, "The side people play") == 2 else 2
+        # The computer players are all on one side, so the teams must be allowed to differ.
+        want["DeltaMaxTeamSize"] = ai_players(want["NbMaxPlayer"])
+    elif values.get("CoopVsAI", "0") != "0":
+        want["CoopVsAI"] = 0
+        want["DeltaMaxTeamSize"] = remembered.get("difference", 0)
+    result = {**remembered, "humanSide": between(given["humanSide"], 1, 2, "The side people play")}
+    if ai != was_ai:
+        result.update({field: now[field] for field in SIZES})
+        if ai:
+            result["difference"] = number(values, "DeltaMaxTeamSize", 10)
+    return result if result != {"humanSide": 1} else remembered
+
+
+def new_decks(given, now, raw, ai, sample):
+    """The new text of params_for_ai.json, or None when nothing in it changes."""
+    there = parse_decks(raw)
+    wanted = checked_decks(given["decks"])
+    if there is None and wanted == now["decks"] and not ai:
+        return None
+    decks = merged_decks(there or {"0": [], "1": []}, wanted)
+    if ai:
+        decks = filled_decks(decks, "1" if whole(given["humanSide"], "The side people play") == 1 else "0", sample)
+    return None if decks == there else json.dumps(decks, indent=2, ensure_ascii=False) + "\n"
+
+
+def written(text, want):
+    """Only lines whose value changes are touched, and a line is added only when the server's own default is something else."""
+    values, _ = ini.read(text)
+    defaults = {key: str(default) for key, default, _ in RULES.values()} | {key: str(default) for key, default in SIZES.values()}
+    defaults |= {"CoopVsAI": "0", "DeltaMaxTeamSize": "10", "Map": "", "ServerName": ""}
+    for key, value in want.items():
+        now = values.get(key)
+        if value is None:
+            text = ini.put(text, key, None) if now is not None else text
+        elif isinstance(value, int) and now is not None and is_number(now) and int(now) == value:
+            continue
+        elif str(value) != (now if now is not None else defaults.get(key)):
+            text = ini.put(text, key, str(value))
+    return text
+
+
+def with_mod(text, mod, version):
+    """variables.ini with this number behind a mod that is on. "" lets it follow Steam again."""
+    entries = mods.split(ini.read(text)[0].get("ModList", ""))
+    return ini.replace(text, "ModList", mods.join([(found, version if found == mod else there) for found, there in entries]))

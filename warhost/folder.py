@@ -3,6 +3,7 @@
 This code is root and the folder is on a share, so it never follows a link found there.
 """
 import contextlib
+import errno
 import fcntl
 import os
 import shutil
@@ -11,6 +12,8 @@ import stat
 from warhost.log import Refused
 
 STAGE = ".warhost-stage."
+NO_STAGE = ("Could not prepare a private folder under {}. Check that the Settings Folder exists and is writable, "
+            "then start the container again.")
 
 
 def lock(form):
@@ -23,18 +26,30 @@ def lock(form):
         handle = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
     except OSError as problem:
         raise Refused(f"Could not use the settings folder {form.settings}: {problem.strerror}. Check that the Settings Folder exists and is "
-                      "writable, then start the container again.") from None
+                      "writable, then start the container again.", fatal=True) from None
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         mine = f"/mnt/user/appdata/warno/{form.port}/settings"
-        if form.next_port:
+        if not form.unraid:
+            advice = "Give every container its own settings folder."
+        elif form.next_port:
             advice = (f"This Game Port uses {mine}. If that folder is the one in use, set Game Port to {form.next_port} and Settings Folder to "
                       f"/mnt/user/appdata/warno/{form.next_port}/settings.")
         else:
             advice = f"Give this container its own folder, for example {mine}."
-        raise Refused(f"This settings folder is already used by a running container. {advice} Do not copy WARNO or Workshop files into it.") from None
+        raise Refused(f"This settings folder is already used by a running container. {advice} Do not copy WARNO or Workshop files into it.",
+                      fatal=True) from None
     return handle
+
+
+def check_writable(settings):
+    """A folder nobody can write to is nothing the page can repair. A full disk can get better, and shows up later."""
+    try:
+        remove_stage(make_stage(settings))
+    except OSError as problem:
+        if problem.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            raise Refused(NO_STAGE.format(settings), fatal=True) from None
 
 
 def sweep(settings):
@@ -77,6 +92,19 @@ def publish(staged, final):
         raise Refused(f"Could not replace {final}. Check that the settings folder is writable, then start the container again.") from None
 
 
+def write_whole(settings, name, text, mode=0o600):
+    """One file, staged, flushed to the disk and renamed, so that a power cut leaves the old one or the new one."""
+    stage = make_stage(settings)
+    try:
+        staged = f"{stage}/{name}"
+        write_new(staged, text, mode)
+        with open(staged, "rb") as file:
+            os.fsync(file.fileno())
+        publish(staged, f"{settings}/{name}")
+    finally:
+        remove_stage(stage)
+
+
 def open_regular(path):
     """Opens a regular file for reading. None when the path is anything else, a link included."""
     try:
@@ -90,12 +118,15 @@ def open_regular(path):
 
 
 def read_text(path):
-    """The text of a regular file, or None. Bytes that are not UTF-8 survive a round trip, zero bytes are dropped."""
+    """The text of a regular file, or None when there is none or the disk does not give it. Bytes that are not UTF-8 survive a round trip, zero bytes are dropped."""
     file = open_regular(path)
     if file is None:
         return None
     with file:
-        return os.fsdecode(file.read().replace(b"\0", b""))
+        try:
+            return os.fsdecode(file.read().replace(b"\0", b""))
+        except OSError:
+            return None
 
 
 def make_readable(path):
