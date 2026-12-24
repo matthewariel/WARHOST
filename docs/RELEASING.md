@@ -11,7 +11,7 @@ plan ----> build -------------------> lab, in four parts ----> publish (:dev, or
 
 - `dev` gives `:dev`. `main` gives a release, when something changed that a host runs or sees in Unraid (`scripts/release_scope.py`). Push `main` only after the owner's yes.
 - Once a day the run asks whether Eugen has a new image. If so, it builds the code that is out now on it, not what waits on the branch. The number stays.
-- When the image that is out is 30 days old, the daily run builds the same code again without the layers of before, for Debian's security fixes. It is tested like everything else, and the number stays.
+- When the image that is out is 30 days old, the daily run builds the same code again without the layers of before, for Debian's security fixes, also in the packages of Eugen's image. It is tested like everything else, and the number stays.
 - Once a week another run looks for what changes outside: map packs, WARNO, browsers, tools. It never moves an image. See [TESTING.md](TESTING.md#the-weekly-look-at-the-outside-world).
 
 ## The names of an image
@@ -70,8 +70,8 @@ These come by themselves. Each issue is assigned to you, so GitHub sends a mail.
 | What comes | From | What you do |
 | --- | --- | --- |
 | An issue that an image does not pass its tests | the daily run | read it. Servers keep the last good image |
-| An issue with the label `outside-world` | the weekly look | read it, or close it: then it comes back only with something new |
-| A pull request "The lists of maps and mods, as Steam has them now" into `dev` | the weekly look | merge it when its checks are green, and publish when you like. New maps show a sketch until somebody draws them |
+| An issue with the label `outside-world` | the weekly look | read it, or close it: then it comes back only with something new, or when it was over and begins again |
+| A pull request "The lists of maps and mods, as Steam has them now" into `dev` | the weekly look | merge it when its checks are green, and publish (`/publish` in Cursor) when you like. New maps show a sketch until somebody draws them |
 | A pull request of Dependabot into `dev` | once a month, for GitHub's actions and the packages in `tests/ui` | merge it when its checks are green |
 
 For the pull request with the lists, turn this on once: Settings, Actions, General, Workflow permissions, **Allow GitHub Actions to create and approve pull requests**. Without it the script pushes the branch `lists-from-steam`, and the issue has a link that opens the pull request with one click.

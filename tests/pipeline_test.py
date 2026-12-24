@@ -580,6 +580,9 @@ class Files(unittest.TestCase):
     def test_only_the_pipeline_can_write_images(self):
         self.assertEqual(sorted(name for name, text in self.workflows.items() if "packages: write" in text), ["rebuild-image.yml", "release.yml"])
 
+    def test_a_monthly_build_repairs_what_is_in_eugens_image(self):
+        self.assertRegex((ROOT / "Dockerfile").read_text(), r"apt-get update \\\n && \S* ?apt-get upgrade -y")
+
     def test_schedules_are_kept_alive(self):
         """GitHub turns a schedule off after 60 quiet days. The daily run turns every one of them on again."""
         daily = self.workflows["rebuild-image.yml"]
