@@ -182,7 +182,7 @@ def ui_mod_update(rig):
 
 @check("ui-against-ai", "Players vs AI set up in the browser with a deck: the real game server fills the lobby with computer players on the other side", BOTH)
 def ui_against_ai(rig):
-    deck = json.loads(rig.sh("cat /server/settings/params_for_ai.json"))["1"][0]["deckContent"]  # Eugen's sample, from the image
+    deck = json.loads(rig.sh("cat /server/warhost/sample_decks.json"))["1"][0]["deckContent"]  # Eugen's sample, from the image
     server = rig.server().start().ready()
     browse(rig, server, "against-ai", deck=deck)
     loaded = server.loaded()
