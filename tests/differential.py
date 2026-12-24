@@ -129,7 +129,13 @@ UPSTREAM = r"""#!/bin/sh
   printf 'argument %s\n' "$@"
   tr '\0' '\n' < /proc/$$/environ | grep -v -e '^_=' -e '^SHLVL=' | sort
   # Read without starting a program, because sh blocks every signal while it starts one.
-  while read -r what rest; do case $what in SigIgn:|SigBlk:) echo "$what $rest" ;; esac; done < /proc/$$/status
+  # The file is made anew for every read, so a number above that grows by one digit can swallow a line. Then it looks again.
+  for try in 1 2 3 4 5 6 7 8 9; do
+    blocked= ignored=
+    while read -r what rest; do case $what${#rest} in SigBlk:16) blocked=$rest ;; SigIgn:16) ignored=$rest ;; esac; done < /proc/$$/status
+    [ -z "$blocked" ] || [ -z "$ignored" ] || break
+  done
+  printf 'SigBlk: %s\nSigIgn: %s\n' "$blocked" "$ignored"
   printf 'umask %s\nfolder %s\ninput %s\n' "$(umask)" "$(readlink /proc/$$/cwd)" "$(readlink /proc/$$/fd/0)"
   read -r pid name state parent group session rest < /proc/$$/stat
   [ "$pid" = "$session" ] && [ "$pid" = "$group" ] && echo 'a session of its own'
