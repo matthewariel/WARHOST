@@ -39,7 +39,7 @@ BUGS = [
     ("mods-stay-behind", "Every number in ModList counts as typed by the owner, so no mod is ever followed, as in v1.20",
      "/server/warhost/mods.py", "if number and (number != saved.version or saved.mark == \"pin\"):", "if number:",
      ("mods-follow-steam",)),
-    ("one-wait-per-mod", "Every new mod waits again for a Steam that hangs",
+    ("waits-twice", "The time spent waiting for a Steam that hangs is not counted, so one start waits for it twice",
      "/server/warhost/steam.py", "        if status != 0:\n            self.left -= time.monotonic() - begin", "        if False:\n            pass",
      ("new-mods-steam-hangs",)),
     ("dead-server-is-silent", "The log says nothing about a game process that died",

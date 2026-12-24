@@ -44,7 +44,7 @@ These checks report `known`. They turn red when the fault is gone, so the fix ha
 
 ## Does it catch real bugs
 
-Run on 2026-12-23. Each line is a check that turned red, and why.
+The released images were run on 2026-12-23, the ones broken on purpose on 2026-12-24 with the Python start code. Each line is a check that turned red, and why.
 
 | Image | What is wrong with it | Caught by |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ Run on 2026-12-23. Each line is a check that turned red, and why.
 | broken on purpose | The map lists do not scroll | `ui-lists` |
 | broken on purpose | A start that waits for Steam does not notice a stop | `stop-while-steam-hangs`: killed after 10 seconds |
 | broken on purpose | Every number in `ModList` counts as typed, as in v1.20 | `mods-follow-steam` |
-| broken on purpose | Every new mod waits again for a Steam that hangs | `new-mods-steam-hangs` |
+| broken on purpose | The time spent waiting for a Steam that hangs is not counted, so one start waits for it twice | `new-mods-steam-hangs` |
 | broken on purpose | The log says nothing about a game process that died | `game-dies` |
 
 `python3 tests/lab/prove.py --image REF` breaks copies of the image in those ten ways again and fails when the lab misses one. Run it after changing a check.
