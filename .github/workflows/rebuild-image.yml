@@ -1,126 +1,242 @@
+# From a push, or from a new image of Eugen, to :dev and :latest. docs/RELEASING.md explains it with a table of all cases.
+#
+#   plan -> build (into the registry, without a name) -> the test lab on exactly that image -> the names move
+#
+# A push to dev gives :dev. A push to main gives a release, when something changed that a host runs or sees in Unraid.
+# When a step fails, :dev and :latest stay where they are.
 name: Rebuild WARHOST image
 
 on:
-  schedule:
-    # Daily check. A successful Eugen image publish changes the digest and triggers a rebuild.
-    - cron: "17 6 * * *"
-  workflow_dispatch:
-    inputs:
-      force:
-        description: Rebuild even when Eugen's image digest is unchanged
-        type: boolean
-        default: false
   push:
     branches:
       - main
       - dev
-    paths:
-      - Dockerfile
-      - entrypoint-unraid.sh
-      - .github/workflows/rebuild-image.yml
-      - warhost/**
-      - webui/**
+  schedule:
+    # Has Eugen published a new image?
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even when nothing changed, with the newest Debian packages
+        type: boolean
+        default: false
+      daily:
+        description: Do what the daily run does (it sets this for dev)
+        type: boolean
+        default: false
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
+
+# One run after the other on each branch. `max` keeps all that wait: by default the daily run would push out a waiting release.
+concurrency:
+  group: image-${{ github.ref_name }}
+  cancel-in-progress: false
+  queue: max
 
 jobs:
-  rebuild:
-    # A manual run on any other branch would publish that branch as :latest.
-    if: github.event_name == 'schedule' || github.ref_name == 'main' || github.ref_name == 'dev'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # A schedule only fires on the default branch, so it checks both images.
-        # A push or a manual run builds the branch it ran on.
-        branch: ${{ fromJSON(github.event_name == 'schedule' && '["main","dev"]' || format('["{0}"]', github.ref_name)) }}
-    concurrency:
-      group: rebuild-warhost-image-${{ matrix.branch }}
-      cancel-in-progress: false
+  plan:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      image: ${{ steps.plan.outputs.image }}
+      channel: ${{ steps.plan.outputs.channel }}
+      build: ${{ steps.plan.outputs.build }}
+      because: ${{ steps.plan.outputs.because }}
+      commit: ${{ steps.plan.outputs.commit }}
+      lab_commit: ${{ steps.plan.outputs.lab_commit }}
+      version: ${{ steps.plan.outputs.version }}
+      release: ${{ steps.plan.outputs.release }}
+      lab_only: ${{ steps.plan.outputs.lab_only }}
+      upstream: ${{ steps.plan.outputs.upstream }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ matrix.branch }}
-          # The tags, for the version number.
-          fetch-depth: 0
-
-      - name: Test settings entrypoint
-        run: |
-          python3 tests/lobby_test.py
-          python3 tests/engine_test.py
-          python3 tests/start_code_test.py
-          sh tests/entrypoint_test.sh
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Read Eugen image digest
-        id: upstream
-        run: |
-          digest="$(python3 scripts/upstream_digest.py)"
-          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
-
-      - name: Decide whether to build
+          persist-credentials: false
+          fetch-depth: 0  # all commits and tags, to find what changed and the next number
+      - name: Decide what there is to do
         id: plan
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/warhost:${{ matrix.branch == 'dev' && 'dev' || 'latest' }}
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_FORCE: ${{ inputs.force }}
-          UPSTREAM: ${{ steps.upstream.outputs.digest }}
-        run: |
-          set -eu
-          force=false
-          if [ "$EVENT_NAME" = "push" ] || [ "${INPUT_FORCE:-}" = "true" ]; then
-            force=true
-          fi
-          current=""
-          if [ "$force" = "false" ] && docker pull "$IMAGE"; then
-            current="$(docker image inspect --format '{{ index .Config.Labels "warno.upstream.digest" }}' "$IMAGE")"
-          fi
-          if [ "$force" = "false" ] && [ "$current" = "$UPSTREAM" ]; then
-            echo "Eugen image digest is unchanged. Skipping build."
-            echo "build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Build required. Upstream digest ${UPSTREAM}."
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
+          IMAGE: ghcr.io/${{ github.repository_owner }}/warhost
+          BRANCH: ${{ github.ref_name }}
+          EVENT: ${{ (github.event_name == 'schedule' || inputs.daily) && 'daily' || github.event_name == 'push' && 'push' || 'manual' }}
+          BEFORE: ${{ github.event.before }}
+          FORCE: ${{ inputs.force }}
+        run: python3 scripts/pipeline/plan.py
 
-      # The same number as release.yml gives this commit. The dev image is what the next release may become.
-      - name: Name this version
-        if: steps.plan.outputs.build == 'true'
-        id: version
-        env:
-          SUFFIX: ${{ matrix.branch == 'dev' && '-dev' || '' }}
-        run: |
-          set -eu
-          points="$(git tag --points-at HEAD)"
-          # Tags are one per line. Word splitting is the argument list.
-          # shellcheck disable=SC2086
-          version="$(python3 scripts/next_version.py --points-at $points)"
-          echo "version=${version}${SUFFIX}" >> "$GITHUB_OUTPUT"
+  # The daily run builds code that has been through this already.
+  checks:
+    if: github.event_name != 'schedule' && !inputs.daily
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check-repo.yml
 
-      - name: Set up Buildx
-        if: steps.plan.outputs.build == 'true'
-        uses: docker/setup-buildx-action@v4
-
-      - name: Build and push
-        if: steps.plan.outputs.build == 'true'
-        uses: docker/build-push-action@v7
+  build:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write  # the image without a name
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      tested: ${{ steps.build.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          context: .
-          push: true
-          platforms: linux/amd64
-          provenance: false
-          sbom: false
-          tags: ghcr.io/${{ github.repository_owner }}/warhost:${{ matrix.branch == 'dev' && 'dev' || 'latest' }}
-          build-args: |
-            UPSTREAM_DIGEST=${{ steps.upstream.outputs.digest }}
-            WARHOST_VERSION=${{ steps.version.outputs.version }}
+          persist-credentials: false
+      - name: The files that go into the image
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.commit }}
+          path: product
+      - name: Sign in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build
+        id: build
+        env:
+          IMAGE: ${{ needs.plan.outputs.image }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          UPSTREAM: ${{ needs.plan.outputs.upstream }}
+          FRESH: ${{ inputs.force }}
+        run: |
+          docker buildx create --name warhost --driver docker-container --use
+          sh scripts/pipeline/build.sh product
+
+  lab:
+    needs: [plan, build]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lab.yml
+    with:
+      image: ${{ needs.build.outputs.tested }}
+      commit: ${{ needs.plan.outputs.lab_commit }}
+
+  # The tests changed and the image did not.
+  lab-only:
+    needs: plan
+    if: needs.plan.outputs.lab_only == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lab.yml
+
+  # :dev, or :latest with the same number on a new image of Eugen.
+  publish:
+    needs: [plan, checks, build, lab]
+    if: >-
+      !cancelled() && needs.lab.result == 'success' && needs.plan.outputs.release != 'true'
+      && (needs.checks.result == 'success' || needs.checks.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write  # moves the names
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # to see which of two commits is the older one
+      - name: Sign in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Move the names to the tested image
+        env:
+          IMAGE: ${{ needs.plan.outputs.image }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/pipeline/publish.py
+
+  # A release: the page on GitHub and the image together.
+  release:
+    needs: [plan, checks, build, lab]
+    if: >-
+      !cancelled() && needs.lab.result == 'success' && needs.plan.outputs.release == 'true'
+      && needs.checks.result == 'success'
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/release.yml
+    with:
+      image: ${{ needs.plan.outputs.image }}
+      digest: ${{ needs.build.outputs.digest }}
+      commit: ${{ needs.plan.outputs.commit }}
+      version: ${{ needs.plan.outputs.version }}
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+
+  demo:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+
+  # One issue for as long as Eugen's new image does not work here.
+  tell:
+    needs: [plan, build, lab, publish]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.daily)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CHANNEL: ${{ needs.plan.outputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The reports of the test lab
+        if: needs.lab.result == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: lab-*
+          path: reports
+      - name: Open the issue, or bring it up to date
+        if: needs.build.result == 'failure' || needs.lab.result == 'failure'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          STAGE: ${{ needs.build.result == 'failure' && 'build' || 'tests' }}
+          UPSTREAM: ${{ needs.plan.outputs.upstream }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p reports
+          python3 scripts/pipeline/eugen_issue.py broken reports
+      - name: Close the issue
+        if: needs.publish.result == 'success' || needs.plan.outputs.build != 'true'
+        run: python3 scripts/pipeline/eugen_issue.py works
+
+  # A schedule only starts on main, so main starts the daily run of dev. And GitHub turns a schedule off when nobody has
+  # worked in the repository for 60 days. Turning it on again every day starts that count anew.
+  every-day:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Stay switched on
+        run: gh api --method PUT "repos/${GH_REPO}/actions/workflows/rebuild-image.yml/enable"
+      - name: The same for dev
+        if: "!cancelled()"
+        run: gh workflow run rebuild-image.yml --ref dev -f daily=true

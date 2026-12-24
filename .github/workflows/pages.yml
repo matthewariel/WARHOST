@@ -1,0 +1,62 @@
+# The demo of the page on GitHub Pages: files only, no server behind it. It always shows the newest release.
+#   with a release: rebuild-image.yml calls this last, once :latest is that release.
+#   by hand (Actions > Demo > Run workflow): the newest release once more.
+# It does nothing while Pages is off. To turn it on: Settings > Pages > Source: GitHub Actions, then run it by hand once.
+name: Demo
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: demo
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.repository.has_pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.build.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # all tags
+      - name: Build the demo of the newest release
+        id: build
+        env:
+          OUT: ${{ runner.temp }}/demo
+        run: |
+          newest="$(python3 scripts/next_version.py --latest)"
+          git checkout --quiet "$newest" --
+          if [ ! -f scripts/build_demo.py ]; then
+            echo "::notice::$newest has no demo yet."
+            exit 0
+          fi
+          python3 scripts/build_demo.py "$OUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        if: steps.build.outputs.ready == 'true'
+        with:
+          path: ${{ runner.temp }}/demo
+
+  publish:
+    needs: build
+    if: needs.build.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write     # publish the site
+      id-token: write  # GitHub Pages checks with it where the site comes from
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
+        id: deploy

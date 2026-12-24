@@ -1,132 +1,60 @@
-name: Tag WARHOST release
+# The last step of rebuild-image.yml for a release: the page on GitHub, the image as 1.30 and 1.30-20261224, and :latest.
+# It starts only with an image that has passed the test lab. The order is in scripts/pipeline/publish.py.
+name: Publish a release
 
 on:
-  push:
-    branches:
-      - main
-    # A README or docs save does not start this job. scripts/ and .github/
-    # still do: release_scope.py diffs from the latest tag, so a notes-only
-    # commit can finish a product change that has not been tagged yet.
-    paths-ignore:
-      - README.md
-      - docs/**
-      - CLAUDE.md
-      - .cursor/**
-      - .claude/**
-      - ca_profile.xml
-      - icon.png
-      - samples/**
-      - tests/**
-      - webui/test_page.sh
-      - webui/make_catalog.py
-      - webui/previews/**
-      - webui/run/**
+  workflow_call:
+    inputs:
+      image:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
+      commit:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+    secrets:
+      RELEASE_TOKEN:
+        required: false
+    outputs:
+      published:
+        description: "true when :latest is this image now"
+        value: ${{ jobs.release.outputs.published }}
 
-permissions:
-  contents: write
-
-concurrency:
-  group: tag-warhost-release
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: write  # the tag and the release
+      packages: write  # the names of the image
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      # Keeps its sign-in: the tag is pushed with it, and that starts no other workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
-          fetch-tags: true
-
-      - name: Decide whether to release
-        id: scope
-        run: |
-          set -eu
-          scope="$(python3 scripts/release_scope.py)"
-          echo "scope=${scope}" >> "$GITHUB_OUTPUT"
-          if [ "$scope" = "skip" ]; then
-            echo "No release. This push does not change the server, the Unraid template, the WebUI, or the image."
-          elif [ "$scope" != "release" ]; then
-            echo "release_scope.py printed ${scope}" >&2
-            exit 1
-          fi
-
-      - name: Decide version
-        if: steps.scope.outputs.scope == 'release'
-        id: version
-        run: |
-          set -eu
-          points="$(git tag --points-at "$GITHUB_SHA")"
-          if [ -n "$points" ]; then
-            # Tags are one per line. Word splitting is the argument list.
-            # shellcheck disable=SC2086
-            version="$(python3 scripts/next_version.py --points-at $points)"
-          else
-            version="$(python3 scripts/next_version.py)"
-          fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
-
-      # gh uses RELEASE_TOKEN, so the Releases page names that account. Without
-      # the secret the workflow token publishes, so a release is never lost.
-      # git push keeps the checkout credential. Events from that credential
-      # do not start another workflow run.
-      - name: Tag and publish GitHub Release
-        if: steps.scope.outputs.scope == 'release'
+      - name: Sign in to ghcr.io
         env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # With RELEASE_TOKEN the Releases page names the owner. Without it the workflow's own token publishes.
+      - name: Publish the release and its image
+        id: publish
+        env:
+          IMAGE: ${{ inputs.image }}
+          CHANNEL: latest
+          DIGEST: ${{ inputs.digest }}
+          COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
+          RELEASE: "true"
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           OWN_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          set -eu
-          notes="${RUNNER_TEMP:-/tmp}/warhost-release-notes.txt"
-          err="${RUNNER_TEMP:-/tmp}/warhost-release-notes.err"
-          if ! python3 scripts/release_notes.py --tag "${TAG}" --to "${GITHUB_SHA}" >"${notes}" 2>"${err}"; then
-            detail=$(cat "${err}")
-            echo "::error title=Missing release summary::${detail}"
-            echo "${detail}" >&2
-            exit 1
-          fi
-          if [ "${OWN_TOKEN}" = "true" ]; then
-            if ! publisher_line="$(gh api user --jq '[.login, (.id|tostring)] | @tsv')"; then
-              echo "::error title=RELEASE_TOKEN was rejected::The secret did not authenticate."
-              exit 1
-            fi
-            publisher="${publisher_line%%$'\t'*}"
-            publisher_id="${publisher_line#*$'\t'}"
-            case "${publisher_id}" in
-              ''|*[!0-9]*)
-                echo "::error title=Release token is not matthewariel::RELEASE_TOKEN authenticated as ${publisher:-unknown}."
-                exit 1
-                ;;
-            esac
-            if [ "${publisher}" != "matthewariel" ]; then
-              echo "::error title=Release token is not matthewariel::RELEASE_TOKEN authenticated as ${publisher}."
-              exit 1
-            fi
-          else
-            echo "::warning title=RELEASE_TOKEN is not set::${TAG} is published with the workflow's own token, so the Releases page names github-actions. Add the secret to publish as matthewariel."
-            publisher="github-actions[bot]"
-            publisher_id="41898282"
-          fi
-          echo "Publishing ${TAG} as ${publisher}."
-          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-            existing="$(git rev-parse "${TAG}^{}")"
-            if [ "$existing" != "$GITHUB_SHA" ]; then
-              echo "Tag ${TAG} already points at ${existing}." >&2
-              exit 1
-            fi
-            echo "Tag ${TAG} already points at this commit."
-          else
-            git -c user.name="${publisher}" \
-              -c user.email="${publisher_id}+${publisher}@users.noreply.github.com" \
-              tag -a "${TAG}" -m "WARHOST ${TAG}"
-            git push origin "refs/tags/${TAG}"
-          fi
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            echo "Release ${TAG} already exists."
-          else
-            gh release create "${TAG}" --title "${TAG}" --notes-file "${notes}" --target "${GITHUB_SHA}"
-          fi
+        run: python3 scripts/pipeline/publish.py

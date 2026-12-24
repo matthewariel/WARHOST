@@ -1,49 +1,72 @@
-# The test lab (docs/TESTING.md): builds the image from this commit and runs the real game
-# server, offline, through everything a server owner does, the page in a browser included.
-# Nothing is published here, and no Eugen login exists here: the server gets the placeholders.
+# The test lab (docs/TESTING.md): the real game server, offline, through everything a server owner does.
+# Called by rebuild-image.yml with the image that is about to be published. On pull requests and work branches it builds
+# the image itself. Nothing is published here, and no Eugen login exists here: the server gets the placeholders.
 name: Test lab
 
 on:
   pull_request:
   push:
-    # Work branches. rebuild-image.yml and release.yml look after main.
     branches-ignore:
       - main
+      - dev
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      image:
+        description: The image to test, as name@digest. Empty builds one from the commit
+        type: string
+        default: ""
+      commit:
+        description: The commit whose tests are used. Empty is the commit of this run
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
-concurrency:
-  group: test-lab-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
+  # In four parts beside each other. All of them have to pass.
   lab:
+    name: lab ${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    concurrency:
+      # Only the newest push of a work branch matters. A run that publishes is never stopped.
+      group: test-lab-${{ inputs.image || inputs.commit || github.ref }}-${{ matrix.part }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false  # the report shall name everything that broke
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
 
       - name: Build the image from this commit
+        if: inputs.image == ''
         run: |
-          docker pull -q eugensystems/warno:latest
-          upstream="$(docker image inspect --format '{{index .RepoDigests 0}}' eugensystems/warno:latest)"
+          upstream="$(python3 scripts/upstream_digest.py)"
           docker build --tag warhost-lab:ci \
-            --build-arg "UPSTREAM_DIGEST=${upstream#*@}" --build-arg WARHOST_VERSION=lab \
-            --label "org.opencontainers.image.revision=${GITHUB_SHA}" .
+            --build-arg "UPSTREAM_DIGEST=${upstream}" --build-arg WARHOST_VERSION=lab \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
 
       - name: Install the pinned browser
+        env:
+          PART: ${{ matrix.part }}/4
         run: |
-          npm ci --prefix tests/ui --ignore-scripts --no-audit --no-fund
-          cd tests/ui
-          npx --no-install playwright install --with-deps --only-shell chromium
+          if [ "$(python3 tests/lab/run.py --suite release --part "$PART" --needs-browser)" = yes ]; then
+            npm ci --prefix tests/ui --ignore-scripts --no-audit --no-fund
+            cd tests/ui
+            npx --no-install playwright install --with-deps --only-shell chromium
+          fi
 
       - name: Run the release suite
-        run: sh scripts/lab.sh --image warhost-lab:ci --suite release
+        env:
+          IMAGE: ${{ inputs.image || 'warhost-lab:ci' }}
+          PART: ${{ matrix.part }}/4
+        run: sh scripts/lab.sh --image "$IMAGE" --suite release --part "$PART"
 
       - name: Show the report
         if: always()
@@ -53,7 +76,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: lab-${{ github.sha }}
+          name: lab-${{ matrix.part }}
           path: build/lab/
           if-no-files-found: error
           retention-days: 30
+          overwrite: true

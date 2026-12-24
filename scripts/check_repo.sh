@@ -150,8 +150,8 @@ if template is not None:
 
 workflow_text = (root / ".github/workflows/rebuild-image.yml").read_text()
 owner_image = "ghcr.io/${{ github.repository_owner }}/warhost"
-if workflow_text.count(owner_image) != 2:
-    fail("rebuild-image.yml must tag ghcr.io/${{ github.repository_owner }}/warhost in the pull and the push")
+if workflow_text.count(owner_image) != 1:
+    fail("rebuild-image.yml must name ghcr.io/${{ github.repository_owner }}/warhost once, for the plan")
 if "suchamoneypit" in workflow_text or "ghcr.io/matthewariel/" in workflow_text:
     fail("rebuild-image.yml must not hardcode the image owner")
 for relative in ("templates/warhost.xml", "Dockerfile", "ca_profile.xml", "CLAUDE.md"):
@@ -179,22 +179,14 @@ unpack_at = dockerfile_text.find("python3 -m zipfile")
 if install_at < 0 or unpack_at < 0 or "python3" not in dockerfile_text[install_at:unpack_at]:
     fail("Dockerfile must install python3 before unpacking DepotDownloader; Eugen's image does not include it")
 
-# A file that is copied into the image but missing in one of these two lists would never reach anybody.
+# A file that is copied into the image but does not count as part of it would never reach anybody.
 sys.path.insert(0, str(root / "scripts"))
 sys.dont_write_bytecode = True
 import release_scope
 
-built_from = re.search(r"\n    paths:\n((?:      - .*\n)+)", workflow_text)
-built_from = [line.strip()[2:] for line in built_from[1].splitlines()] if built_from else []
 for source in re.findall(r"^COPY (?!--)(\S+) ", dockerfile_text, re.M):
-    if (root / source).is_dir():
-        listed, sample = f"{source}/**", f"{source}/any.py"
-    else:
-        listed = sample = source
-    if listed not in built_from:
-        fail(f"rebuild-image.yml does not build when {source} changes")
-    if not release_scope.is_worthy(sample):
-        fail(f"scripts/release_scope.py does not count {source} as part of the product")
+    if not release_scope.in_image(f"{source}/any.py" if (root / source).is_dir() else source):
+        fail(f"scripts/release_scope.py does not count {source} as part of the image")
 
 allowed_keys = {
     "YOUR_EUGEN_DEDICATED_KEY_HERE",
@@ -369,6 +361,7 @@ for module in warhost/*.py webui/*.py tests/*.py; do
 done
 sh -n moved/moved.sh
 sh -n scripts/lab.sh
+sh -n scripts/pipeline/build.sh
 for script in tests/lab/fakes/wget tests/lab/fakes/DepotDownloader tests/lab/fakes/entrypoint2.sh; do
   sh -n "$script"
 done
@@ -425,14 +418,6 @@ echo "version numbering ok"
 python3 scripts/list_workshop_mods.py --self-test
 python3 scripts/release_notes.py --self-test
 python3 scripts/release_scope.py --self-test
-if ! grep -q 'scripts/release_scope.py' .github/workflows/release.yml; then
-  echo "release workflow does not consult release_scope.py" >&2
-  exit 1
-fi
-if ! grep -q 'paths-ignore:' .github/workflows/release.yml || ! grep -q 'README.md' .github/workflows/release.yml; then
-  echo "release workflow no longer ignores a README-only push" >&2
-  exit 1
-fi
 if ! grep -q 'scripts/release_scope.py --publish' .claude/skills/publish/SKILL.md; then
   echo "publish skill does not ask whether the push will tag" >&2
   exit 1
@@ -445,20 +430,14 @@ if ! grep -q 'secrets.RELEASE_TOKEN' .github/workflows/release.yml; then
   echo "release workflow does not publish with RELEASE_TOKEN" >&2
   exit 1
 fi
-if grep -q 'secrets.GITHUB_TOKEN' .github/workflows/release.yml; then
-  echo "release workflow still authenticates gh with the workflow token" >&2
-  exit 1
-fi
-if ! grep -q '!= "matthewariel"' .github/workflows/release.yml; then
-  echo "release workflow does not require the matthewariel account" >&2
-  exit 1
-fi
 if ! grep -q 'RELEASE_TOKEN' .claude/skills/publish/SKILL.md; then
   echo "publish skill does not name the RELEASE_TOKEN secret" >&2
   exit 1
 fi
 python3 scripts/extract_map_previews.py --self-test
 
+# What a push, a release, and the daily run do with the image. Nothing outside a temporary folder is touched.
+python3 tests/pipeline_test.py
 python3 tests/lobby_test.py
 python3 tests/engine_test.py
 sh tests/entrypoint_test.sh
