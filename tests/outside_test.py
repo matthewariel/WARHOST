@@ -553,6 +553,17 @@ class Lists(World):
         self.assertEqual(len(notes["by_hand"]), 2)  # the one that does not say its size, and the odd one
         self.assertIn(f"({len(PACK.setups)} scenario IDs)", (self.dev / "README.md").read_text())
 
+    def test_a_new_row_looks_like_the_others_in_its_table(self):
+        sizes = {pack["modList"].split("/")[0]: [entry["size"] for entry in pack["scenarios"]] for pack in json.loads((ROOT / "webui/scenarios.json").read_text())["groups"]}
+        for mod in PACKS:
+            self.add("_9x9_Moon_3v3_DEST", mod)
+        self.refresh()
+        for pack in json.loads((self.dev / "webui/scenarios.json").read_text())["groups"]:
+            for entry in pack["scenarios"]:
+                if entry["id"] == "_9x9_Moon_3v3_DEST":
+                    in_words = any("Conquest" in size for size in sizes[pack["modList"].split("/")[0]])
+                    self.assertEqual((entry["size"], entry["name"]), ("3v3 Destruction" if in_words else "3v3", "Moon"), pack["name"])
+
     def test_a_pack_that_changed_completely_is_left_for_a_person(self):
         self.steam["mods"][PACK.id]["files"] = ["Scenarios/_9x9_Moon_2v2_CONQ_Details.dat"]
         notes, _ = self.refresh()
@@ -708,7 +719,7 @@ class Files(unittest.TestCase):
 
     def test_the_image_that_is_out_decides_which_tests_fit(self):
         image = lambda commit: mock.patch.object(released, "look", lambda name: released.plan.look and mock.Mock(commit=commit, version="1.30", created="2026-12-24", digest="sha256:1"))
-        with mock.patch.dict(os.environ, {"IMAGE": "ghcr.io/somebody/warhost"}), mock.patch.object(released, "git", lambda *_: "head"):
+        with mock.patch.dict(os.environ, {"IMAGE": "ghcr.io/somebody/warhost", "GITHUB_OUTPUT": "", "GITHUB_STEP_SUMMARY": ""}), mock.patch.object(released, "git", lambda *_: "head"):
             for same, commit in ((True, "head"), (False, "abc")):
                 with image("abc"), mock.patch.object(released.plan, "same_image", lambda *_: same):
                     self.assertIn(f"commit={commit}\n", quietly(released.from_environment)[1])

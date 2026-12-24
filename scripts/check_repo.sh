@@ -453,9 +453,8 @@ if ! grep -q 'RELEASE_TOKEN' .claude/skills/publish/SKILL.md; then
 fi
 
 # What a push, a release, and the daily run do with the image. Nothing outside a temporary folder is touched.
-python3 tests/pipeline_test.py
-# The weekly look at Steam and the rest, without them.
-python3 -B tests/outside_test.py
+# And the weekly look at Steam and the rest, without them.
+python3 scripts/run_together.py 'python3 tests/pipeline_test.py' 'python3 -B tests/outside_test.py'
 python3 tests/lobby_test.py
 python3 tests/engine_test.py
 # These four take about a minute each and spend most of it waiting, so they run at the same time.

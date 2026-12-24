@@ -2,7 +2,7 @@
 
 | Command | What it uses | Time |
 | --- | --- | --- |
-| `sh scripts/check_repo.sh` | the files, PID 1, the page's backend, the pipeline, and the weekly look against fakes. No Docker, no browser | 1.5 minutes, about 2 on a busy machine |
+| `sh scripts/check_repo.sh` | the files, PID 1, the page's backend, the pipeline, and the weekly look against fakes. No Docker, no browser | 1.5 minutes, about 3 on a busy machine |
 | `sh scripts/check_page.sh` | the page in a real browser against made-up servers. No Docker | 2 minutes, with `all` about 7 more |
 | `node tests/demo_page_test.mjs` | the demo for GitHub Pages, in a real browser | 3 minutes |
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
