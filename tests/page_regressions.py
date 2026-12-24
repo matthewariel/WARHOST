@@ -140,6 +140,15 @@ class Regressions(unittest.TestCase):
             self.assertEqual(page.call(page.form(serverName=name))[0], 400, name)
         self.assertEqual(page.file.read_bytes(), before)
 
+    def test_a_name_that_already_works_can_be_saved_again(self):
+        # v1.21 saved a name that starts with a quote, and the game server runs with it.
+        page = self.open(LOBBY.format(mods="3705706772/14").replace("Test lobby", '"Best" Server'))
+        name = page.call()[1]["serverName"]
+        self.assertEqual(name, '"Best" Server')
+        self.assertEqual(page.call(page.form(serverName=name, initMoney=1500))[0], 200)
+        self.assertIn('ServerName = "Best" Server\n', page.file.read_text())
+        self.assertEqual(page.call(page.form(serverName='"Other" Server'))[0], 400)
+
     def test_a_tab_in_the_server_name_is_still_fine(self):
         page = self.open(LOBBY.format(mods="3705706772/14"))
         self.assertEqual(page.call(page.form(serverName="a\tb"))[0], 200)

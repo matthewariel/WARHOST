@@ -123,8 +123,8 @@ WRITTEN = {
         "- The map list has the Tropic Storm maps: 151 base-game scenarios. The Destruction scenarios added on 2026-12-14 come in a later version."
     ),
     "v1.22": (
-        "- A server name with [ or ], such as [EU] Friday Night, no longer stops the server. Eugen's server cannot read such a name without quotes, so the container stopped, and the WebUI with it. If yours is stuck that way, updating fixes it on the next start, unless Write Config From Form is off.\n"
-        "- A name with ; is no longer cut off at that character once you save it in the WebUI. A name with = works too.\n"
+        "- A server name with [ or ], such as [EU] Friday Night, no longer stops the server. Eugen's server cannot read such a name without quotes, so the container stopped, and the WebUI with it. If yours is stuck that way, updating fixes it on the next start. Two cases need the ServerName line in variables.ini corrected by hand: Write Config From Form is off, or the name also has a double quote.\n"
+        "- A name with ; is no longer cut off at that character once you press Save in the WebUI and then restart. A name with = works too.\n"
         "- Switching on a mod from the WebUI's lists while Steam cannot be reached no longer stops the container. It starts on the version the image knows and checks again on the next start.\n"
         "- The list of modded maps can be scrolled on laptop screens."
     ),

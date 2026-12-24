@@ -113,14 +113,15 @@ def quoted_name(text):
     return f'"{text}"' if any(char in "[]=;" for char in text) else text
 
 
-def _server_name(value):
+def _server_name(value, stored=""):
     # = is only a problem without quotes, and quoted_name adds them.
     text = _require_text(value, "Server name", 64, allow="=").strip()
     if not text:
         raise LobbyError("Server name is empty.")
     # The server reads a double quote inside a plain name, but not at the
-    # start of one, and not inside a name that needs quotes itself.
-    if '"' in text and (text[0] == '"' or quoted_name(text) != text):
+    # start of one, and not inside a name that needs quotes itself. A name that
+    # is in the file already and starts with one stays saveable.
+    if '"' in text and ((text[0] == '"' and text != stored) or quoted_name(text) != text):
         raise LobbyError('Server name cannot start with ", or have " together with [ ] = or ;.')
     return text
 
@@ -413,7 +414,7 @@ def _base_save(payload, existing, catalog):
     if known is None and scenario_id != values.get("Map"):
         raise LobbyError("Map must be a scenario ID from the list.")
 
-    server_name = _server_name(payload.get("serverName"))
+    server_name = _server_name(payload.get("serverName"), values.get("ServerName", ""))
     game_type = _keep_current(payload.get("gameType"), _current_int(values, "GameType"), MENU_GAME_TYPE)
     combat = _canonical_number(payload.get("combatRule"), 1, 2)
     if combat not in (1, 2):
