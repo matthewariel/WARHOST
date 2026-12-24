@@ -83,6 +83,12 @@ def players_vs_ai(rig):
 def idle_cost(rig):
     server = rig.server().start().ready()
     measure(rig, [server])
+    took = []
+    for _ in range(50):
+        begin = time.monotonic()
+        server.page.state()
+        took.append(time.monotonic() - begin)
+    rig.number("state on the page, middle of 50", 1000 * sorted(took)[25], "ms")
 
 
 def measure(rig, servers, seconds=20):

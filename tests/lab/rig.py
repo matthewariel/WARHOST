@@ -209,7 +209,7 @@ class Server:
                *[part for key, value in env.items() for part in ("-e", f"{key}={value}")], self.image)
         self.lobbies = 0
         client = page.Page if self.image == self.rig.image else page.OldPage
-        self.page = client(f"http://{self.rig.ip}:{self.web_port}", self.web_port, self.page.cookie if self.page and client is page.Page else "")
+        self.page = client(f"http://{self.rig.ip}:{self.web_port}", self.web_port, self.page.cookie if self.page else "")
         return self
 
     def replace(self, image=None):

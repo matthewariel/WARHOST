@@ -120,7 +120,7 @@ class OldPage:
     """The page of the release that the upgrade checks start from, v1.20. It has one address for everything and asks before a restart."""
 
     def __init__(self, base, port, cookie=""):
-        self.base = base
+        self.base, self.cookie = base, ""
 
     def answers(self):
         return http(self.base + "/")[0] == 200
