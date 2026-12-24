@@ -74,7 +74,7 @@ groups.looks = async () => {
     for (const light of ["dark", "light"]) {
       const low = [], bad = [], wide = [], best = { text: 99, edge: 99, symbol: 99, zone: 99 };
       for (const screen of ["desk", "phone"]) {
-        const host = await machine({ states: ["lobby", "match", "crashed", "off", "stopped"], password: "secret", step: 60 });
+        const host = await machine({ states: ["lobby", "match", "crashed", "stopped", "stopped"], password: "secret", step: 60 });
         const page = await open(host, screen, { look: { palette, light }, ready: "#gate:not([hidden])" });
         const measure = async (view, colours = false) => {
           await page.waitForTimeout(60);
@@ -91,7 +91,9 @@ groups.looks = async () => {
         await page.keyboard.press("Enter");
         await isRead(page);
         await page.waitForTimeout(400);
+        await page.waitForSelector(`#srv-${OWN + 3}`);
         await measure("lobby", true);
+        await host.tell({ server: 3, page: "off" }); // looked at below, once the page has noticed
         await pick(page, "_3x3_WFuldaMalkes_3v3_CONQ");
         await page.waitForTimeout(300);
         await measure("picked map");
@@ -109,8 +111,9 @@ groups.looks = async () => {
         await page.click("#look-open");
         await measure("appearance");
         await page.keyboard.press("Escape");
+        await host.tell({ server: 1, state: "match", players: 4 });
         await go(1);
-        await until(page, "#srv-state", /In a match/);
+        await until(page, "#srv-seats", /4 of 4/);
         await click(page, "#tab-maps");
         await page.evaluate(() => scrollTo(0, 0));
         await page.click("#go-big");
@@ -340,6 +343,20 @@ groups.trouble = async () => {
   }
 
   await click(page, `#srv-${OWN}`);
+  await until(page, "#srv-seats", /2 of 6 players/);
+  let release;
+  const later = new Promise((resolve) => { release = resolve; });
+  await page.route("**/restart", async (route) => { await later; await route.fulfill({ status: 422, json: { ok: false, error: "Called off.", error_code: "called_off" } }); });
+  await page.click("#restart");
+  await page.click("#ask-now");
+  ok("a restart that looks its mods up for minutes: the page says so", await until(page, "#srv-state-sub", /then restarts/) && await page.locator("#restart").isDisabled());
+  await calm(page);
+  await page.click("#go-big");
+  await page.click("#ask-now");
+  release();
+  ok("and Stop calls it off", await until(page, "#srv-state", /^Stopped/) && !/did not work/.test(await text(page, "#slips")), await text(page, "#head"));
+  await page.unroute("**/restart");
+  await host.tell({ server: 0, state: "lobby", players: 2 });
   await until(page, "#srv-seats", /2 of 6 players/);
   await host.tell({ server: 0, mood: "silent" });
   ok("PID 1 is silent: after some seconds no old number is left", await until(page, "#srv-state", /No answer/, 20000) && !/\d of \d/.test(await text(page, "#head")) && /does not answer/.test(await text(page, "#slips")) && await page.locator("#go-big").count() === 0, await text(page, "#head"));
@@ -647,6 +664,7 @@ groups.browser = async () => {
 
 groups.keyboard = async () => {
   const host = await machine({ states: ["lobby", "stopped", "stopped"], step: 0.4 }), page = await open(host), at = () => page.evaluate(() => document.activeElement.id || document.activeElement.className);
+  await page.waitForSelector(`#srv-${OWN + 2}`);
   await page.focus("#look-open");
   const order = [];
   for (let i = 0; i < 8; i += 1) {
@@ -706,7 +724,7 @@ groups.wall = async () => {
     const ids = [...document.querySelectorAll("#wall [data-id]")].map((el) => el.dataset.id);
     return { misplaced, count: ids.length, different: new Set(ids).size, filter: document.querySelectorAll("#f-rule input").length };
   }, index.maps);
-  ok("every map of the lists is on the wall once, and the ones with zones come first", wall.misplaced === 0 && wall.count === wall.different && wall.count === 217, JSON.stringify(wall));
+  ok("every map of the lists is on the wall once, and the ones with real ground come first", wall.misplaced === 0 && wall.count === wall.different && wall.count === 217, JSON.stringify(wall));
   const drawn = () => page.evaluate(() => document.querySelectorAll("#wall .map:has(path)").length);
   await page.waitForTimeout(600);
   const top = await drawn();

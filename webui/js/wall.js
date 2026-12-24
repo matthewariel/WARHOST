@@ -61,15 +61,16 @@ onGround((sheet) => {
 
 // ---------- the sheets ----------
 
-// Two sketches of one map, one per rule, are the same drawing: they share one sheet with two choices. Sheets of real ground stay
-// apart, because their zones differ.
-const mateOf = (map) => sheetOf(map) ? null : mapsLikeIt(map).find((other) => other.variant === map.variant && !sheetOf(other)) || null;
+// Without zones the two rules of one map are the same drawing, so they share one sheet with two choices. Sheets with zones stay
+// apart, because the zones differ.
+const sameDrawing = (a, b) => !zoneCount(a) && !zoneCount(b) && JSON.stringify(sheetOf(a)) === JSON.stringify(sheetOf(b));
+const mateOf = (map) => mapsLikeIt(map).find((other) => other.variant === map.variant && sameDrawing(map, other)) || null;
 
 function addCard(list, map, pick) {
   const mate = mateOf(map), all = mate ? [map, mate].sort((a, b) => a.rule.localeCompare(b.rule)) : [map], real = Boolean(sheetOf(map));
   const comma = () => h("span", { class: "sr" }, ", "), choice = (one) => [ruleMark(one.rule), one.rule], stamp = h("span", { class: "stamp" }), box = h("span", { class: "m-map" }, blankSheet());
   const inside = [
-    h("span", { class: "m-top" }, h("b", {}, map.size), comma(), real ? h("span", { class: "m-rule" }, map.rule, ruleMark(map.rule)) : null, comma()),
+    h("span", { class: "m-top" }, h("b", {}, map.size), comma(), real && !mate ? h("span", { class: "m-rule" }, map.rule, ruleMark(map.rule)) : null, comma()),
     box,
     h("span", { class: "m-text" },
       h("span", { class: "m-name" }, map.name, map.variant ? h("em", {}, ", " + map.variant) : null), comma(),

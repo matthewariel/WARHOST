@@ -34,7 +34,7 @@ const newServer = (port) => ({
   shown: null, // settings a tile shows: what runs, or what is saved when nothing runs
   full: null, // the last full state
   changedAt: 0, stateAskedAt: 0, silentSince: 0, silentCode: "", // when questions were asked, to tell old answers from new ones
-  doing: null, // the command on its way: start, stop, restart, save, keep_running
+  turn: 0, doing: null, // the command on its way: start, stop, restart, save, keep_running
   startedAt: 0, pressedAt: 0,
   base: null, revision: "", draft: null, // saved settings the changes were made to, and those settings with the changes
   conflict: null, // { theirs, revision } when somebody else saved something in the meantime
@@ -237,18 +237,20 @@ export async function signOut() {
 const send = (server, name, body) => post("/api/s/" + server.port + "/" + name, body, name === "restart" ? RESTART_SECONDS : undefined);
 
 async function doing(server, what, work) {
-  if (server.doing) return false;
+  // A restart can take minutes to look its mods up, and Stop calls it off. Its own answer then means nothing any more.
+  if (server.doing && !(server.doing === "restart" && what === "stop")) return false;
+  const turn = server.turn += 1, isOver = () => server.turn !== turn;
   Object.assign(server, { doing: what, told: null });
   tell();
   try {
     await work();
-    return true;
+    return !isOver();
   } catch (trouble) {
     if (!(trouble instanceof Trouble)) throw trouble;
-    refused(server, what, trouble);
+    if (!isOver()) refused(server, what, trouble);
     return false;
   } finally {
-    server.doing = null;
+    if (!isOver()) server.doing = null;
     if (!page.signedOut) {
       tell();
       lookAtAll();
