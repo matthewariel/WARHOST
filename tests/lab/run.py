@@ -43,11 +43,12 @@ def git(*args):
 
 def image_facts(ref):
     """What exactly is being tested. An image that is not on this machine is pulled first."""
-    text = docker("image", "inspect", ref, check=False)
-    if not text.startswith("["):
+    look = ("image", "inspect", "-f", "{{json .}}", ref)
+    text = docker(*look, check=False).strip()
+    if not text.startswith("{"):
         docker("pull", "-q", ref, timeout=900)
-        text = docker("image", "inspect", ref)
-    facts = json.loads(text)[0]
+        text = docker(*look)
+    facts = json.loads(text)
     labels = facts["Config"].get("Labels") or {}
     return {"ref": ref, "id": facts["Id"], "digests": facts.get("RepoDigests") or [], "created": facts.get("Created", ""),
             "upstream": labels.get("warno.upstream.digest", ""), "revision": labels.get("org.opencontainers.image.revision", "")}
@@ -161,14 +162,14 @@ def main():
     try:
         chosen = pick(options.suite, options.only)
         report["image"] = image_facts(options.image)
-        if any(item.needs_old for item in chosen):
-            image_facts(options.upgrade_from)
+        old = image_facts(options.upgrade_from)["id"] if any(item.needs_old for item in chosen) else ""
         revision = report["image"]["revision"]
         if revision and revision != report["git"]["commit"]:
             report["warnings"].append(f"The image was built from {revision[:12]}, not from the commit this lab is at.")
         for name in Rig.sweep():
             print(f"removed {name}, left by a lab run that was killed")
-        rig = Rig(options.image, options.upgrade_from, run, out)
+        # The ids, because somebody may build the same tag again while the lab runs.
+        rig = Rig(report["image"]["id"], old, run, out)
         print(f"WARHOST lab: {options.suite}, {len(chosen)} checks, {options.image} {report['image']['id'][:19]}, output {out}")
         rig.open()
         for item in chosen:
@@ -178,6 +179,8 @@ def main():
         broken = str(problem)
     except Stopped as problem:
         broken = f"stopped by {problem}"
+    except Exception:
+        broken = "the lab has a fault of its own: " + traceback.format_exc(limit=-2).strip()
     finally:
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(number, signal.SIG_IGN)
