@@ -15,6 +15,10 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+sys.dont_write_bytecode = True
+
+from checks import BROWSER  # noqa: E402
 
 # name, what an owner would suffer, file in the image, old text, new text, checks that have to turn red
 BUGS = [
@@ -43,8 +47,20 @@ BUGS = [
      "/server/warhost/lobby.py", "\"The side people play\") == 2 else 2", "\"The side people play\") == 1 else 2",
      ("players-vs-ai",)),
     ("page-is-root", "The page keeps its root rights",
-     "/server/webui/server.py", "    if os.geteuid() == 0:", "    if False:",
+     "/server/webui/server.py", "    give_up_root()\n    server.site", "    server.site",
      ("page-has-no-rights",)),
+    ("password-in-environment", "The page gets the WebUI password itself, where everything it runs can read it",
+     "/server/warhost/page.py", "        self.environment.update(", "        self.environment.update(WARHOST_NOTE=form.password)\n        self.environment.update(",
+     ("secrets",)),
+    ("cookie-of-one-server", "A sign-in is good for one server only, because each works out a cookie key of its own",
+     "/server/warhost/sign_in.py", 'b"warhost cookie 1" + ', 'b"warhost cookie 1" + os.urandom(8) + ',
+     ("one-sign-in", "sign-in")),
+    ("open-to-every-name", "Without a password the page also answers to a name on the internet, so a foreign website could drive it",
+     "/server/webui/routes.py", "not auth.is_own_name(request.header(\"Host\"))", "False",
+     ("host-rule",)),
+    ("neighbours-forgotten", "After an update the page has forgotten the servers whose container is off",
+     "/server/warhost/desk.py", "            self.memory.neighbours = servers\n            self.memory.save()", "            self.memory.neighbours = servers",
+     ("neighbour-off",)),
     ("key-in-log", "The start line shows the whole dedicated key",
      "/server/warhost/form.py", "os.fsencode(form.key)[-4:]", "os.fsencode(form.key)",
      ("secrets",)),
@@ -78,6 +94,10 @@ def main():
     missed = stale = 0
     for name, harm, path, old, new, checks in BUGS:
         if options.only and name not in options.only:
+            continue
+        checks = [check for check in checks if BROWSER or not check.startswith("ui-")]
+        if not checks:
+            print(f"LEFT OUT  {name}: only the browser could see it, see BROWSER in tests/lab/checks/__init__.py")
             continue
         done = run("docker", "run", "--rm", "--network", "none", "--label", "scope=warhost-lab", "--entrypoint", "cat", options.image, path)
         if done.returncode or done.stdout.count(old) != 1:

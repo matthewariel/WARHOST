@@ -38,13 +38,13 @@ def wait_for(probe, seconds, what, every=0.2):
 
 
 def http(url, data=None, headers=None, timeout=15):
-    """One request. Returns status and body, or (0, reason) when there was no answer."""
+    """One request. Returns status, body and headers, or (0, reason, {}) when there was no answer."""
     request = urllib.request.Request(url, data=data, headers=headers or {})
     try:
         with urllib.request.urlopen(request, timeout=timeout * PATIENCE) as reply:
-            return reply.status, reply.read().decode(errors="replace")
+            return reply.status, reply.read().decode(errors="replace"), reply.headers
     except urllib.error.HTTPError as reply:
         with reply:
-            return reply.code, reply.read().decode(errors="replace")
+            return reply.code, reply.read().decode(errors="replace"), reply.headers
     except (OSError, ValueError) as problem:
-        return 0, str(problem)
+        return 0, str(problem), {}

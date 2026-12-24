@@ -29,5 +29,9 @@ def check(name, what, suites=("release",), limit=180, needs_old=False):
 
 BOTH = ("quick", "release")
 
+# tests/ui still knows the page of v1.22, and the page of 1.30 is not built yet. While this is off, a suite leaves out every
+# check whose name begins with ui- and its report names them. Turn it on together with the new tests/ui.
+BROWSER = False
+
 for module in ("starting", "restarting", "switching", "mods", "upgrading", "serving", "players", "several", "browser", "long_runs"):
     importlib.import_module(f"checks.{module}")

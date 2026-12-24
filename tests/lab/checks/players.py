@@ -65,12 +65,13 @@ def players_vs_ai(rig):
     expect(status["NbPlayersAndIA"] == "4", f"the status file says {status}")
     ours = [{"name": "Eugen's sample deck", "deckContent": decks["1"][0]["deckContent"], "iaLevel": 2}]
     server.write("params_for_ai.json", '{\n  "0": [],\n  "1": []\n}\n')
-    reply = server.page.save_and_restart(name="From the page", humans=2, ai=2, decks=ours)
+    reply = server.page.save_and_restart(name="From the page", setup="pve", people_side=1, players=4, decks={"0": [], "1": ours})
     expect(reply.ok, f"the page refused the lobby: {reply.error}")
     server.ready()
     expect(server.loaded().get("ServerName") == "From the page", "the restart did not load the save")
     loaded = server.loaded()
     expect((loaded.get("NbPlayersAndIA"), loaded.get("CoopVsAI")), f"the server opened as {loaded}")
+    expect(server.page.state()["running"]["ai"] == 4, "the page tells another number of computer players")
     count = int(loaded.get("NbPlayersAndIA", 0))
     expect(count == 4, f"the server opened with {count} computer players, not 4")
     # The page was told that people play the first side. The server says for every computer player which side he is on.

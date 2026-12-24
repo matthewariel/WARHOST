@@ -58,7 +58,8 @@ class Rig:
         self.labels = ["--label", SCOPE, "--label", f"warhost-lab.run={run}", "--label", f"warhost-lab.pid={os.getpid()}"]
         self.servers, self.numbers, self.notes, self.pictures = [], {}, [], []
         self.check, self.turn, self.removals = "setup", 0, []
-        self.next_port = 10400
+        # 10400 to 10409 are for the checks about several servers. Only pages at 11400 to 11409 look out for each other.
+        self.next_port = 10409
 
     # Life of the lab
 
@@ -145,6 +146,13 @@ print(" ".join(out))
         self.next_port += 1
         return self.next_port
 
+    def neighbourhood(self, count, **options):
+        """Servers on the ports an owner would use, so that their pages find each other without help. Not started yet."""
+        # The ones of the check before may still be going, and they would be remembered as switched off.
+        for removal in self.removals:
+            removal.wait(60 * PATIENCE)
+        return [self.server(f"s{number + 1}", game_port=10400 + number, **options) for number in range(count)]
+
     def server(self, name="a", **options):
         server = Server(self, name, **options)
         self.servers.append(server)
@@ -161,8 +169,8 @@ print(" ".join(out))
                     files = self.sh(f"cd /lab/{server.key}/settings 2>/dev/null && ls -la && for f in variables.ini params_for_ai.json"
                                     " warhost.json .warhost-status.log; do echo; echo \"== $f\"; tail -n 200 \"$f\"; done; true")
                     (folder / f"{server.name}-settings.txt").write_text(files)
-        # Docker takes seconds to remove a container, so that goes on beside the next check. Names, ports and
-        # folders are never used twice, and close() waits for it.
+        # Docker takes seconds to remove a container, so that goes on beside the next check. Names, folders and
+        # most ports are never used twice. neighbourhood() and close() wait for it.
         names = [server.container for server in self.servers]
         if names:
             self.removals.append(subprocess.Popen(["docker", "rm", "-f", *names], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
@@ -180,7 +188,7 @@ class Server:
         self.game_port = game_port or rig.ports()
         self.web_port = web_port or self.game_port + 1000
         self.container = f"{rig.name}-{rig.turn}-{name}"
-        self.old_logs = ""
+        self.old_logs, self.page = "", None
         self.steam = Steam(self)
         rig.sh(f"mkdir -p /lab/{self.key}/settings /lab/{self.key}/steam /lab/{self.key}/stub && chmod 777 /lab/{self.key}/steam")
 
@@ -201,7 +209,7 @@ class Server:
                *[part for key, value in env.items() for part in ("-e", f"{key}={value}")], self.image)
         self.lobbies = 0
         client = page.Page if self.image == self.rig.image else page.OldPage
-        self.page = client(f"http://{self.rig.ip}:{self.web_port}")
+        self.page = client(f"http://{self.rig.ip}:{self.web_port}", self.web_port, self.page.cookie if self.page and client is page.Page else "")
         return self
 
     def replace(self, image=None):

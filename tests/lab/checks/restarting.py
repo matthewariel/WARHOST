@@ -56,15 +56,12 @@ def save_keeps_match(rig):
     expect(server.game()["pid"] == before, "Save alone replaced the game process")
 
 
-@check("save-and-restart", "Save and restart asks first, then replaces the game process with one that has the new settings, five times in a row", BOTH)
+@check("save-and-restart", "Save and restart replaces the game process with one that has the new settings, five times in a row", BOTH)
 def save_and_restart(rig):
     server = rig.server().start().ready()
     for turn in range(5):
         name = f"Restarted {turn}"
-        old, before = server.game()["pid"], server.read()
-        asked = server.page.save_and_restart(confirm=False, name=name)
-        expect(asked.asks, f"the page did not ask before a restart: {asked.status} {asked.text[:200]}")
-        expect(server.read() == before and server.game()["pid"] == old, "asking alone already changed something")
+        old = server.game()["pid"]
         reply = server.page.save_and_restart(name=name)
         expect(reply.restarted, f"the restart was refused: {reply.status} {reply.text[:300]}")
         wait_for(lambda: (now := server.game()) and now["pid"] != old, 60, "a new game process")
@@ -74,12 +71,11 @@ def save_and_restart(rig):
         expect(server.loaded().get("ServerName") == name, f"the new game process loaded {server.loaded().get('ServerName')!r}, not {name!r}")
 
 
-@check("restart-unchanged", "Save and restart with nothing changed asks, restarts, and leaves the settings file byte for byte")
+@check("restart-unchanged", "Save and restart with nothing changed restarts, and leaves the settings file byte for byte")
 def restart_unchanged(rig):
     server = rig.server().start().ready()
     server.write("variables.ini", server.read() + "PlayerMinLevel = 3\n")
     old, before = server.game()["pid"], server.read()
-    expect(server.page.save_and_restart(confirm=False).asks, "the page did not ask before a restart")
     reply = server.page.save_and_restart()
     expect(reply.restarted, f"the restart was refused: {reply.text[:300]}")
     server.ready()
@@ -87,7 +83,7 @@ def restart_unchanged(rig):
     expect(server.read() == before, "the settings file was rewritten although nothing changed")
 
 
-@check("page-has-no-rights", "The page runs as a user that cannot touch the settings or the game, and still saves and restarts through its helper", BOTH)
+@check("page-has-no-rights", "The page runs as a user that cannot touch the settings or the game, and still saves and restarts through the first process", BOTH)
 def page_has_no_rights(rig):
     server = rig.server().start().ready()
     process, game = server.page_process(), server.game()
@@ -106,10 +102,10 @@ for pid in (1, {game["pid"]}):
         pass
 """, user=f"{process['uid']}:{process['gid']}").strip()
     expect(not found, f"the page's user {found}")
-    reply = server.page.save_and_restart(name="Through the helper")
+    reply = server.page.save_and_restart(name="Through the socket")
     expect(reply.restarted, f"the page could not save and restart: {reply.status} {reply.text[:300]}")
     server.ready()
-    expect(server.game()["pid"] != game["pid"] and server.loaded().get("ServerName") == "Through the helper", "the restart did not load the save")
+    expect(server.game()["pid"] != game["pid"] and server.loaded().get("ServerName") == "Through the socket", "the restart did not load the save")
     expect(server.page_process()["uid"] != 0, "after the restart the page runs as root")
 
 

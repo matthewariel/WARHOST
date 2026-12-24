@@ -194,7 +194,7 @@ print(json.dumps(found))
 """
     answer, writable = server.python(try_it, user="warhost-web").splitlines()
     expect(answer == "answer True", f"the page's user gets: {answer}")
-    expect(set(json.loads(writable)) == {"/run/warhost/control.sock", "/run/warhost/page"}, f"the page's user can write {writable}")
+    expect(set(json.loads(writable)) == {"/run/warhost/control.sock"}, f"the page's user can write {writable}")
     answer, writable = server.python(try_it, user="65534:65534").splitlines()
     expect(answer.startswith("no") and writable == "[]", f"another user gets: {answer}, and can write {writable}")
     for message in ({"command": "exec"}, {"command": "state", "file": "/server/settings/login.ini"}):
