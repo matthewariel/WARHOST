@@ -1,6 +1,6 @@
 # Testing
 
-Two layers. `sh scripts/check_repo.sh` takes three to four minutes, needs no Docker, and checks the files, the start code, and the page against fakes. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page in a real browser.
+Two layers. `sh scripts/check_repo.sh` takes two to three minutes, needs no Docker, and checks the files, the start code, and the page against fakes. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page in a real browser.
 
 ## Run the lab
 

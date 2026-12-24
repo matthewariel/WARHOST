@@ -678,7 +678,8 @@ def main():
     parser.add_argument("--fast", action="store_true", help="without the random cases and the slow ones about the status file, for scripts/check_repo.sh")
     parser.add_argument("--show", action="store_true", help="print what today's code did")
     options = parser.parse_args()
-    # A test run in the background ignores these two, and both programs would inherit that and look alike.
+    # A test run in the background or under nohup ignores these, and the two programs would inherit that.
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
     signal.signal(signal.SIGQUIT, signal.SIG_DFL)
     signal.signal(signal.SIGINT, signal.default_int_handler)
     cases = [*written_cases(), *random_cases(0 if options.fast else options.random, options.seed)]
