@@ -31,6 +31,7 @@ Unraid form (templates/warhost.xml)
 | `webui/scenarios.json`, `webui/make_catalog.py` | Map and mod catalog, built from the README tables |
 | `moved/Dockerfile`, `moved/moved.sh` | One-time image for the old name `ghcr.io/suchamoneypit/warhost:latest`: today's image plus a move notice at the top of the log. Pushed by hand, not by a workflow |
 | `docker-compose.yml` | WARHOST on a Linux Docker host without Unraid. Placeholders only |
+| `demo/old/` | The page of v1.22 with a pretend server, frozen, for comparing. Not in the image |
 | `samples/` | Placeholder shapes of the three settings files |
 | `tests/entrypoint_test.sh`, `webui/test_page.sh` | Wrapper and page tests against fakes; never start the real server |
 | `scripts/check_repo.sh` | The one check to run: XML, invariants, syntax, both test suites |

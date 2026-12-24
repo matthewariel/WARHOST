@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WARHOST WebUI</title>
+<meta name="robots" content="noindex"><!-- demo -->
+<script src="demo.js"></script><!-- demo -->
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #140e0e;
+    --header: #241214;
+    --text: #f3e6e4;
+    --muted: #c4a8a6;
+    --panel: #1c1214;
+    --line: #4a2a2e;
+    --input: #120c0d;
+    --accent: #8e242c;
+    --accent-strong: #c4454c;
+    --selected: #4a1c22;
+    --focus: #e07a76;
+  }
+  html { height: 100%; }
+  body {
+    margin: 0;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font: 16px/1.4 sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header, main { box-sizing: border-box; padding: 16px; }
+  header { flex: none; background: var(--header); color: var(--text); border-bottom: 3px solid var(--accent-strong); }
+  h1 { font-size: 1.25rem; margin: 0 0 8px; }
+  .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+  .game { font-size: 0.85rem; opacity: 0.8; }
+  .game:empty { display: none; }
+  .ports { display: flex; flex-wrap: wrap; gap: 6px 52px; margin: 0; }
+  .ports:empty { display: none; }
+  .port { display: inline-flex; align-items: baseline; gap: 8px; }
+  .port-label, .port-hint { color: var(--muted); }
+  .port b { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.03em; }
+  .port-hint { font-size: 0.9rem; }
+  .note, .hint, #detail-meta, #detail-id { color: var(--muted); }
+  .note { margin: 0; max-width: 70rem; }
+  main { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  #status { flex: none; min-height: 0; margin: 0; }
+  #status:not(:empty) { min-height: 1.4em; margin: 0 0 8px; }
+  .layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(16rem, 1.4fr) minmax(16rem, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  section { box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); padding: 12px; }
+  .maps {
+    align-self: stretch;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .layout > section:last-child {
+    align-self: start;
+    max-height: 100%;
+    overflow: auto;
+  }
+  h2 { font-size: 1rem; margin: 0 0 8px; }
+  #detail-name { margin: 0; line-height: 1.1; }
+  #detail-meta, #detail-id { margin: 0; line-height: 1.15; }
+  .section-band {
+    margin: 32px -12px 0;
+    padding: 0 12px 4px;
+    border-top: 3px solid var(--accent-strong);
+  }
+  .section-band > h2 {
+    margin: 0 -12px 8px;
+    padding: 8px 12px;
+    background: var(--header);
+    border-bottom: 1px solid var(--line);
+  }
+  label { display: block; margin: 10px 0 4px; }
+  .filters { display: grid; grid-template-columns: 1.4fr 0.8fr 0.8fr; gap: 8px; align-items: end; }
+  .filters label { margin-top: 0; }
+  .filters input[type="text"],
+  .filters select {
+    height: 2.375rem;
+  }
+  .filters select {
+    appearance: none;
+    background-color: var(--input);
+    background-image: linear-gradient(45deg, transparent 50%, var(--text) 50%), linear-gradient(135deg, var(--text) 50%, transparent 50%);
+    background-position: calc(100% - 16px) calc(50% - 1px), calc(100% - 11px) calc(50% - 1px);
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 1.8rem;
+  }
+  input, select, button { font: inherit; color: var(--text); }
+  input[type="text"], input[type="number"], select {
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--input);
+    border: 1px solid var(--line);
+    padding: 6px 8px;
+  }
+  input:focus, select:focus, button:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  tbody tr { cursor: pointer; }
+  tbody tr.plain { cursor: default; }
+  tbody tr[aria-selected="true"] { background: var(--selected); }
+  .list { flex: 1 1 0; min-height: 8rem; overflow: auto; margin-top: 8px; }
+  #modded:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  #modded .list { flex: 1 1 0; min-height: 8rem; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .lobby-band { margin-top: -12px; }
+  .lobby-band > h2:first-child { margin-bottom: 16px; }
+  .lobby-band #detail-name {
+    margin: 20px 0 2px;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+  .shot {
+    min-height: 8rem;
+    border: 1px dashed var(--line);
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    background: #100a0b;
+    overflow: hidden;
+  }
+  .shot img {
+    width: 100%;
+    height: auto;
+    max-height: 16rem;
+    object-fit: contain;
+    display: block;
+  }
+  .workshop {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    margin: 0 0 12px;
+  }
+  .mods { margin: 0; }
+  .mods label { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .mods input { width: auto; }
+  .mod-author { color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .save-block { margin-top: 20px; display: grid; gap: 12px; }
+  .save-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
+  .save-row .actions { margin-top: 0; }
+  .save-note {
+    flex: 1 1 18rem;
+    margin: 0;
+    padding: 2px 0 2px 10px;
+    border-left: 3px solid var(--accent-strong);
+    color: var(--muted);
+    font-size: 0.92rem;
+  }
+  .confirm { margin: 0; padding: 12px; border: 1px solid var(--accent-strong); background: var(--header); }
+  .faction-select { position: relative; }
+  .faction-native {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .faction-button {
+    width: 100%;
+    box-sizing: border-box;
+    text-align: left;
+    background: var(--input);
+    border: 1px solid var(--line);
+    color: var(--text);
+    padding: 6px 1.8rem 6px 8px;
+    cursor: pointer;
+    position: relative;
+  }
+  .faction-button::after {
+    content: "";
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid var(--text);
+    transform: translateY(-30%);
+  }
+  .faction-menu {
+    position: absolute;
+    z-index: 3;
+    left: 0;
+    right: 0;
+    margin-top: 4px;
+    background: var(--input);
+    border: 1px solid var(--line);
+    padding: 4px 0;
+  }
+  .faction-option {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    padding: 6px 8px;
+    cursor: pointer;
+  }
+  .faction-option[aria-selected="true"],
+  .faction-option:hover { background: var(--selected); }
+  .side-nato { color: #5eb3ff; font-weight: 700; }
+  .side-pact { color: #ff4d4d; font-weight: 700; }
+  button {
+    padding: 8px 12px;
+    background: var(--accent);
+    border: 1px solid var(--accent-strong);
+    cursor: pointer;
+  }
+  @media (max-width: 800px) {
+    html { height: auto; }
+    body { display: block; height: auto; overflow: visible; }
+    main { display: block; }
+    .layout, .shots, .filters, .workshop { grid-template-columns: 1fr; }
+    .layout { display: grid; grid-template-rows: auto; height: auto; }
+    .maps { display: block; overflow: visible; height: auto; }
+    .layout > section:last-child { max-height: none; overflow: visible; }
+    .list, #modded .list { max-height: 50vh; flex: none; min-height: 0; }
+    #modded:not([hidden]) { display: block; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>WARHOST WebUI</h1>
+    <span id="game" class="game"></span>
+  </div>
+  <p id="ports" class="ports"></p>
+</header>
+<main>
+  <p id="status" role="status"></p>
+  <div class="layout">
+    <section class="maps">
+      <div class="workshop">
+        <div>
+          <h2>Steam Workshop Maps</h2>
+          <div id="mod-checks" class="mods"></div>
+        </div>
+        <div>
+          <h2>Full conversions and other mods</h2>
+          <div id="other-checks" class="mods"></div>
+        </div>
+      </div>
+      <h2>Map list (scenario ID list)</h2>
+      <div class="filters">
+        <div>
+          <label for="filter">Search</label>
+          <input id="filter" type="text" autocomplete="off" placeholder="Map name or scenario ID">
+        </div>
+        <div>
+          <label for="size">Size</label>
+          <select id="size">
+            <option value="">Any</option>
+            <option value="2">1v1</option>
+            <option value="4">2v2</option>
+            <option value="6">3v3</option>
+            <option value="8">4v4</option>
+            <option value="20">10v10</option>
+          </select>
+        </div>
+        <div>
+          <label for="mode">Combat rule</label>
+          <select id="mode">
+            <option value="">Any</option>
+            <option value="2">Conquest</option>
+            <option value="1">Destruction</option>
+          </select>
+        </div>
+      </div>
+      <div class="list">
+        <table>
+          <thead><tr><th>Map</th><th>Size</th><th>Rule</th></tr></thead>
+          <tbody id="base-rows"></tbody>
+        </table>
+      </div>
+      <div id="mod-notes"></div>
+      <div id="modded" class="section-band" hidden>
+        <h2 id="modded-title">Modded maps</h2>
+        <div id="pack-wrap">
+          <label for="pack">Workshop mod</label>
+          <select id="pack"></select>
+        </div>
+        <div class="list">
+          <table>
+            <thead><tr><th>Map</th><th>Size</th><th>Rule</th></tr></thead>
+            <tbody id="mod-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <section>
+      <div class="section-band lobby-band">
+      <h2>Map and lobby settings</h2>
+      <label class="sr-only" for="setup">Setup</label>
+      <select id="setup">
+        <option value="pvp">PvP</option>
+        <option value="pve">PvE setup</option>
+      </select>
+      <h2 id="detail-name">Game parameters</h2>
+      <p id="detail-meta"></p>
+      <p id="detail-id"></p>
+      <div class="shots">
+        <div class="shot" id="shot-overview"><span>Scenic view</span></div>
+        <div class="shot" id="shot-preview"><span>Tactical zones</span></div>
+      </div>
+      <label for="serverName">Server name</label>
+      <input id="serverName" type="text" maxlength="64">
+      <label for="upkeep">Command and control</label>
+      <select id="upkeep"></select>
+      <label for="combatRule">Combat rules</label>
+      <select id="combatRule"></select>
+      <label for="gameType-button">Opposition</label>
+      <div class="faction-select">
+        <select id="gameType" class="faction-native" tabindex="-1" aria-hidden="true"></select>
+        <button type="button" id="gameType-button" class="faction-button" aria-haspopup="listbox" aria-expanded="false" aria-controls="gameType-menu"><span class="faction-value"></span></button>
+        <div id="gameType-menu" class="faction-menu" role="listbox" hidden></div>
+      </div>
+      <label for="initMoney">Starting resources</label>
+      <select id="initMoney"></select>
+      <label for="incomeRate">Income rate factor</label>
+      <select id="incomeRate"></select>
+      <label for="scoreLimit">Score limit</label>
+      <select id="scoreLimit"></select>
+      <label for="timeLimit">Time limit</label>
+      <select id="timeLimit"></select>
+      </div>
+      <div id="pvp-slots" class="section-band">
+      <h2>Player and team settings</h2>
+      <label for="players">Max players</label>
+      <input id="players" type="number" min="1" max="20" step="1" inputmode="numeric">
+      <label for="team">Team size</label>
+      <input id="team" type="number" min="1" max="20" step="1" inputmode="numeric">
+      <label for="minPlayers">Minimum players</label>
+      <input id="minPlayers" type="number" min="1" max="20" step="1" inputmode="numeric">
+      </div>
+      <div id="pve-setup" hidden>
+        <label for="humanSide">Humans play as</label>
+        <select id="humanSide"></select>
+        <label for="humans">Human players</label>
+        <input id="humans" type="number" min="1" max="19" step="1" inputmode="numeric" value="2">
+        <label for="ai">AI opponents</label>
+        <input id="ai" type="number" min="1" max="19" step="1" inputmode="numeric" value="2">
+        <p id="pve-note" class="hint">Eugen documents one team cap, so the human side can fill up to that cap until the slots are full. A larger AI side has not been confirmed on a running server.</p>
+        <h2>AI decks</h2>
+        <p class="hint">The AI picks one of these decks at random. Difficulty is 1, the easiest, through 6, the hardest. Paste a deck code from the game.</p>
+        <div id="deck-rows"></div>
+        <button id="add-deck" type="button">Add deck</button>
+      </div>
+      <div class="save-block">
+        <div class="save-row">
+          <div class="actions">
+            <button id="save" type="button">Save</button>
+            <button id="restart" type="button">Save and restart</button>
+          </div>
+          <p class="save-note">Save leaves the current match running (applied on the next restart or match). Save and restart immediately restarts the server to apply the new settings. If this page cannot restart the container, restart it in Unraid.</p>
+        </div>
+        <div id="confirm-box" class="confirm" hidden>
+          <p id="confirm-text"></p>
+          <div class="actions">
+            <button id="confirm-yes" type="button">Restart</button>
+            <button id="confirm-no" type="button">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+const MENUS = {
+  upkeep: [[0, "0 %"], [5, "5 %"], [7, "7 %"]],
+  combatRule: [[2, "Conquest"], [1, "Destruction"]],
+  gameType: [[0, "NATO vs PACT"], [1, "NATO vs NATO"], [2, "PACT vs PACT"]],
+  initMoney: [500, 750, 1000, 1500, 2000, 2500, 3000].map((n) => [n, n + " PTS"]),
+  incomeRate: [[0, "None"], [1, "x0.5"], [2, "x0.75"], [3, "x1"], [4, "x1.5"], [5, "x2"]],
+  scoreLimit: [1000, 2000, 4000].map((n) => [n, n + " PTS"]),
+  timeLimit: [[1200, "20 min"], [1800, "30 min"], [2400, "40 min"], [3600, "60 min"], [0, "No time limit"]]
+};
+const EXTRA = { gameType: "PACT vs NATO", initMoney: " PTS", timeLimit: " sec", upkeep: " %", scoreLimit: " PTS", incomeRate: "" };
+const SIZES = { 2: "1v1", 4: "2v2", 6: "3v3", 8: "4v4", 20: "10v10" };
+let catalog = [];
+let extraMods = [];
+let previews = {};
+let selected = "";
+let decks = { "0": [], "1": [] };
+let modList = "";
+let modTags = "";
+let packChoice = "";
+
+function ruleName(rule) { return Number(rule) === 1 ? "Destruction" : "Conquest"; }
+
+function sizeLabel(players) { return SIZES[players] || (players + " players"); }
+
+function layoutNote(size) {
+  const text = String(size || "").toLowerCase();
+  const notes = [];
+  if (text.includes("no sidespawn")) notes.push("no sidespawn");
+  if (text.includes("duel")) notes.push("duel");
+  if (text.includes("training")) notes.push("training");
+  if (text.includes("assault")) notes.push("assault");
+  if (text.includes("6p")) notes.push("6P");
+  if (text.includes("land & sea") || text.includes("land and sea")) notes.push("land & sea");
+  return notes.join(", ");
+}
+
+function sizeText(scenario) {
+  const note = layoutNote(scenario.size);
+  const label = sizeLabel(scenario.players);
+  return note ? label + " · " + note : label;
+}
+
+function packId(group) {
+  if (!group.modList) return "";
+  return group.modList.split("/")[0];
+}
+
+function enabledIds() {
+  if (!modList) return [];
+  return modList.split("-").map((part) => part.split("/")[0]).filter((id) => /^[0-9]+$/.test(id));
+}
+
+function mapPackMods() {
+  const mods = [];
+  catalog.forEach((group) => {
+    const id = packId(group);
+    if (!id) return;
+    mods.push({ id: id, name: group.name, author: group.author || "" });
+  });
+  return mods;
+}
+
+function otherMods() {
+  const mods = [];
+  extraMods.forEach((mod) => {
+    if (!mod.id) return;
+    mods.push({ id: String(mod.id), name: mod.name, author: mod.author || "" });
+  });
+  return mods;
+}
+
+function creditText(author) {
+  const text = String(author || "").trim();
+  return text ? "by " + text : "";
+}
+
+function fillChecks(box, known, unknownIds) {
+  const enabled = enabledIds();
+  const extra = new Set(unknownIds);
+  const rows = [];
+  enabled.forEach((id) => {
+    const found = known.find((mod) => mod.id === id);
+    if (!found && !extra.has(id)) return;
+    rows.push({
+      id: id,
+      name: found ? found.name : "Workshop id " + id,
+      author: found ? found.author : ""
+    });
+  });
+  known.forEach((mod) => {
+    if (enabled.indexOf(mod.id) === -1) rows.push(mod);
+  });
+  box.replaceChildren();
+  rows.forEach((row) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = row.id;
+    input.checked = enabled.indexOf(row.id) !== -1;
+    const name = document.createElement("span");
+    name.className = "mod-name";
+    name.textContent = row.name;
+    label.append(input, name);
+    const credit = creditText(row.author);
+    if (credit) {
+      const author = document.createElement("span");
+      author.className = "mod-author";
+      author.textContent = credit;
+      label.append(author);
+    }
+    box.appendChild(label);
+  });
+}
+
+function renderChecks() {
+  const packs = mapPackMods();
+  const others = otherMods();
+  const known = new Set(packs.concat(others).map((mod) => mod.id));
+  const unknown = enabledIds().filter((id) => !known.has(id));
+  fillChecks(document.getElementById("mod-checks"), packs, []);
+  fillChecks(document.getElementById("other-checks"), others, unknown);
+}
+
+function fillSelect(id, current) {
+  const select = document.getElementById(id);
+  select.replaceChildren();
+  const rows = MENUS[id].map(([value, label]) => [value, label]);
+  const currentNumber = Number(current);
+  const seen = rows.some(([value]) => Number(value) === currentNumber);
+  if (!seen && current !== undefined && current !== "") {
+    const extra = [current, String(current) + (EXTRA[id] || "")];
+    const index = id === "initMoney" && Number.isFinite(currentNumber)
+      ? rows.findIndex(([value]) => Number(value) > currentNumber)
+      : -1;
+    if (index === -1) rows.push(extra);
+    else rows.splice(index, 0, extra);
+  }
+  rows.forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = String(value);
+    option.textContent = label;
+    select.appendChild(option);
+  });
+  select.value = String(current);
+  if (id === "gameType") paintFactionSelect();
+}
+
+function factionParts(text) {
+  const frag = document.createDocumentFragment();
+  String(text).split(/(NATO|PACT)/).forEach((part) => {
+    if (part === "NATO" || part === "PACT") {
+      const side = document.createElement("span");
+      side.className = part === "NATO" ? "side-nato" : "side-pact";
+      side.textContent = part;
+      frag.appendChild(side);
+    } else if (part) {
+      frag.appendChild(document.createTextNode(part));
+    }
+  });
+  return frag;
+}
+
+function closeFactionMenu() {
+  const menu = document.getElementById("gameType-menu");
+  const button = document.getElementById("gameType-button");
+  menu.hidden = true;
+  button.setAttribute("aria-expanded", "false");
+}
+
+function paintFactionSelect() {
+  const select = document.getElementById("gameType");
+  const chosen = select.options[select.selectedIndex];
+  const value = document.querySelector("#gameType-button .faction-value");
+  const menu = document.getElementById("gameType-menu");
+  value.replaceChildren(factionParts(chosen ? chosen.textContent : ""));
+  menu.replaceChildren();
+  Array.from(select.options).forEach((option) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "faction-option";
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", option.selected ? "true" : "false");
+    item.appendChild(factionParts(option.textContent));
+    item.addEventListener("click", () => {
+      select.value = option.value;
+      select.dispatchEvent(new Event("change"));
+      closeFactionMenu();
+      paintFactionSelect();
+    });
+    menu.appendChild(item);
+  });
+}
+
+function lockCombatRule(rule) {
+  const select = document.getElementById("combatRule");
+  select.replaceChildren();
+  const option = document.createElement("option");
+  option.value = String(rule);
+  option.textContent = ruleName(rule);
+  select.appendChild(option);
+  select.value = String(rule);
+  select.disabled = true;
+}
+
+function unlockCombatRule() {
+  const select = document.getElementById("combatRule");
+  const current = select.value;
+  select.disabled = false;
+  fillSelect("combatRule", current);
+}
+
+function findScenario(id) {
+  for (const group of catalog) {
+    for (const scenario of group.scenarios) {
+      if (scenario.id === id) return { group, scenario };
+    }
+  }
+  return null;
+}
+
+function matches(scenario, group) {
+  const needle = document.getElementById("filter").value.trim().toLowerCase();
+  const size = document.getElementById("size").value;
+  const mode = document.getElementById("mode").value;
+  if (size && String(scenario.players) !== size) return false;
+  if (mode && String(scenario.rule) !== mode) return false;
+  if (!needle) return true;
+  const hay = [scenario.name, scenario.id, scenario.size, group.name, ruleName(scenario.rule), sizeText(scenario)].join(" ").toLowerCase();
+  return hay.includes(needle);
+}
+
+function fillTable(body, groups) {
+  body.replaceChildren();
+  let count = 0;
+  groups.forEach((group) => {
+    group.scenarios.filter((scenario) => matches(scenario, group)).forEach((scenario) => {
+      count += 1;
+      const row = document.createElement("tr");
+      row.dataset.id = scenario.id;
+      row.setAttribute("aria-selected", scenario.id === selected ? "true" : "false");
+      [scenario.name, sizeText(scenario), ruleName(scenario.rule)].forEach((text) => {
+        const cell = document.createElement("td");
+        cell.textContent = text;
+        row.appendChild(cell);
+      });
+      row.addEventListener("click", () => {
+        showDetail(scenario.id);
+        const limits = presetLimits(scenario);
+        setLimits(limits.players, limits.team, limits.minPlayers);
+        if (document.getElementById("setup").value === "pve") {
+          document.getElementById("humans").value = String(limits.team);
+          document.getElementById("ai").value = String(limits.team);
+          updatePveNote();
+        }
+      });
+      body.appendChild(row);
+    });
+  });
+  if (!count) {
+    const row = document.createElement("tr");
+    row.className = "plain";
+    const cell = document.createElement("td");
+    cell.colSpan = 3;
+    cell.textContent = "No maps match.";
+    row.appendChild(cell);
+    body.appendChild(row);
+  }
+}
+
+function markSelected() {
+  document.querySelectorAll("#base-rows tr, #mod-rows tr").forEach((row) => {
+    if (!row.dataset.id) return;
+    row.setAttribute("aria-selected", row.dataset.id === selected ? "true" : "false");
+  });
+}
+
+function setLimits(players, team, minPlayers) {
+  document.getElementById("players").value = String(players);
+  document.getElementById("team").value = String(team);
+  document.getElementById("minPlayers").value = String(minPlayers);
+}
+
+function sideChoices() {
+  const gameType = document.getElementById("gameType").value;
+  if (gameType === "0") return [[1, "NATO"], [2, "PACT"]];
+  if (gameType === "3") return [[1, "PACT"], [2, "NATO"]];
+  return [[1, "Side 1"], [2, "Side 2"]];
+}
+
+function fillHumanSide(current) {
+  const select = document.getElementById("humanSide");
+  const chosen = current === undefined ? select.value : String(current);
+  select.replaceChildren();
+  sideChoices().forEach((pair) => {
+    const option = document.createElement("option");
+    option.value = String(pair[0]);
+    option.textContent = pair[1];
+    select.appendChild(option);
+  });
+  select.value = chosen === "2" ? "2" : "1";
+}
+
+function aiDeckKey() {
+  return document.getElementById("humanSide").value === "2" ? "0" : "1";
+}
+
+function copyDecks(source) {
+  const next = { "0": [], "1": [] };
+  ["0", "1"].forEach((side) => {
+    const rows = source && Array.isArray(source[side]) ? source[side] : [];
+    next[side] = rows.map((row) => ({
+      name: row && row.name ? String(row.name) : "",
+      deckContent: row && row.deckContent ? String(row.deckContent) : "",
+      iaLevel: row && row.iaLevel ? Number(row.iaLevel) : 1
+    }));
+  });
+  return next;
+}
+
+function updatePveNote() {
+  const note = document.getElementById("pve-note");
+  const warning = "Eugen documents one team cap, so the human side can fill up to that cap until the slots are full. A larger AI side has not been confirmed on a running server.";
+  const humans = Number(document.getElementById("humans").value);
+  const ai = Number(document.getElementById("ai").value);
+  if (!Number.isInteger(humans) || !Number.isInteger(ai) || humans < 1 || ai < 1) {
+    note.textContent = warning;
+    return;
+  }
+  const slots = humans + ai;
+  const cap = Math.max(humans, ai);
+  const diff = Math.abs(humans - ai);
+  note.textContent = slots + " slots, team cap " + cap + ", difference " + diff + ". " + warning;
+}
+
+function renderDecks() {
+  const body = document.getElementById("deck-rows");
+  const key = aiDeckKey();
+  body.replaceChildren();
+  decks[key].forEach((deck, index) => {
+    const row = document.createElement("div");
+    row.className = "deck";
+    const nameLabel = document.createElement("label");
+    nameLabel.textContent = "Deck name";
+    const name = document.createElement("input");
+    name.type = "text";
+    name.maxLength = 64;
+    name.value = deck.name;
+    name.addEventListener("input", () => {
+      decks[key][index].name = name.value;
+    });
+    const codeLabel = document.createElement("label");
+    codeLabel.textContent = "Deck code";
+    const code = document.createElement("input");
+    code.type = "text";
+    code.maxLength = 2000;
+    code.value = deck.deckContent;
+    code.addEventListener("input", () => {
+      decks[key][index].deckContent = code.value;
+    });
+    const levelLabel = document.createElement("label");
+    levelLabel.textContent = "Difficulty";
+    const level = document.createElement("select");
+    [[1, "1, easiest"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6, hardest"]].forEach((pair) => {
+      const option = document.createElement("option");
+      option.value = String(pair[0]);
+      option.textContent = pair[1];
+      level.appendChild(option);
+    });
+    level.value = String(deck.iaLevel || 1);
+    level.addEventListener("change", () => {
+      decks[key][index].iaLevel = Number(level.value);
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove deck";
+    remove.addEventListener("click", () => {
+      decks[key].splice(index, 1);
+      renderDecks();
+    });
+    row.append(nameLabel, name, codeLabel, code, levelLabel, level, remove);
+    body.appendChild(row);
+  });
+  updatePveNote();
+}
+
+function showSetup() {
+  const pve = document.getElementById("setup").value === "pve";
+  document.getElementById("pvp-slots").hidden = pve;
+  document.getElementById("pve-setup").hidden = !pve;
+  if (pve) {
+    fillHumanSide();
+    renderDecks();
+  }
+}
+
+function presetLimits(scenario) {
+  const players = Number(scenario.players);
+  const team = Number(scenario.team);
+  return { players: players, team: team, minPlayers: players };
+}
+
+function previewStem(id) {
+  let best = "";
+  Object.keys(previews).forEach((stem) => {
+    if ((id === stem || id.startsWith(stem + "_")) && stem.length > best.length) best = stem;
+  });
+  return best;
+}
+
+function showShot(elementId, label, src) {
+  const box = document.getElementById(elementId);
+  box.replaceChildren();
+  if (!src) {
+    const span = document.createElement("span");
+    span.textContent = label;
+    box.appendChild(span);
+    return;
+  }
+  const img = document.createElement("img");
+  img.alt = label;
+  img.src = src;
+  img.addEventListener("error", () => showShot(elementId, label, ""));
+  box.appendChild(img);
+}
+
+function showShots(id) {
+  const stem = previewStem(id);
+  const record = stem ? previews[stem] || {} : {};
+  const overview = record.overview ? "/previews/" + encodeURIComponent(stem) + "/" + record.overview : "";
+  const preview = record.preview ? "/previews/" + encodeURIComponent(stem) + "/" + record.preview : "";
+  showShot("shot-overview", "Scenic view", overview);
+  showShot("shot-preview", "Tactical zones", preview);
+}
+
+function showDetail(id) {
+  selected = id;
+  const found = findScenario(id);
+  const name = document.getElementById("detail-name");
+  const meta = document.getElementById("detail-meta");
+  const scenarioLine = document.getElementById("detail-id");
+  if (!found) {
+    name.textContent = id || "Game parameters";
+    meta.textContent = id ? "This saved map is not in the map list." : "";
+    scenarioLine.textContent = id ? "Scenario ID: " + id : "";
+    unlockCombatRule();
+  } else {
+    name.textContent = found.scenario.name;
+    meta.textContent = ruleName(found.scenario.rule) + " · " + sizeText(found.scenario) + " · " + found.scenario.players + " players · " + found.group.name;
+    scenarioLine.textContent = "Scenario ID: " + found.scenario.id;
+    lockCombatRule(found.scenario.rule);
+  }
+  showShots(id);
+  markSelected();
+}
+
+function enabledPacks() {
+  const ids = new Set(enabledIds());
+  return catalog.filter((group) => {
+    const id = packId(group);
+    return id && ids.has(id);
+  });
+}
+
+function renderNotes() {
+  const notes = document.getElementById("mod-notes");
+  notes.replaceChildren();
+  const known = new Set(catalog.map(packId).filter(Boolean));
+  enabledIds().filter((id) => !known.has(id)).forEach((id) => {
+    const line = document.createElement("p");
+    line.className = "hint";
+    line.textContent = "Workshop id " + id + " has no maps in this list.";
+    notes.appendChild(line);
+  });
+  if (!enabledIds().length && modTags) {
+    const line = document.createElement("p");
+    line.className = "hint";
+    line.textContent = "Workshop mod tags are browser icons and do not add maps.";
+    notes.appendChild(line);
+  }
+}
+
+function renderModded(packs) {
+  const section = document.getElementById("modded");
+  if (!packs.length) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  const title = document.getElementById("modded-title");
+  const packWrap = document.getElementById("pack-wrap");
+  const packSelect = document.getElementById("pack");
+  if (!packs.some((group) => packId(group) === packChoice)) {
+    const found = findScenario(selected);
+    packChoice = found && packs.some((group) => group === found.group) ? packId(found.group) : packId(packs[0]);
+  }
+  if (packs.length === 1) {
+    title.textContent = packs[0].name;
+    packWrap.hidden = true;
+  } else {
+    title.textContent = "Modded maps";
+    packWrap.hidden = false;
+    packSelect.replaceChildren();
+    packs.forEach((group) => {
+      const option = document.createElement("option");
+      option.value = packId(group);
+      option.textContent = group.name;
+      packSelect.appendChild(option);
+    });
+    packSelect.value = packChoice;
+  }
+  const group = packs.find((item) => packId(item) === packChoice);
+  fillTable(document.getElementById("mod-rows"), group ? [group] : []);
+}
+
+function render() {
+  const base = catalog.find((group) => !group.modList);
+  fillTable(document.getElementById("base-rows"), base ? [base] : []);
+  renderChecks();
+  renderNotes();
+  renderModded(enabledPacks());
+  markSelected();
+}
+
+function portItem(label, value, hint) {
+  const item = document.createElement("span");
+  item.className = "port";
+  const name = document.createElement("span");
+  name.className = "port-label";
+  name.textContent = label;
+  const number = document.createElement("b");
+  number.textContent = String(value);
+  item.append(name, number);
+  if (hint) {
+    const extra = document.createElement("span");
+    extra.className = "port-hint";
+    extra.textContent = hint;
+    item.appendChild(extra);
+  }
+  return item;
+}
+
+function showPorts(state) {
+  const root = document.getElementById("ports");
+  const parts = [];
+  root.replaceChildren();
+  if (state.gamePort) {
+    root.appendChild(portItem("Game port", state.gamePort, "(must be port forwarded TCP/UDP)"));
+    parts.push("Game port " + state.gamePort);
+  }
+  if (state.webPort) {
+    root.appendChild(portItem("WebUI port", state.webPort, ""));
+    parts.push("WebUI port " + state.webPort);
+  }
+  if (!parts.length) {
+    document.title = "WARHOST WebUI";
+    return;
+  }
+  const tabParts = parts.map((part) => part.startsWith("Game ") ? "game " + part.slice(5) : part);
+  document.title = "WARHOST WebUI, " + tabParts.join(", ") + ".";
+}
+
+function applyState(state) {
+  showPorts(state);
+  modList = state.modList || "";
+  modTags = state.modTags || "";
+  document.getElementById("serverName").value = state.serverName || "";
+  ["upkeep", "combatRule", "gameType", "initMoney", "incomeRate", "scoreLimit", "timeLimit"].forEach((id) => {
+    fillSelect(id, state[id]);
+  });
+  document.getElementById("setup").value = state.setup === "pve" ? "pve" : "pvp";
+  decks = copyDecks(state.decks);
+  document.getElementById("humans").value = String(state.humans === undefined ? 2 : state.humans);
+  document.getElementById("ai").value = String(state.ai === undefined ? 2 : state.ai);
+  fillHumanSide(state.humanSide);
+  showSetup();
+  setLimits(
+    state.players === undefined ? 4 : state.players,
+    state.team === undefined ? 2 : state.team,
+    state.minPlayers === undefined ? 2 : state.minPlayers
+  );
+  showDetail(state.map || "");
+  render();
+}
+
+async function request(payload) {
+  const response = await fetch("/api/lobby", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-WARHOST-Request": "1" },
+    body: JSON.stringify(payload)
+  });
+  const body = await response.json();
+  if (!response.ok) {
+    const error = new Error(body.error || "Save failed.");
+    error.confirmRestart = body.confirmRestart === true;
+    error.confirmUnchanged = body.confirmUnchanged === true;
+    throw error;
+  }
+  return body;
+}
+
+let pendingRestart = "";
+
+function payload(action) {
+  return {
+    action: action || "save",
+    serverName: document.getElementById("serverName").value,
+    map: selected,
+    gameType: document.getElementById("gameType").value,
+    combatRule: document.getElementById("combatRule").value,
+    initMoney: document.getElementById("initMoney").value,
+    incomeRate: document.getElementById("incomeRate").value,
+    scoreLimit: document.getElementById("scoreLimit").value,
+    timeLimit: document.getElementById("timeLimit").value,
+    upkeep: document.getElementById("upkeep").value,
+    players: document.getElementById("players").value,
+    team: document.getElementById("team").value,
+    minPlayers: document.getElementById("minPlayers").value,
+    setup: document.getElementById("setup").value,
+    humanSide: document.getElementById("humanSide").value,
+    humans: document.getElementById("humans").value,
+    ai: document.getElementById("ai").value,
+    decks: decks,
+    mods: enabledIds()
+  };
+}
+
+function restartPayload(confirmUnchanged, confirmRestart) {
+  const body = payload("restart");
+  if (confirmUnchanged) body.confirmUnchanged = true;
+  if (confirmRestart) body.confirmRestart = true;
+  return body;
+}
+
+function restartStatus(result) {
+  if (result.restarted && result.changed) {
+    return "Saved. The server is restarting. The current match will stop.";
+  }
+  if (result.restarted) {
+    return "The server is restarting. The current match will stop.";
+  }
+  if (result.changed) {
+    return "Saved. This page cannot restart the container. Restart it in Unraid to load the save.";
+  }
+  return "This page cannot restart the container. Restart it in Unraid.";
+}
+
+function showRestartConfirm(error) {
+  pendingRestart = error.confirmUnchanged ? "unchanged" : "changed";
+  document.getElementById("confirm-text").textContent = error.message;
+  const box = document.getElementById("confirm-box");
+  box.hidden = false;
+  box.scrollIntoView({ block: "nearest" });
+}
+
+async function runRestart(confirmUnchanged, confirmRestart) {
+  const status = document.getElementById("status");
+  const result = await request(restartPayload(confirmUnchanged, confirmRestart));
+  document.getElementById("confirm-box").hidden = true;
+  pendingRestart = "";
+  applyState(result);
+  status.textContent = restartStatus(result);
+}
+
+document.getElementById("filter").addEventListener("input", () => render());
+document.getElementById("size").addEventListener("change", () => render());
+document.getElementById("mode").addEventListener("change", () => render());
+document.getElementById("pack").addEventListener("change", (event) => {
+  packChoice = event.target.value;
+  render();
+});
+document.querySelector(".workshop").addEventListener("change", (event) => {
+  if (event.target.type !== "checkbox") return;
+  const checked = new Set();
+  document.querySelectorAll("#mod-checks input, #other-checks input").forEach((input) => {
+    if (input.checked) checked.add(input.value);
+  });
+  const ids = enabledIds().filter((id) => checked.has(id));
+  checked.forEach((id) => {
+    if (ids.indexOf(id) === -1) ids.push(id);
+  });
+  modList = ids.join("-");
+  render();
+});
+document.getElementById("setup").addEventListener("change", () => showSetup());
+document.getElementById("gameType").addEventListener("change", () => {
+  if (document.getElementById("setup").value === "pve") fillHumanSide();
+});
+document.getElementById("gameType-button").addEventListener("click", () => {
+  const menu = document.getElementById("gameType-menu");
+  const button = document.getElementById("gameType-button");
+  const open = menu.hidden;
+  menu.hidden = !open;
+  button.setAttribute("aria-expanded", open ? "true" : "false");
+});
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".faction-select")) closeFactionMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeFactionMenu();
+});
+document.getElementById("humanSide").addEventListener("change", () => renderDecks());
+document.getElementById("humans").addEventListener("input", () => updatePveNote());
+document.getElementById("ai").addEventListener("input", () => updatePveNote());
+document.getElementById("add-deck").addEventListener("click", () => {
+  const key = aiDeckKey();
+  if (decks[key].length >= 8) return;
+  decks[key].push({ name: "", deckContent: "", iaLevel: 1 });
+  renderDecks();
+});
+document.getElementById("save").addEventListener("click", async () => {
+  const status = document.getElementById("status");
+  try {
+    applyState(await request(payload()));
+    status.textContent = "Saved. The current match keeps running. Use Save and restart to load this file.";
+  } catch (error) {
+    status.textContent = error.message;
+  }
+});
+document.getElementById("restart").addEventListener("click", async () => {
+  const status = document.getElementById("status");
+  document.getElementById("confirm-box").hidden = true;
+  try {
+    await runRestart(false, false);
+  } catch (error) {
+    if (error.confirmUnchanged || error.confirmRestart) {
+      showRestartConfirm(error);
+      status.textContent = "";
+      return;
+    }
+    status.textContent = error.message;
+  }
+});
+document.getElementById("confirm-yes").addEventListener("click", async () => {
+  const status = document.getElementById("status");
+  const unchanged = pendingRestart === "unchanged";
+  try {
+    await runRestart(unchanged, !unchanged);
+  } catch (error) {
+    document.getElementById("confirm-box").hidden = true;
+    pendingRestart = "";
+    status.textContent = error.message;
+  }
+});
+document.getElementById("confirm-no").addEventListener("click", () => {
+  document.getElementById("confirm-box").hidden = true;
+  pendingRestart = "";
+  document.getElementById("status").textContent = "Restart cancelled.";
+});
+
+function showGame(game) {
+  const label = document.getElementById("game");
+  if (!game || typeof game.update !== "string" || !game.update) return;
+  label.textContent = "Updated for " + game.update + (game.version ? " (WARNO v" + game.version + ")" : "");
+  if (game.checked) label.title = "Map and mod lists checked on " + game.checked + ".";
+}
+
+const previewList = fetch("/previews/index.json").then((response) => response.ok ? response.json() : {}).catch(() => ({}));
+Promise.all([fetch("/scenarios.json").then((response) => response.json()), fetch("/api/lobby").then((response) => response.json().then((state) => {
+  if (!response.ok) throw new Error(state.error || "");
+  return state;
+})), previewList])
+  .then(([data, state, pictures]) => {
+    catalog = data.groups;
+    showGame(data.game);
+    extraMods = data.mods || [];
+    previews = pictures && typeof pictures === "object" ? pictures : {};
+    applyState(state);
+  })
+  .catch((problem) => {
+    const reason = problem && problem.name === "Error" && problem.message ? " " + problem.message : "";
+    document.getElementById("status").textContent = "The WebUI could not read this server, so the form is empty and saving is off." + reason;
+    ["save", "restart"].forEach((id) => { document.getElementById(id).disabled = true; });
+  });
+</script>
+</body>
+</html>

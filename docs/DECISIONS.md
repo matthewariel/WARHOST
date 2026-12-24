@@ -61,6 +61,7 @@ Durable choices for this repository. Dates are the commit date or the day the de
 - 2026-12-23 A looked-up mod version is not a pin: every start checks each mod on Steam again; only a number WARHOST did not write is kept as typed.
 - 2026-12-23 The test lab runs the real server offline: `scripts/lab.sh` tests one image as an owner uses it, page included; checks say what WARHOST does, not how.
 - 2026-12-24 Unraid first, any Linux Docker host too: `docker-compose.yml` and a README section cover plain Docker; the image is the same.
+- 2026-12-24 The old page stays as a demo: `demo/old/` is the page of v1.22 with a pretend server; it is frozen and linked nowhere.
 - 2026-12-21 One moved image at the old name: `ghcr.io/suchamoneypit/warhost:latest` gets one hand-pushed image that prints the move, then starts WARHOST; it is not kept updated.
 
 ## 2026-10-09 — Wrap Eugen's image
@@ -410,3 +411,9 @@ Durable choices for this repository. Dates are the commit date or the day the de
 **Decision:** The repository ships `docker-compose.yml` for Docker machines without Unraid, and the README has a short section for it. The image is the same. It keeps host networking, the ports `10400` and `11400`, and one container and settings folder per server. Unraid stays the platform WARHOST is made for and tested on.
 
 **Rationale:** Nothing in the image needs Unraid; the test lab has always run on plain Docker. On 2026-12-24 the file was started with Docker Compose 5.8.1 on a Linux machine without Unraid, on a closed network with the placeholder login: one and two servers opened their lobbies, Save and restart worked in both, and the settings survived `docker compose down` and `up`. A real key and a player from the internet were not tested on a machine without Unraid.
+
+## 2026-12-24 — The old page stays as a demo
+
+**Decision:** `demo/old/` holds the page of v1.22 as a set of plain files that run without a server. `index.html` and `scenarios.json` are the released files; two lines in `index.html`, both marked `demo`, load `demo.js`, which answers what the page would ask its container. The folder is not maintained, is not part of the image, and is linked nowhere. The demo of the new page comes beside it and follows each release. Both are meant for GitHub Pages, which is not switched on yet.
+
+**Rationale:** v1.30 replaces the whole page. Two links, old and new, show the change better than a description. A frozen copy of 90 KB costs nothing to keep.
