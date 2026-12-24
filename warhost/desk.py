@@ -59,9 +59,12 @@ class Desk:
 
     def restart(self, request, lobby=None, revision=None, when="now"):
         self.engine.need_no_restart()
-        saved = lobby is not None and self._save(lobby, revision)
+        kept = "Your settings are saved. " if lobby is not None and self._save(lobby, revision) else ""
         if when == "empty":
-            self.engine.restart_when_empty()
+            try:
+                self.engine.restart_when_empty()
+            except Refused as problem:
+                raise Refused(f"{kept}{problem}", problem.code) from None
             return None
 
         def answer(problem):
@@ -72,7 +75,6 @@ class Desk:
                     request.answer(OWN_ERROR)
                     raise
             else:
-                kept = "Your settings are saved. " if saved else ""
                 goes_on = "" if problem.code == "called_off" else "The restart was not made, and the server goes on as it is. "
                 request.answer({"ok": False, "error": f"{kept}{goes_on}{problem}", "error_code": problem.code})
         self.engine.restart(answer)

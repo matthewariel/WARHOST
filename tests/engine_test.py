@@ -509,6 +509,16 @@ class RestartWhenEveryoneHasLeft(Test):
         self.go(60, report=EMPTY)
         self.assertEqual((self.engine.state, self.game.runs), ("stopped", 1))
 
+    def test_with_computer_players_the_refusal_says_what_was_kept(self):
+        self.lobby(CoopVsAI=1)
+        self.decks.write_text(SAMPLE)
+        self.boot()
+        answer = self.asked(serverName="Next")
+        self.assertEqual((answer["ok"], answer["error_code"]), (False, "counts_ai"))
+        self.assertTrue(answer["error"].startswith("Your settings are saved. With computer players"), answer["error"])
+        state = self.answer("state")
+        self.assertEqual((state["saved"]["serverName"], state["restart_asked"]), ("Next", False))
+
     def test_a_restart_now_does_not_wait_and_is_the_only_one(self):
         self.boot()
         self.answer("restart", when="empty")
