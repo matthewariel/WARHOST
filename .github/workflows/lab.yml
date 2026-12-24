@@ -21,7 +21,7 @@ concurrency:
 jobs:
   lab:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -44,6 +44,10 @@ jobs:
 
       - name: Run the release suite
         run: sh scripts/lab.sh --image warhost-lab:ci --suite release
+
+      - name: Drive the page against made-up servers
+        if: always()
+        run: sh scripts/check_page.sh all
 
       - name: Show the report
         if: always()

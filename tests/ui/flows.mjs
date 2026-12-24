@@ -2,13 +2,16 @@
 //
 //   node tests/ui/flows.mjs FLOW URL OUTPUT-FOLDER ['{"argument": "value"}']
 //
-// Prints one line of JSON: status (pass, fail, infra), message, notes, pictures.
+// Its last line is JSON: status (pass, fail, infra), message, notes, pictures. A line {"do": NAME} before that asks browser.py to do
+// something no owner does on a page, such as sending players in. It answers with one line when that is done.
 // tests/lab/checks/browser.py starts it and then checks what really happened to the server.
 // No element ids or labels here: they live in page-object.mjs.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import readline from "node:readline";
 import { chromium } from "playwright";
+import { byFinger, byWheel, handTo, tabTo } from "./hands.mjs";
 import { ServerPage } from "./page-object.mjs";
 
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -19,63 +22,29 @@ const result = { status: "pass", message: "", notes: [], pictures: [] };
 class Failed extends Error {}
 function expect(condition, message) { if (!condition) throw new Failed(message); }
 
+const answers = readline.createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+async function lab(name) {
+  console.log(JSON.stringify({ do: name }));
+  if ((await answers.next()).done) throw new Error(`the lab went away instead of "${name}"`);
+}
+
 async function picture(page, name, fullPage = false) {
   const file = path.join(out, `${name}.png`);
   await page.screenshot({ path: file, fullPage });
   result.pictures.push(file);
 }
 
-// Turns the mouse wheel until the target is really under the pointer, as a hand would. Never scrolls by script.
-async function wheelTo(page, list) {
-  const look = (element) => {
-    const box = element.getBoundingClientRect();
-    const x = box.left + Math.min(box.width / 2, 40);
-    const y = box.top + box.height / 2;
-    const hit = document.elementFromPoint(x, y);
-    if (hit && (hit === element || element.contains(hit))) return { x, y, there: true };
-    let top = 0;
-    let bottom = innerHeight;
-    // The pointer may rest on another list, and that one has to reach its end first.
-    const moved = [scrollY, ...Array.from(document.querySelectorAll("*"), (other) => other.scrollTop).filter(Boolean)].join();
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      if (y > 0 && y < innerHeight && /auto|scroll|hidden|clip/.test(getComputedStyle(parent).overflowY)) {
-        const clip = parent.getBoundingClientRect();
-        top = Math.max(top, clip.top);
-        bottom = Math.min(bottom, clip.bottom);
-      }
-    }
-    return { there: false, up: y < top || (y <= innerHeight && bottom <= 0), moved };
-  };
-  // The middle of the part of an element that is on the screen, or null when it is out of sight.
-  const seen = (element) => {
-    const box = element.getBoundingClientRect();
-    let [left, top, right, bottom] = [Math.max(box.left, 0), Math.max(box.top, 0), Math.min(box.right, innerWidth), Math.min(box.bottom, innerHeight)];
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      if (!/auto|scroll|hidden|clip/.test(getComputedStyle(parent).overflowY)) continue;
-      const clip = parent.getBoundingClientRect();
-      if (parent === document.body || parent === document.documentElement) continue;
-      top = Math.max(top, clip.top);
-      bottom = Math.min(bottom, clip.bottom);
-    }
-    return bottom - top > 24 && right - left > 24 ? { x: (left + right) / 2, y: (top + bottom) / 2 } : null;
-  };
-  let before = "";
-  let still = 0;
-  for (let turn = 0; turn < 150; turn += 1) {
-    const now = await list.last.evaluate(look);
-    if (now.there) return now;
-    still = now.moved === before ? still + 1 : 0;
-    before = now.moved;
-    // At the end of an inner list the browser moves the page around it only after the wheel has paused.
-    if (still === 3) await page.waitForTimeout(700);
-    if (still > 5) break;
-    const middle = { x: page.viewportSize().width / 2, y: page.viewportSize().height / 2 };
-    const rest = await list.box.evaluate(seen) || await list.area.evaluate(seen) || middle;
-    await page.mouse.move(rest.x, rest.y);
-    await page.mouse.wheel(0, now.up ? -150 : 350);
-    await page.waitForTimeout(40);
-  }
-  return null;
+// Adds what axe-core finds to `found`, and returns how many of its rules were satisfied. The sheets on the wall are all built the same
+// way, so the first eight of each size are enough.
+async function scan(page, found, where = "") {
+  await page.evaluate(axe);
+  const report = await page.evaluate(() => window.axe.run({ include: [["html"]], exclude: [[".wall li:nth-child(n+9)"]] }, { resultTypes: ["violations"] }));
+  for (const rule of report.violations) for (const node of rule.nodes) (found[rule.id] ??= new Set()).add(where + node.target.join(" "));
+  return report.passes.length;
+}
+function expectNothing(found) {
+  const all = Object.entries(found).map(([rule, places]) => `${rule} at ${[...places].join(", ")}`);
+  expect(all.length === 0, all.join("; "));
 }
 
 const flows = {
@@ -84,6 +53,7 @@ const flows = {
     expect(await server.chosenMap() === asked.map, `the page shows the map ${await server.chosenMap()}, not ${asked.map}`);
     expect((await server.shownMaps()).length > 100, `only ${(await server.shownMaps()).length} maps are listed`);
     expect(await page.title(), "the page has no title");
+    expect((await server.servers()).length === 0, "with one server the page still has a row of servers");
   },
 
   async "find-map"({ server }) {
@@ -140,13 +110,12 @@ const flows = {
     result.chosen = last.id;
   },
 
-  // Nobody is in, so no question is asked.
+  // Nobody is in, so no question is asked. Eugen's server can be back within a tenth of a second, so no flow waits for "Starting".
   async restart({ server }) {
     await server.setName(asked.name);
     await server.saveAndRestart();
     expect(await server.question() === "", `with nobody in the page asks: ${await server.question()}`);
-    await server.waitForState("Stopping|Starting");
-    await server.waitForState("In lobby");
+    await server.waitForState(`^${asked.name} In lobby`); // the strip has the name of what runs
     expect(!/did not work|could not start/.test(await server.notices()), `the page says: ${await server.notices()}`);
     expect(await server.name() === asked.name, "the page shows another name after the restart");
   },
@@ -169,8 +138,153 @@ const flows = {
     await server.waitForState("Stopped");
     expect(await server.mainButton() === "Start", `a stopped server offers ${await server.mainButton()}`);
     await server.press();
-    await server.waitForState("Starting");
     await server.waitForState("In lobby");
+  },
+
+  // Stop with people in, and each of the three answers.
+  async "stop-with-people"({ page, server }) {
+    await server.waitForState("3 of 4");
+    await server.press();
+    expect(/^3 people are in the lobby/.test(await server.question()), `the question is: ${await server.question()}`);
+    expect((await server.answers()).join("|") === "Stop when everyone has left|Stop now|Cancel", `the answers are ${await server.answers()}`);
+    await picture(page, "stop-with-people");
+    await server.cancel();
+    expect(await server.question() === "" && await server.mainButton() === "Stop", "Cancel did not leave everything as it was");
+    await server.press();
+    await server.stopWhenEveryoneHasLeft();
+    await server.waitForState("Stops when everyone has left");
+    expect(await server.mainButton() === "Keep running", `while it waits the button says ${await server.mainButton()}`);
+    await server.press();
+    await server.waitForState("People can join");
+    await server.pause();
+    await server.press();
+    await server.stopWhenEveryoneHasLeft();
+    await server.waitForState("Stops when everyone has left");
+    await lab("everyone leaves");
+    await server.waitForState("Stopped");
+    await lab("four play a match");
+    await server.press();
+    await server.waitForState("In a match");
+    await server.waitForState("4 of 4");
+    await server.press();
+    expect(/^4 people are in a match.*ends the match/.test(await server.question()), `the question is: ${await server.question()}`);
+    await server.confirm();
+    await server.waitForState("Stopped");
+  },
+
+  // The usual evening: a prepared server is off, gets another map, and starts with it.
+  async "prepared"({ server }) {
+    await server.waitForState("Stopped");
+    await server.search(asked.map);
+    await server.pickMap(asked.map);
+    await server.saveAndStart();
+    await server.waitForState("In lobby");
+    expect(await server.unsaved() === "", `still not saved: ${await server.unsaved()}`);
+    expect(await server.chosenMap() === asked.map, `the page shows the map ${await server.chosenMap()}`);
+  },
+
+  // Opened while the server waits with a mod that nobody can look up. Then it runs, and its game process dies.
+  async failed({ page, server }) {
+    await server.waitForState("Problem");
+    const why = await server.notices();
+    expect(/could not start/.test(why) && why.includes(asked.mod) && /Mods tab/.test(why), `the page says: ${why}`);
+    await picture(page, "could-not-start");
+    await server.switchOff(asked.mod);
+    await server.saveAndStart();
+    await server.waitForState("In lobby");
+    expect(!/could not start/.test(await server.notices()), "the old problem is still shown");
+    await lab("the game dies");
+    await server.waitForNotice("ended by itself at .*do not have to do anything");
+    await picture(page, "ended-by-itself");
+    await server.waitForState("In lobby");
+  },
+
+  async "mod-update"({ page, server }) {
+    await server.waitForNotice(`${asked.mod} ${asked.next} is out.*restarts once everyone has left.*2 people are in the lobby`);
+    const about = await server.aboutMod(asked.mod);
+    expect(about.includes(`Version ${asked.now} Update waiting`) && about.includes(`Version ${asked.next}`), `the Mods tab says ${about}`);
+    await picture(page, "mod-update");
+    await server.restartFromNotice();
+    expect(/^2 people/.test(await server.question()), `the question is: ${await server.question()}`);
+    await server.confirm();
+    await server.waitUntilNoNotice();
+    await server.waitForState("In lobby");
+    const then = await server.aboutMod(asked.mod);
+    expect(then.includes(`Running Version ${asked.next}`) && !/Update waiting/.test(then), `the Mods tab says ${then}`);
+  },
+
+  async "against-ai"({ page, server }) {
+    await server.showAiSetup();
+    await server.fillDeck("Sample", asked.deck, 2);
+    await picture(page, "against-ai");
+    await server.saveAndRestart();
+    await server.waitForState("In lobby.*(with AI|AI included)");
+    await server.pause();
+    expect(!/\d of \d/.test(await server.state()), `the page claims to know who is in: ${await server.state()}`);
+    await server.press();
+    expect(/^Somebody may be in/.test(await server.question()) && (await server.answers()).join("|") === "Stop now|Cancel", `the question is: ${await server.question()}`);
+    await server.cancel();
+  },
+
+  // Two people have the same server open and save different things.
+  async "two-owners"({ page, server, another }) {
+    const other = await another();
+    await server.set("upkeep", 7);
+    await server.set("score", 4000);
+    await other.setName(asked.name);
+    await other.set("score", 1000);
+    await other.save();
+    await other.waitUntilSaved();
+    const both = await server.waitForConflict();
+    expect(both.includes(asked.name) && /They saved.*1000.*You changed.*4000/.test(both), `the page says: ${both}`);
+    await picture(page, "two-owners");
+    await server.keepMine();
+    expect(await server.name() === asked.name && await server.setting("score") === "4000", "Keep mine lost one of the two sides");
+    await server.save();
+    await server.waitUntilSaved();
+    await other.set("income", 5);
+    await server.set("income", 0);
+    await server.save();
+    await server.waitUntilSaved();
+    await other.waitForConflict();
+    await other.takeTheirs();
+    expect(await other.setting("income") === "0" && await other.unsaved() === "", "Take theirs kept something else");
+  },
+
+  // Unsaved changes outlive a reload, a machine that does not answer, and an engine that is gone.
+  async "gone-and-back"({ page, server }) {
+    await server.waitForState("2 of 4");
+    await server.setName(asked.name);
+    await server.reload();
+    expect((await server.unsaved()).includes(asked.name) && await server.name() === asked.name, `after a reload the change is gone: ${await server.unsaved()}`);
+    for (const [gone, back, says] of [["the machine hangs", "the machine goes on", "lost contact"], ["the engine is gone", "the engine is back", "does not answer"]]) {
+      await lab(gone);
+      await server.waitForNotice(says);
+      expect(!/\d of \d/.test(await server.state()), `${gone}: an old number is still there: ${await server.state()}`);
+      expect(!await server.canAct(), `${gone}: the page still offers something`);
+      expect((await server.unsaved()).includes(asked.name), `${gone}: the unsaved change is not there`);
+      await picture(page, gone.replaceAll(" ", "-"));
+      await lab(back);
+      await server.waitForState("2 of 4");
+      expect(!new RegExp(says).test(await server.notices()) && await server.canSave(), `${back}: the page says ${await server.notices()}`);
+    }
+    await server.save();
+    await server.waitUntilSaved();
+  },
+
+  // Another server's container is off, and comes back.
+  async "switched-off"({ page, server }) {
+    await server.waitForState("In lobby", asked.port);
+    await lab("its container stops");
+    await server.waitForState("Switched off", asked.port);
+    expect(await server.tileButton(asked.port) === "", "its tile still has a button that cannot work");
+    await server.openServer(asked.port);
+    const help = await server.whatToDo();
+    expect(help.includes(asked.container) && /Start/.test(help), `the page says: ${help}`);
+    await picture(page, "switched-off");
+    await lab("its container starts");
+    await server.waitForState("In lobby", asked.port);
+    expect(await server.whatToDo() === "" && await server.mainButton() === "Stop", "the page does not offer to stop it again");
   },
 
   // One page for all of them: started, stopped and changed from the page of the first.
@@ -181,8 +295,12 @@ const flows = {
     expect(JSON.stringify(await server.servers()) === JSON.stringify(asked.ports), `the page shows ${JSON.stringify(await server.servers())}`);
     for (const port of asked.ports) await server.waitForState("In lobby", port);
     await picture(page, "five-running");
-    await server.press(asked.stop);
-    await server.waitForState("Stopped", asked.stop);
+    for (const port of [asked.again, asked.stop]) {
+      await server.press(port); // on its tile, without opening it
+      await server.waitForState("Stopped", port);
+    }
+    await server.press(asked.again);
+    await server.waitForState("In lobby", asked.again);
     await server.openServer(asked.rename);
     await server.setName(asked.name);
     await server.save();
@@ -200,52 +318,70 @@ const flows = {
     expect(!/cannot be read/.test(await server.memos()), "a save does not mend the file");
   },
 
-  async lists({ page, server }) {
+  async lists({ page, server, another }) {
     const missed = [];
-    for (const [width, height] of [[1366, 650], [1280, 600], [844, 390], [390, 844]]) {
-      await page.setViewportSize({ width, height });
-      for (let number = 0; number < server.lists().length; number += 1) {
-        await server.open();
-        const list = server.lists()[number];
-        await server.tab(list.tab);
-        await page.evaluate(() => scrollTo(0, 0));
-        const place = await wheelTo(page, list);
+    // Goes to the last entry of every list, uses it, and looks whether that worked.
+    const tryAll = async (who, name, reach, use) => {
+      for (let number = 0; number < who.lists().length; number += 1) {
+        await who.open();
+        const list = who.lists()[number], said = `${list.name} ${name}`;
+        await who.tab(list.tab);
+        await who.page.evaluate(() => scrollTo(0, 0));
+        const place = await reach(list);
         if (!place) {
-          missed.push(`${list.name} at ${width}x${height}`);
-          await picture(page, `out-of-reach-${width}-${number}`);
+          missed.push(said);
+          await picture(who.page, `out-of-reach-${missed.length}`);
           continue;
         }
         const key = await list.key();
-        await page.mouse.click(place.x, place.y);
-        await page.waitForTimeout(100);
-        if (!(await list.chosen(key))) missed.push(`${list.name} at ${width}x${height} (a click did nothing)`);
-        await server.undo();
+        await use(place, list);
+        await who.page.waitForTimeout(100);
+        if (!(await list.chosen(key))) missed.push(`${said} (using it did nothing)`);
+        await who.undo();
       }
+    };
+    for (const [width, height] of [[1366, 650], [1280, 600], [844, 390], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await tryAll(server, `with the wheel at ${width}x${height}`, (list) => handTo(page, list, byWheel(page)), (place) => page.mouse.click(place.x, place.y));
     }
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      const phone = await another({ viewport: { width, height }, hasTouch: true, isMobile: true }), swipe = await byFinger(phone.page);
+      await tryAll(phone, `with a finger at ${width}x${height}`, (list) => handTo(phone.page, list, swipe), (place) => phone.page.touchscreen.tap(place.x, place.y));
+    }
+    await page.setViewportSize({ width: 1366, height: 650 });
+    await tryAll(server, "with the keyboard", (list) => tabTo(page, list), (_, list) => page.keyboard.press(list.press));
     expect(missed.length === 0, `the last entry is out of reach: ${missed.join("; ")}`);
   },
 
   async accessibility({ page, server }) {
     const found = {};
-    const scan = async () => {
-      await page.evaluate(axe);
-      const report = await page.evaluate(() => window.axe.run({ include: [["html"]], exclude: [[".wall li:nth-child(n+9)"]] }, { resultTypes: ["violations"] }));
-      for (const rule of report.violations) for (const node of rule.nodes) (found[rule.id] ??= new Set()).add(node.target.join(" "));
-      return report.passes.length;
-    };
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await server.open();
-      expect(await scan() > 5, "axe-core checked next to nothing");
+      expect(await scan(page, found) > 5, "axe-core checked next to nothing");
       await server.turnOn(asked.pack);
-      await scan();
+      await scan(page, found);
       await server.showAiSetup();
-      await scan();
+      await scan(page, found);
       await server.undo();
       expect(await server.reachesMapsByKeyboard(), "Tab never stops on a map");
     }
-    const all = Object.entries(found).map(([rule, places]) => `${rule} at ${[...places].join(", ")}`);
-    expect(all.length === 0, all.join("; "));
+    expectNothing(found);
+  },
+
+  // Each of the ten looks is chosen on the page, is still there after a reload, and has nothing for axe-core to find.
+  async looks({ page, server }) {
+    const found = {};
+    for (const look of ServerPage.looks) {
+      const name = `${look.theme}-${look.light}`;
+      await server.chooseLook(look);
+      expect(JSON.stringify(await server.look()) === JSON.stringify(look), `${name} was chosen, and the page shows ${JSON.stringify(await server.look())}`);
+      await server.reload();
+      expect(JSON.stringify(await server.look()) === JSON.stringify(look), `${name} was forgotten by a reload`);
+      await scan(page, found, name + ": ");
+      await picture(page, name);
+    }
+    expectNothing(found);
   },
 
   async pictures({ page, server }) {
@@ -271,23 +407,33 @@ try {
   result.message = `the browser did not start: ${error.message.split("\n")[0]}`;
 }
 if (browser) {
-  try {
-    const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const [errors, strangers] = [[], []];
+  // The page as one more visitor has it open, on a screen of his own.
+  const visit = async (screen = { viewport: { width: 1366, height: 768 } }) => {
+    const context = await browser.newContext(screen);
     context.setDefaultTimeout(20000 * Number(process.env.LAB_PATIENCE || 1));
     const page = await context.newPage();
-    const [errors, strangers] = [[], []];
     page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("response", (reply) => { if (reply.status() >= 500) errors.push(`${reply.url()} answered ${reply.status()}`); });
+    // `trouble` means that this flow takes something away, and then an answer with an error is right.
+    page.on("response", (reply) => { if (reply.status() >= 500 && !asked.trouble) errors.push(`${reply.url()} answered ${reply.status()}`); });
     // The page is for a home network. It may not call anything but its own server.
     await context.route("**/*", (route) => {
       if (new URL(route.request().url()).origin === new URL(base).origin) return route.continue();
       strangers.push(route.request().url());
       return route.abort();
     });
-    const server = new ServerPage(page, base);
+    return new ServerPage(page, base);
+  };
+  try {
+    const server = await visit(), { page } = server;
+    const another = async (screen) => {
+      const other = await visit(screen);
+      await other.open();
+      return other;
+    };
     try {
       await server.open();
-      await flows[flow]({ page, server });
+      await flows[flow]({ page, server, another });
       expect(errors.length === 0, `errors in the page: ${errors.join("; ")}`);
       expect(strangers.length === 0, `the page called other servers: ${strangers.join(", ")}`);
     } catch (error) {
@@ -301,3 +447,4 @@ if (browser) {
   }
 }
 console.log(JSON.stringify(result));
+process.exit(0); // or the open standard input would keep it alive

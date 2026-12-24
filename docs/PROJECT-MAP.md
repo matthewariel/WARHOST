@@ -39,12 +39,12 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `tests/start_code_test.py`, `tests/entrypoint_test.sh` | PID 1 as a real process against fakes; never start the real server |
 | `tests/control_client.py` | Asks PID 1 what the page asks, for the tests and by hand |
 | `tests/page_files_test.py` | The page's files without a browser: nothing the content policy blocks, nothing from the internet, lists that fit together |
-| `tests/ui/page_test.mjs`, `machine.mjs`, `measure.mjs` | The page in a real browser against made-up servers: every state, saving, trouble, keyboard, and contrast in all ten looks |
+| `scripts/check_page.sh`, `tests/ui/page_test.mjs`, `machine.mjs`, `measure.mjs` | The page in a real browser against made-up servers, in about two minutes: every state, saving, trouble, keyboard, and contrast in all ten looks |
 | `tests/page_backend_test.py`, `tests/fake_engine.py` | The page's backend against a stand-in for PID 1. The stand-in also starts five example servers with their pages by hand |
 | `tests/differential.py`, `tests/start-script-v1.22.sh` | Runs the shell script of v1.22 and `warhost/` on the same cases and compares all they do |
 | `demo/old/`, `demo/new/`, `scripts/build_demo.py` | The page without a server, for GitHub Pages: the page of v1.22 as it was, and the example servers that answer today's page. The script puts them and `webui/` into one folder. Nothing of it is in the image |
 | `tests/demo_test.py`, `tests/demo_page_test.mjs` | The demo: its files and answers without a browser, and a click through it in one |
-| `scripts/check_repo.sh` | The one check to run: XML, invariants, syntax, both test suites |
+| `scripts/check_repo.sh`, `scripts/run_together.py` | The one check to run: XML, invariants, syntax, both test suites, the long ones at the same time |
 | `scripts/lab.sh`, `tests/lab/`, `tests/ui/` | The test lab: one image, the real game server offline, the page in a real browser. `tests/lab/checks/` holds the checks, `tests/lab/page.py` everything that knows the page's addresses, `tests/ui/page-object.mjs` its elements. See `docs/TESTING.md` |
 | `scripts/print_template_fetch.sh` | Prints the Unraid terminal command that downloads the template (`--branch`, `--private`, `--clean`) |
 | `scripts/list_workshop_mods.py` | Reads the local Steam Workshop folder and diffs it with the README |
