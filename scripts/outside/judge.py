@@ -239,7 +239,7 @@ def tools(facts):
                              if ours else "These are used for tests and builds only."),
         "Low, as long as there is no issue about reading the versions of mods." if ours else "Low.",
         [*(["Let Claude Code change the version and the checksum of DepotDownloader in the `Dockerfile` on `dev`. The push tests it."] if ours else []),
-         *(["Merge the open [pull requests of Dependabot](../pulls?q=is%3Apr+is%3Aopen+author%3Aapp%2Fdependabot), when their checks are green."] if others else []),
+         *(["Merge the open pull requests of Dependabot, when their checks are green. Is there none? Then let Claude Code change the version."] if others else []),
          *([RELEASE.replace("lists", "tool")] if ours else [])],
         "Bring the pinned tools of WARHOST up to date on dev (" + ", ".join(all_facts) + "): read their release notes, compute the checksum of a new DepotDownloader from the file itself, "
         "check with scripts/outside/ask.py that the new image reads every mod, and run sh scripts/check_repo.sh.")

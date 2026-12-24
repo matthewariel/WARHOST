@@ -32,6 +32,16 @@ import released  # noqa: E402
 import tell  # noqa: E402
 import trial  # noqa: E402
 
+READ = lists.read
+
+
+def in_step(root):
+    """The lists as they are, and checked for the newest WARNO that one of their mods is made for. An author can be faster than we are."""
+    found = READ(root)
+    return found._replace(game=max([found.game, *(mod.built_for for mod in found.mods.values())], key=int))
+
+
+lists.read = in_step
 LISTS = lists.read(ROOT)
 PACKS = [mod for mod in LISTS.mods.values() if mod.setups]
 # A pack that writes size and rule into its names, and has enough of them.
@@ -59,6 +69,7 @@ def quietly(function, *args):
 class World(unittest.TestCase):
     """GitHub, Steam and the rest, all in the state that WARHOST's lists describe, and a clone of dev."""
 
+    GIT = False   # whether dev is a clone, or only its files
     REAL = False  # whether the question to Steam goes through the stand-in for docker and WARHOST's own code
 
     def setUp(self):
@@ -99,10 +110,11 @@ class World(unittest.TestCase):
                 self.addCleanup(patch.stop)
         for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
             del os.environ[name]
-        self.git("init", "-q", "-b", "dev", cwd=self.dev)
-        self.commit("dev", "2026-10-01T12:00:00Z")
-        subprocess.run(["git", "clone", "-q", "--bare", self.dev, self.origin], check=True)
-        self.git("remote", "add", "origin", self.origin)
+        if self.GIT:
+            self.git("init", "-q", "-b", "dev", cwd=self.dev)
+            self.commit("dev", "2026-10-01T12:00:00Z")
+            subprocess.run(["git", "clone", "-q", "--bare", self.dev, self.origin], check=True)
+            self.git("remote", "add", "origin", self.origin)
 
     def git(self, *args, cwd=None, **more):
         return subprocess.run(["git", *args], cwd=cwd or self.dev, check=True, capture_output=True, text=True, env={**os.environ, **more}).stdout.strip()
@@ -300,6 +312,14 @@ class Issues(World):
         self.look()
         self.assertEqual(self.open(), [])
 
+    def test_downloads_that_are_away_are_told_after_two_runs_as_well(self):
+        for mod in self.steam["mods"].values():
+            mod["refused"] = True
+        self.look()
+        self.assertEqual(self.world["issues"], [])
+        self.look()
+        self.assertIn("Encountered 401", self.only("gets no answer")["body"])
+
     def test_steam_away_every_other_week_is_nothing(self):
         for away in (99, 0, 99, 0, 99):
             self.steam["away"] = away
@@ -494,6 +514,8 @@ class Issues(World):
 
 
 class Lists(World):
+    GIT = True
+
     def refresh(self):
         facts = self.asked("2026-12-28")
         return quietly(refresh_lists.refresh, self.dev, facts)[0], lists.read(self.dev)
@@ -512,7 +534,7 @@ class Lists(World):
         self.assertEqual((now.mods[PACK.id].version, now.mods[PACK.id].built_for, now.mods[PLAIN.id].version), ("7001", "999999", "7002"))
         self.assertEqual((len(notes["versions"]), len(notes["changes"])), (2, 1))
         self.assertEqual({mod: about for mod, about in now.mods.items() if mod not in (PACK.id, PLAIN.id)}, {mod: about for mod, about in LISTS.mods.items() if mod not in (PACK.id, PLAIN.id)})
-        self.assertEqual(now.game, LISTS.game)  # only somebody who has looked at the maps of the game may change that
+        self.assertEqual(READ(self.dev).game, READ(ROOT).game)  # only somebody who has looked at the maps of the game may change that
 
     def test_maps_that_are_new_gone_or_renamed(self):
         first, last = PACK.setups[0], PACK.setups[-1]
@@ -554,6 +576,8 @@ class Lists(World):
 
 
 class PullRequests(World):
+    GIT = True
+
     def pull(self, checked=True, when="2026-10-01T12:00:00Z"):
         """The job `lists` of one run, from a fresh clone of dev. (the address, what it said)"""
         shutil.rmtree(self.dev)
