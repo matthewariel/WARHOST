@@ -1,0 +1,92 @@
+"""Players, computer players and what an idle server costs."""
+import json
+import re
+import time
+
+from checks import BOTH, check
+from common import PATIENCE, expect, wait_for
+
+
+@check("stub-matches-real", "The lab's stand-in for the game server writes the same status file as the real one, as often")
+def stub_matches_real(rig):
+    pair = [rig.server("real").start(), rig.server("stub", stub=True).start()]
+    seen = {server.name: {} for server in pair}
+    for server in pair:
+        server.ready()
+
+    def enough():
+        for server in pair:
+            text = server.read(".warhost-status") or ""
+            stamp = re.search(r"^Timestamp=(\d+)$", text, re.M)
+            if stamp:
+                seen[server.name][int(stamp[1])] = re.sub(r"\d+$", "N", text, flags=re.M)
+        return all(len(texts) >= 4 for texts in seen.values())
+    wait_for(enough, 60, "four status files from each server", every=0.5)
+    shape = {name: set(texts.values()) for name, texts in seen.items()}
+    expect(shape["real"] == shape["stub"], f"the files differ: {shape}")
+    for name, texts in seen.items():
+        stamps = sorted(texts)[:4]
+        gaps = [later - earlier for earlier, later in zip(stamps, stamps[1:])]
+        expect(all(8 <= gap <= 12 for gap in gaps), f"{name} wrote every {gaps} s, not every 10 s")
+    for server in pair:
+        ports = sorted(kind for kind, number in server.game()["ports"] if number == server.game_port)
+        expect(ports == ["tcp", "udp"], f"{server.name} holds its port for {ports}")
+        server.stopped_cleanly()
+
+
+@check("players-in-log", "The container log tells how many players are in, follows changes, and says when the game server goes silent")
+def players_in_log(rig):
+    server = rig.server(stub=True)
+    server.play(3)
+    server.start().ready()
+
+    def said(pattern):
+        return lambda: re.search(pattern, server.logs(), re.I | re.M) or not server.still_up()
+    wait_for(said(r"\b3 players\b"), 45, "a log line about 3 players")
+    # Eugen gives no meaning to a GameState other than 0. 1 stands for "a match runs" here and is not measured.
+    server.play(4, state=1)
+    wait_for(said(r"\b4 players\b"), 45, "a log line about 4 players")
+    server.play(4, state=1, frozen=True)
+    wait_for(said(r"^.*(stale|not updated|silent|no answer|not responding).*$"), 90, "a log line about the silent game server")
+    server.play(1)
+    wait_for(said(r"\b1 player\b"), 45, "a log line about 1 player")
+
+
+@check("players-vs-ai", "A players-against-AI lobby saved from the page opens with computer players")
+def players_vs_ai(rig):
+    decks = json.loads(rig.sh("cat /server/settings/params_for_ai.json"))
+    server = rig.server()
+    server.write("variables.ini", "ServerName = By hand\nMap = _2x2_Hesse_2vs2_CONQ\nNbMaxPlayer = 4\nNbMinPlayer = 2\nMaxTeamSize = 2\nCoopVsAI = 1\n")
+    server.write("params_for_ai.json", json.dumps(decks))
+    server.start().ready()
+    count = server.loaded().get("NbPlayersAndIA")
+    expect(count == "4", f"the control failed: with Eugen's own decks on both sides the server reports {count} computer players, not 4")
+    status = wait_for(server.status, 30, "the first status file")
+    expect(status["NbPlayersAndIA"] == "4", f"the status file says {status}")
+    ours = [{"name": "Eugen's sample deck", "deckContent": decks["1"][0]["deckContent"], "iaLevel": 2}]
+    server.write("params_for_ai.json", '{\n  "0": [],\n  "1": []\n}\n')
+    reply = server.page.save_and_restart(name="From the page", humans=2, ai=2, decks=ours)
+    expect(reply.ok, f"the page refused the lobby: {reply.error}")
+    server.ready()
+    expect(server.loaded().get("ServerName") == "From the page", "the restart did not load the save")
+    with rig.known_broken("the page asks for decks on one side only and Eugen's server wants both, docs/EVIDENCE.md 2026-12-23"):
+        count = int(server.loaded().get("NbPlayersAndIA", 0))
+        expect(count > 0, f"the server opened with {count} computer players")
+
+
+@check("idle-cost", "What one idle server costs, as numbers. It fails only on an absurd amount", BOTH)
+def idle_cost(rig):
+    server = rig.server().start().ready()
+    measure(rig, [server])
+
+
+def measure(rig, servers, seconds=20):
+    """CPU time and memory of idle servers, from their own cgroups, so a busy machine changes little."""
+    before, begin = [server.cpu_seconds() for server in servers], time.monotonic()
+    time.sleep(seconds)
+    after, end = [server.cpu_seconds() for server in servers], time.monotonic()
+    memory = [server.memory_mib() for server in servers]
+    cpu = [100 * (late - early) / (end - begin) for early, late in zip(before, after)]
+    rig.number("idle CPU per server", sum(cpu) / len(cpu), "% of one core")
+    rig.number("memory per server", sum(memory) / len(memory), "MiB")
+    expect(max(cpu) < 40 * PATIENCE and max(memory) < 300, f"idle servers use {cpu} % CPU and {memory} MiB")

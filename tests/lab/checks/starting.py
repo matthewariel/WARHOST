@@ -1,0 +1,145 @@
+"""First start, form fields, ports, names."""
+from checks import BOTH, check
+from common import Failed, expect, wait_for
+from rig import KEY, LOGIN
+
+SEED = {"ServerName": "WARHOST - Default Server Name", "Map": "_2x2_Hesse_2vs2_CONQ", "NbMaxPlayer": "4", "NbMinPlayer": "2",
+        "MaxTeamSize": "2", "CombatRule": "2"}
+
+
+@check("first-start", "An empty settings folder gives the documented default lobby, a running game server and a page that shows it", BOTH)
+def first_start(rig):
+    server = rig.server().start().ready()
+    settings = server.settings()
+    for key, value in SEED.items():
+        expect(settings.get(key) == value, f"the new variables.ini has {key} = {settings.get(key)!r}, not {value!r}")
+    expect("ModList" not in settings, "the new variables.ini has a mod list")
+    loaded = server.loaded()
+    expect(loaded.get("ServerName") == SEED["ServerName"] and loaded.get("Map") == SEED["Map"], f"the game server loaded {loaded}")
+    lobby = server.page.lobby()
+    expect((lobby["name"], lobby["map"], lobby["players"], lobby["mods"]) == (SEED["ServerName"], SEED["Map"], 4, []), f"the page shows {lobby}")
+    login = server.read("login.ini") or ""
+    expect(LOGIN in login and KEY in login, "login.ini does not hold the login and key from the form")
+    expect(server.mode("login.ini") == ["600", "0"], f"login.ini has mode and owner {server.mode('login.ini')}, not 600 and root")
+    game = server.game()
+    expect(game, "no game process is running")
+    ports = sorted(kind for kind, number in game["ports"] if number == server.game_port)
+    expect(ports == ["tcp", "udp"], f"the game server holds its port for {ports}, not TCP and UDP")
+    status = wait_for(server.status, 30, "the first status file")
+    expect(status.get("GameState") == "0" and status.get("NbPlayersAndIA") == "0", f"the status file says {status}")
+
+
+@check("page-off", "With the page turned off the game server runs and nothing listens on the page's port")
+def page_off(rig):
+    server = rig.server(env={"WEB_UI": "false"}).start().ready()
+    expect(server.game(), "no game process is running")
+    open_ports = rig.python(f"import socket; print(socket.socket().connect_ex(('127.0.0.1', {server.web_port})))").strip()
+    expect(open_ports != "0" and not server.page.answers(), "something answers on the page's port")
+
+
+@check("own-files-kept", "With Write Config From Form off, a start leaves the owner's own three files byte for byte")
+def own_files_kept(rig):
+    server = rig.server(env={"WRITE_CONFIG": "false", "EUGEN_LOGIN": "", "EUGEN_DEDICATED_KEY": ""})
+    files = {"login.ini": f'login="{LOGIN}"\ndedicated_key="{KEY}"\n',
+             "variables.ini": "ServerName = Mine\nMap = _2x3_Ripple_2vs2_CONQ\nNbMaxPlayer = 4\nMyOwnKey = 7\nModList = 3474588989/14\n",
+             "params_for_ai.json": '{"0": [],   "1": []}\n'}
+    for name, text in files.items():
+        server.write(name, text)
+    server.start().ready()
+    for name, text in files.items():
+        expect(server.read(name) == text, f"{name} was changed")
+    expect(server.loaded().get("ServerName") == "Mine", "the game server did not load the owner's file")
+    expect(not server.steam.calls(), "Steam was asked although WARHOST may not write the answer down")
+
+
+@check("wrong-login", "A missing or impossible login field stops the start with a sentence that names the field and hides the value")
+def wrong_login(rig):
+    cases = (("no-login", {"EUGEN_LOGIN": ""}, "login"), ("no-key", {"EUGEN_DEDICATED_KEY": ""}, "key"),
+             ("space", {"EUGEN_LOGIN": "SPACED OUT"}, "login"), ("quote", {"EUGEN_DEDICATED_KEY": 'QUO"TED'}, "key"),
+             ("short", {"EUGEN_DEDICATED_KEY": "XQZ"}, "key"), ("two-lines", {"EUGEN_DEDICATED_KEY": "FIRST\nSECOND"}, "key"),
+             ("no-ip", {"EXPOSEDIP": ""}, "ip"), ("bad-port", {"EXPOSEDPORT": "ten"}, "port"))
+    servers = [(rig.server(name, env=env).start(), env, word) for name, env, word in cases]
+    for server, env, word in servers:
+        code = server.ended()
+        log = server.logs()
+        expect(code != 0, f"{server.name}: the container ended with code 0, which looks like success")
+        expect(word in log.lower(), f"{server.name}: the log does not name the field: {server.last_words()}")
+        value = next(iter(env.values()))
+        expect(word in ("ip", "port") or not value or value not in log, f"{server.name}: the log repeats the rejected value")
+        expect(server.read("login.ini") is None, f"{server.name}: login.ini was written from a rejected form")
+
+
+@check("taken-game-port", "A game port that something else holds stops the start with a sentence that names the port")
+def taken_game_port(rig):
+    for kind in ("STREAM", "DGRAM"):
+        server = rig.server(kind.lower())
+        hold(rig, kind, server.game_port)
+        code = server.start().ended()
+        expect(code != 0 and f"{server.game_port}" in server.logs() and "in use" in server.logs(),
+               f"{kind}: exit code {code}, log: {server.last_words()}")
+
+
+@check("taken-page-port", "A page port that something else holds does not stop the game server, and the log says so")
+def taken_page_port(rig):
+    server = rig.server()
+    hold(rig, "STREAM", server.web_port)
+    server.start().lobby()
+    expect(server.game(), "no game process is running")
+    said = [line for line in server.logs().splitlines() if str(server.web_port) in line and "in use" in line]
+    expect(said, "the log does not say that the page's port is in use")
+
+
+def hold(rig, kind, port):
+    """Another program on the same host network holds a port."""
+    code = f"import socket,time; s=socket.socket(socket.AF_INET, socket.SOCK_{kind}); s.bind(('0.0.0.0', {port})); " + (
+        "s.listen(); " if kind == "STREAM" else "") + "print('held', flush=True); time.sleep(100000)"
+    rig.sh(f"python3 -I -c \"{code}\" > /lab/held-{port} 2>&1 & while ! grep -q held /lab/held-{port}; do sleep 0.1; done")
+
+
+@check("shared-folder", "A second container on a settings folder in use stops with a sentence, and the first keeps running")
+def shared_folder(rig):
+    first = rig.server("first").start().ready()
+    before = first.game()["pid"]
+    second = rig.server("second", folder="first").start()
+    expect(second.ended() != 0 and "folder" in second.logs(), f"the second container said: {second.last_words()}")
+    expect(first.game() and first.game()["pid"] == before and first.page.answers(), "the first server was disturbed")
+
+
+NAMES = ("[EU] Friday Night", "My Server [EU]", "A = B", "NATO; PACT", "Пехота 2v2 | été #1", "WARHOST - it's fine: 24/7", 'The "Best" Server')
+
+
+@check("server-names", "Every name the page accepts reaches the game server whole, also names with [ ] = and ; that used to stop it", BOTH)
+def server_names(rig):
+    server = rig.server().start().ready()
+    for name in NAMES:
+        reply = server.page.save_and_restart(name=name)
+        expect(reply.ok, f"{name}: the page refused it: {reply.error}")
+        server.ready()
+        shown, loaded = server.page.lobby()["name"], server.loaded().get("ServerName")
+        expect(shown == name, f"{name}: the page shows {shown}")
+        expect(loaded == name, f"{name}: the game server loaded {loaded}")
+    kept = server.read()
+    reply = server.page.save(name='The "Best" [EU]')
+    expect(not reply.ok and "name" in reply.error.lower() and server.read() == kept, "a name the server cannot hold was not refused cleanly")
+
+
+@check("stuck-name", "A server that is already stuck on such a name in variables.ini starts again without help")
+def stuck_name(rig):
+    server = rig.server()
+    server.write("variables.ini", "ServerName = [EU] Friday Night\nMap = _2x2_Hesse_2vs2_CONQ\nNbMaxPlayer = 4\nNbMinPlayer = 2\nMaxTeamSize = 2\n")
+    server.start().ready()
+    expect(server.loaded().get("ServerName") == "[EU] Friday Night", f"the game server loaded {server.loaded()}")
+    expect(server.page.lobby()["name"] == "[EU] Friday Night", "the page shows another name")
+
+
+@check("unreadable-settings", "A settings file nobody can read leaves the page up with an error, and a save from the page is refused")
+def unreadable_settings(rig):
+    server = rig.server().start().ready()
+    server.write("variables.ini", "this is not a setting\n")
+    try:
+        lobby = server.page.lobby()
+    except Failed:
+        lobby = None
+    expect(server.page.answers() and lobby is None, f"the page shows a lobby that is not in the file: {lobby}")
+    reply = server.page.post_raw(b'{"action": "save"}')
+    expect(reply.status and not reply.ok and server.read() == "this is not a setting\n", f"a save over it was answered with {reply.status}")

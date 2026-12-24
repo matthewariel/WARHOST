@@ -1,0 +1,11 @@
+{
+  "name": "warhost-lab-ui",
+  "private": true,
+  "description": "Browser checks of the WARHOST page. scripts/lab.sh runs them.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "axe-core": "4.14.1",
+    "playwright": "1.66.1"
+  }
+}

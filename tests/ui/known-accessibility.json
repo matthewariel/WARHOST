@@ -1,0 +1,6 @@
+{
+  "label": { "places": 2, "why": "The deck name and deck code fields of the AI setup have no accessible name." },
+  "select-name": { "places": 1, "why": "The difficulty menu of an AI deck has no accessible name." },
+  "scrollable-region-focusable": { "places": 2, "why": "The two map lists scroll, and the keyboard cannot reach them." },
+  "map-list-by-keyboard": { "places": 1, "why": "A map can only be picked with a pointer: Tab never stops on a row." }
+}

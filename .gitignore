@@ -15,3 +15,7 @@ webui/run/
 __pycache__/
 webui/__pycache__/
 webui/previews/
+
+# The test lab: its results, and the packages of its browser checks.
+/build/
+node_modules/

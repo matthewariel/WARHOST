@@ -33,12 +33,13 @@ Unraid form (templates/warhost.xml)
 | `samples/` | Placeholder shapes of the three settings files |
 | `tests/entrypoint_test.sh`, `webui/test_page.sh` | Wrapper and page tests against fakes; never start the real server |
 | `scripts/check_repo.sh` | The one check to run: XML, invariants, syntax, both test suites |
+| `scripts/lab.sh`, `tests/lab/`, `tests/ui/` | The test lab: one image, the real game server offline, the page in a real browser. `tests/lab/checks/` holds the checks, `tests/lab/page.py` and `tests/ui/page-object.mjs` everything that knows today's page. See `docs/TESTING.md` |
 | `scripts/print_template_fetch.sh` | Prints the Unraid terminal command that downloads the template (`--branch`, `--private`, `--clean`) |
 | `scripts/list_workshop_mods.py` | Reads the local Steam Workshop folder and diffs it with the README |
 | `scripts/extract_map_previews.py` | Copies map pictures from a local WARNO install into gitignored `webui/previews/` |
 | `scripts/upstream_digest.py`, `scripts/next_version.py`, `scripts/release_notes.py`, `scripts/release_scope.py` | Eugen digest, release number, release notes, whether a `main` push tags |
 | `scripts/ask_claude.sh` | Cursor's bridge to `claude -p` |
-| `.github/workflows/` | `check-repo.yml`, `rebuild-image.yml` (`:latest` from `main`, `:dev` from `dev`), `release.yml` (tags a `main` push that changes the server, the template, the WebUI, or the image, and publishes that release as `matthewariel`) |
+| `.github/workflows/` | `check-repo.yml`, `lab.yml` (the test lab on pull requests and work branches), `rebuild-image.yml` (`:latest` from `main`, `:dev` from `dev`), `release.yml` (tags a `main` push that changes the server, the template, the WebUI, or the image, and publishes that release as `matthewariel`) |
 | `CLAUDE.md`, `.claude/`, `.cursor/` | Agent instructions, subagents, skills, and Cursor-only rules and commands. See `docs/AI-WORKFLOW.md` |
 
 ## Where each topic is documented
@@ -50,6 +51,7 @@ Unraid form (templates/warhost.xml)
 | How a start, the WebUI, networking, and Workshop versions behave | `docs/ARCHITECTURE.md` |
 | Why something is the way it is | `docs/DECISIONS.md` index, then the entry |
 | Dated reads, measurements, operator observations | `docs/EVIDENCE.md` |
+| The test lab: running it, what it covers, what still needs a person | `docs/TESTING.md` |
 | Goals and known issues | `docs/ROADMAP.md` |
 | Unraid template conventions, any game | `docs/UNRAID-TEMPLATE-GUIDE.md` |
 | Publishing to `main` and version numbers | `.claude/skills/publish/SKILL.md`, `docs/ARCHITECTURE.md` Images and releases |

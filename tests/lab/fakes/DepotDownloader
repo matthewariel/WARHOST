@@ -1,0 +1,35 @@
+#!/bin/sh
+# Fake Steam, the download half. The messages and exit codes are the ones of
+# DepotDownloader 3.4.0 (docs/EVIDENCE.md, DepotDownloader measurements).
+id=
+dir=
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    -pubfile) id=$2; shift 2 ;;
+    -dir) dir=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+printf 'download %s\n' "$id" >> /lab-steam/calls
+if [ -n "${EUGEN_LOGIN:-}${EUGEN_DEDICATED_KEY:-}" ]; then
+  printf 'secret %s\n' "$id" >> /lab-steam/calls
+fi
+if [ -e /lab-steam/hang ]; then
+  exec sleep 100000
+fi
+if [ -e /lab-steam/away ]; then
+  printf 'Connection to Steam failed. Trying again (#10)...\nCould not connect to Steam after 10 tries\nUnable to get steam3 credentials.\nError: InitializeSteam failed\n'
+  exit 1
+fi
+if [ -e "/lab-steam/refuse-${id}" ]; then
+  printf 'Encountered 401 for depot manifest %s. Aborting.\n' "$id"
+  exit 1
+fi
+if [ -f "/lab-steam/${id}.ini" ]; then
+  mkdir -p "$dir"
+  cp "/lab-steam/${id}.ini" "${dir}/Config.ini"
+  printf 'Total downloaded: 416 bytes (551 bytes uncompressed) from 1 depots\n'
+  exit 0
+fi
+printf 'Unable to locate manifest ID for published file %s\nDisconnected from Steam\n' "$id"
+exit 0
