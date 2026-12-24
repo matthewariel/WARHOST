@@ -7,7 +7,7 @@ import struct
 
 import page
 from checks import BOTH, check
-from common import expect, http
+from common import expect
 from rig import KEY, LOGIN
 
 
@@ -34,11 +34,11 @@ def dropped_connections(rig):
             silent[-1].sendall(text.encode())
         expect(server.page.answers(), "the page does not answer any more")
         reply = server.page.save_and_restart(name="After the storm")
-        expect(reply.ok and reply.data.get("restarted"), f"the page answers but cannot save and restart: {reply.status} {reply.text[:300]}")
+        expect(reply.restarted, f"the page answers but cannot save and restart: {reply.status} {reply.text[:300]}")
         server.ready()
         expect(server.loaded().get("ServerName") == "After the storm", "the restart did not load the save")
         for body, headers in ((b"not json", page.HEADERS), (b"[]", page.HEADERS), (b"{}", page.HEADERS), (b"x" * 200000, page.HEADERS), (b"{}", {})):
-            status, _ = http(server.page.base + address, body, headers)
+            status = server.page.post_raw(body, headers).status
             expect(status == 0 or 400 <= status < 500, f"a senseless save was answered with {status}")
         expect(server.page.lobby()["name"] == "After the storm", "a senseless save changed the settings")
     finally:

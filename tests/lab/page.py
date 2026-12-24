@@ -27,7 +27,8 @@ class Reply:
         self.ok = status == 200
         self.error = self.data.get("error", "") if isinstance(self.data, dict) else ""
         # The page wants a second, confirmed request before it restarts anything.
-        self.asks = bool(self.data.get("confirmRestart") or self.data.get("confirmUnchanged")) if status == 409 else False
+        self.asks = status == 409 and bool(self.data.get("confirmRestart") or self.data.get("confirmUnchanged"))
+        self.restarted = self.ok and self.data.get("restarted") is True
 
 
 class Page:
@@ -59,6 +60,10 @@ class Page:
             body.update({"setup": "pve", "humanSide": 1, "humans": form["humans"], "ai": form["ai"], "decks": {"0": [], "1": form["decks"]}})
         body.update({question: True for question in confirm})
         return Reply(*http(self.base + "/api/lobby", json.dumps(body).encode(), HEADERS))
+
+    def post_raw(self, body, headers=HEADERS):
+        """Whatever a broken or hostile client sends to the address that takes a save."""
+        return Reply(*http(self.base + self.SAVE_ADDRESS, body, headers))
 
     def save(self, **changes):
         return self._post("save", changes)

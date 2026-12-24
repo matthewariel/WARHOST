@@ -1,7 +1,6 @@
 """First start, form fields, ports, names."""
-import page
 from checks import BOTH, check
-from common import expect, http, wait_for
+from common import Failed, expect, wait_for
 from rig import KEY, LOGIN
 
 SEED = {"ServerName": "WARHOST - Default Server Name", "Map": "_2x2_Hesse_2vs2_CONQ", "NbMaxPlayer": "4", "NbMinPlayer": "2",
@@ -137,7 +136,10 @@ def stuck_name(rig):
 def unreadable_settings(rig):
     server = rig.server().start().ready()
     server.write("variables.ini", "this is not a setting\n")
-    status, text = server.page.get(page.Page.SAVE_ADDRESS)
-    expect(status not in (0, 200) and "error" in text, f"the page answered {status} {text[:100]}")
-    status, _ = http(server.page.base + page.Page.SAVE_ADDRESS, b'{"action": "save"}', page.HEADERS)
-    expect(status not in (0, 200) and server.read() == "this is not a setting\n", f"a save over it was answered with {status}")
+    try:
+        lobby = server.page.lobby()
+    except Failed:
+        lobby = None
+    expect(server.page.answers() and lobby is None, f"the page shows a lobby that is not in the file: {lobby}")
+    reply = server.page.post_raw(b'{"action": "save"}')
+    expect(reply.status and not reply.ok and server.read() == "this is not a setting\n", f"a save over it was answered with {reply.status}")

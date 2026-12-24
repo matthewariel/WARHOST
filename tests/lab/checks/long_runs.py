@@ -35,7 +35,7 @@ def soak_restarts(rig):
     for turn in range(3 * CYCLES):
         name = f"Turn {turn}"
         reply = server.page.save_and_restart(name=name)
-        expect(reply.ok and reply.data.get("restarted"), f"turn {turn + 1}: {reply.status} {reply.text[:200]}")
+        expect(reply.restarted, f"turn {turn + 1}: {reply.status} {reply.text[:200]}")
         server.ready()
         expect(server.loaded().get("ServerName") == name, f"turn {turn + 1}: loaded {server.loaded().get('ServerName')}")
     one_of_each(server)
