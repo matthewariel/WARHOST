@@ -704,7 +704,8 @@ def compare(case, programs, tools, show):
             problems.append(f"  exit codes: v1.22 {old['codes']}, now {new['codes']}")
         if "settings/warhost.lock: " not in old["files"]:
             # The folder is locked first now, so that the page can be there to tell what is wrong with it.
-            new["files"] = "\n".join(line for line in new["files"].splitlines() if not line.startswith("settings/warhost.lock: "))
+            new["files"] = "\n".join(line for line in new["files"].splitlines() if not line.startswith("settings/warhost.lock: ")
+                                     and (not line.startswith("settings: ") or "settings: " in old["files"]))
         about_page = [set(PAGE_LINES.findall(side["log"][0])) for side in (old, new)]
         if not about_page[0] <= about_page[1]:
             problems.append(f"  about the page: v1.22 {about_page[0]}, now {about_page[1]}")

@@ -379,7 +379,12 @@ class Server:
     def becomes(self, state, seconds=START):
         """Waits for a state in the page's words, and returns the whole answer."""
         def there():
-            answer = self.ask("state")
+            try:
+                answer = self.ask("state")
+            except Infra:
+                # A container that has just started has no socket yet.
+                self.still_up()
+                return None
             return answer if answer["state"] == state else not self.still_up()
         return wait_for(there, seconds, f"the state {state}", every=0.5)
 
