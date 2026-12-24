@@ -143,7 +143,8 @@ def read(text, raw_decks, remembered=None):
     remembered = remembered or {}
     values, _ = ini.read(SEED if text is None else text)
     decks = shown_decks(parse_decks(raw_decks))
-    lobby = {"serverName": readable(ini.unquoted(values.get("ServerName", ""))), "map": readable(values.get("Map", ""))}
+    # Cut, so that a file somebody has ruined cannot make an answer the page does not take.
+    lobby = {"serverName": readable(ini.unquoted(values.get("ServerName", "")))[:500], "map": readable(values.get("Map", ""))[:500]}
     lobby.update({field: number(values, key, default) for field, (key, default, _) in RULES.items()})
     lobby.update({field: number(values, key, default) for field, (key, default) in SIZES.items()})
     lobby["mods"] = list(dict.fromkeys(mod for mod, _ in mods.split(values.get("ModList", "")) if is_number(mod)))
@@ -161,9 +162,9 @@ def kept_unseen(text, raw_decks):
     values, repeated = ini.read(text)
     notes, broken = [], ini.broken_lines(text)
     if broken or repeated:
-        what = [f"line {number} cannot be read" for number in broken[:3]] + [f"{readable(key)} is there more than once" for key in sorted(repeated)[:3]]
+        what = [f"line {number} cannot be read" for number in broken[:3]] + [f"{readable(key)[:40]} is there more than once" for key in sorted(repeated)[:3]]
         notes.append(f"variables.ini has a mistake that stops Eugen's server: {', '.join(what)}. The next save turns such lines into comments.")
-    unknown = sorted(readable(key) for key in values if key not in KNOWN)
+    unknown = sorted(readable(key)[:40] for key in values if key not in KNOWN)
     if unknown:
         notes.append(f"variables.ini has settings this page keeps but does not show: {', '.join(unknown[:8])}{' and more' if len(unknown) > 8 else ''}.")
     if number(values, "MapRotationType", 0):

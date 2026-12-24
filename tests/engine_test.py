@@ -482,10 +482,11 @@ class WithoutPage(Test):
     has_page = False
 
     def test_what_is_wanted_is_ignored(self):
-        self.memory.wanted = "stopped"
+        self.memory.wanted, self.memory.stopping_when_empty = "stopped", True
         self.memory.save()
         self.new_container()
         self.boot()
+        self.go(600, report=EMPTY)
         self.assertEqual(self.engine.state, "running")
 
     def test_a_dead_server_ends_the_container_with_its_exit_code(self):

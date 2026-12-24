@@ -12,7 +12,7 @@ ports, Steam) are given, so tests/engine_test.py runs all of this without waitin
 """
 from warhost.log import Refused, complain, say
 from warhost.settings import Changed
-from warhost.updates import Empty, Updates
+from warhost.updates import FRESH, Empty, Updates
 
 STARTING, RUNNING, STOPPING, STOPPED, FAILED = "starting", "running", "stopping", "stopped", "failed"
 AFTER_DOCKER_STOP = 143
@@ -72,6 +72,8 @@ class Engine:
             self._want("stopped")
             say(f"This server is stopped, as you left it. Press Start on its page{self.parts.where()}.")
         else:
+            # Left from a time with a page. Without one nobody could start the server again.
+            self.memory.stopping_when_empty = False
             self._begin()
 
     def start(self):
@@ -379,7 +381,7 @@ class Engine:
         if not self.reporter:
             return
         report, before = self.reporter.look(), self.phase()
-        if report or self.report and self.clock.now() - self.report.stamp > 30:
+        if report or self.report and self.clock.now() - self.report.stamp > FRESH:
             self.report = report
         self.empty.see(report)
         if self.state == RUNNING and self.phase() != before:

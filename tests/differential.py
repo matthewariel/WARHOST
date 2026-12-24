@@ -693,6 +693,8 @@ def compare(case, programs, tools, show):
             print(f"--- {case.name}\n{new['raw']}{new['files']}\n{new['server was given']}\n{new['steam was asked']}", flush=True)
         if KEY in new["raw"] or LOGIN in new["raw"]:
             return "  the login or the key is in the log"
+        if case.steps and case.steps[-1] in ("stop", "interrupt") and "ended by itself" in new["raw"]:
+            return "  a server that was stopped is called one that ended by itself"
         if case.differs:
             if DIFFERENT[case.differs](case, new):
                 return ""

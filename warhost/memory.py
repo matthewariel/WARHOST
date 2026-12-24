@@ -46,7 +46,7 @@ class Memory:
                 say(f"warning: {FILE} in the settings folder cannot be read, so WARHOST starts as if it were new. Your lobby settings are not in that file.")
                 found = {}
         self.wanted = "stopped" if found.get("wanted") == "stopped" else "running"
-        self.stopping_when_empty = found.get("stopping_when_empty") is True
+        self.stopping_when_empty = found.get("stopping_when_empty") is True and self.wanted == "stopped"
         mods, restarts, other = (found.get(name) for name in ("mods", "restarts", "other_setup"))
         self.mods = {mod: clean_mod(about) for mod, about in mods.items() if is_number(mod) and isinstance(about, dict)} if isinstance(mods, dict) else {}
         self.restarts = [entry for entry in restarts if clean_restart(entry)] if isinstance(restarts, list) else []
