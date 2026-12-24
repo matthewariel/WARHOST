@@ -1,6 +1,6 @@
 # Testing
 
-Two layers. `sh scripts/check_repo.sh` takes two to three minutes, needs no Docker, and checks the files, the start code, and the page against fakes. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page in a real browser.
+Two layers. `sh scripts/check_repo.sh` takes a few minutes, needs no Docker, and checks the files, PID 1, and the page against fakes. In it, `tests/engine_test.py` and `tests/lobby_test.py` need less than two seconds and are the ones to run while working: the state machine, the guards for mod updates (24 hours, 6 a day, 2 minutes empty, 3 ends in 10 minutes) with a clock that is moved by hand, and Eugen's two lobby files. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page in a real browser.
 
 ## Run the lab
 
@@ -28,8 +28,10 @@ The lab touches only containers, volumes, and networks with the label `scope=war
 ## What it covers
 
 - **Start:** the default lobby, the form fields, taken ports, a folder in use, server names that used to stop the server, the owner's own files with Write Config From Form off.
+- **Start and Stop:** the port is free after a stop, stopped survives a restart and an update, a stop once everyone has left, a refused start that keeps the page, a server that dies and comes back twice and not a third time.
+- **PID 1 and the page:** the page dies and comes back, only its user may use the socket, nothing root runs can be replaced, an idle server writes nothing into the settings folder.
 - **Save and restart:** the question first, then a new game process with the new settings and nothing left behind. Save alone leaves the match running. Stopping takes less than 10 seconds.
-- **Mods:** updates followed at every start and restart, a typed number kept, Steam away, one refused mod, eight known and eight new mods with a Steam that never answers.
+- **Mods:** updates followed at every start and restart and, on an empty server, while it runs, a typed number kept, Steam away, one refused mod, eight known and eight new mods with a Steam that never answers.
 - **Upgrade and rollback:** a folder from v1.20 with a mod number that stopped moving, and back to v1.20.
 - **The page:** answers after dropped connections, runs without rights, never shows the login or the key.
 - **Five servers** side by side on one network, and what an idle server costs.
@@ -37,9 +39,8 @@ The lab touches only containers, volumes, and networks with the label `scope=war
 
 ## Known to be broken
 
-These checks report `known`. They turn red when the fault is gone, so the fix has to change the check too.
+This check reports `known`. It turns red when the fault is gone, so the fix has to change the check too.
 
-- `players-vs-ai`: a lobby against AI saved from the page opens without computer players. Eugen's server wants decks on both sides and the page asks for one (`docs/EVIDENCE.md`, 2026-12-23).
 - `ui-accessibility`: the failures in `tests/ui/known-accessibility.json`. The AI deck fields have no names, and the map lists cannot be used with the keyboard.
 
 ## Does it catch real bugs
@@ -66,13 +67,13 @@ The released images were run on 2026-12-23, the ones broken on purpose on 2026-1
 
 ## Compare with v1.22
 
-`tests/differential.py` runs the shell script of v1.22 (`tests/start-script-v1.22.sh`) and `warhost/` on the same settings folders, forms, and fake Steams. It compares exit codes, log lines, every file with its mode and owner, the calls to Steam, and what Eugen's `entrypoint2.sh` is given. `scripts/check_repo.sh` runs it with `--fast`. The whole of it, in the image, where `/bin/sh` is `dash` and everything runs as root:
+`tests/differential.py` runs the shell script of v1.22 (`tests/start-script-v1.22.sh`) and `warhost/` on the same settings folders, forms, and fake Steams, for everything 1.30 was meant to leave as it was. It compares exit codes, log lines, every file with its mode and owner, the mods Steam is asked about, the downloads, and what Eugen's `entrypoint2.sh` is given. What is meant to differ everywhere stands in one list, `INTENDED`. Its first lines name what it does not compare and which test does: when a new line is said, the page, waiting for a slow or silent Steam, and a crash with the page on. `scripts/check_repo.sh` runs it with `--fast`. The whole of it, in the image, where `/bin/sh` is `dash` and everything runs as root:
 
 ```sh
 docker run --rm --init --network none -v "$PWD:/repo:ro" --entrypoint python3 warhost-lab:local -B /repo/tests/differential.py
 ```
 
-A case where today's code is meant to differ says so and checks the new result instead. Once a feature changes the start on purpose, the comparison has done its work: delete both files and keep `tests/start_code_test.py`.
+A single case where today's code is meant to differ says so and checks the new result instead.
 
 ## What only a person can check
 
@@ -87,6 +88,7 @@ The lab proves none of these: that Eugen accepts a key, that a real player can j
 ## Change a check
 
 - Checks live in `tests/lab/checks/`. Each says in one sentence what an owner gets. Describe what WARHOST does, not how, so that the check survives a rewrite.
+- Checks about starting, stopping, and mods ask PID 1 with `server.ask()`, as the page's user and over the page's socket, so they do not depend on the page. `python3 - state < tests/control_client.py` inside a container does the same by hand.
 - Only `tests/lab/page.py` knows the page's addresses and fields, and only `tests/ui/page-object.mjs` its elements and labels. A redesign changes those two files and leaves the flows alone. `page.py` keeps `OldPage` for the release that the upgrade checks start from.
 - If WARHOST asks Steam in another way than `wget` and `DepotDownloader`, teach `tests/lab/fakes/` and the class `Steam` in `tests/lab/rig.py`.
 - `tests/lab/fakes/game_stub.py` stands in for the game server where a check needs players. `stub-matches-real` fails when Eugen changes the status file.

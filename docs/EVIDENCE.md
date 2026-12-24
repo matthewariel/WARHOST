@@ -79,6 +79,17 @@ All runs used the real `warno-server` of Eugen's 2026-11-13 image in containers 
 - `CoopVsAI = 1` or `2` needs at least one deck on both sides of `params_for_ai.json`. With one side empty, the server logs `you have not specified deck for some alliances, ai won't be available` and sets `CoopVsAI` to `0`. The page asks for one side only, so a PvE lobby saved from it opens as PvP.
 - With decks on both sides, `CoopVsAI = 1` puts the AI on side 0 and `CoopVsAI = 2` on side 1. The page assumes the reverse. The number of AI players follows `NbMaxPlayer` (4 gives 4, 6 gives 6, 8 gives 8, 20 gives 19). Where a human lands has not been seen in a real lobby.
 
+## What `variables.ini` may look like, and computer players, 2026-12-24
+
+All runs used the real `warno-server` of Eugen's 2026-11-13 image in containers with no network. `tests/lobby_test.py` holds WARHOST to these rules.
+
+- `NbMaxPlayer=6`, `  NbMaxPlayer  =  6  `, `NbMaxPlayer = 6 ; six`, `NbMaxPlayer = "6"`, Windows line ends, and a byte order mark are all read as 6. `ModList =` with nothing behind it is no list. Keys are read in their exact case. `nbmaxplayer = 6` does nothing.
+- `;` starts a comment, `#` does not: `# hash` ends the server with `Fatal error: Line 1: Invalid key name: '# hash'`. So does any line without `=`. A key that is there twice ends it with `.INI parsing error, duplicate key 'NbMaxPlayer' in section ''`. Settings below a `[Section]` line are ignored.
+- Without the lines, the server takes `NbMaxPlayer` 20, `NbMinPlayer` 10, `MaxTeamSize` 10, `DeltaMaxTeamSize` 10, `InitMoney` 750, `TimeLimit` 1200, `ScoreLimit` 2000, `CombatRule` 2, `IncomeRate` 3, `Upkeep` 0.
+- `-listenport=32767` works. `32768` ends it with `ERROR: failed validation of new value '32768' for flag 'listenport'`.
+- With `CoopVsAI = 1` and `NbMaxPlayer` 2, 3, 6, 8, 10, 16, and 19, each with `MaxTeamSize` 1, 2, 4, and 10, computer players were added up to `NbMaxPlayer`. The team size changed nothing. At 20 the log says `Cannot add new IA since there won't be one slot for a player`. `NbIA = 2` in the file changes nothing. With `CoopVsAI = 2` every one of them gets `PlayerAlliance` 1. A deck with a `name` works like one without. `CoopVsAI = 3` gives them `PlayerAlliance` 2.
+- `AutoFillAI = 1` alone added no computer player in 2 seconds.
+
 ## DepotDownloader measurements
 
 Measured on 2026-10-10 with DepotDownloader 3.4.0 and no Steam account:

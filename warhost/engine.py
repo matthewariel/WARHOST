@@ -109,10 +109,13 @@ class Engine:
             self._want("running")
             say("The dedicated server keeps running. It no longer stops once everyone has left.")
 
-    def restart(self, answer=nobody):
-        """`answer` is called with None once the server goes down, or with a Refused when the settings would not start."""
+    def need_no_restart(self):
         if self.job and self.purpose == RESTART:
             raise Refused("A restart is on its way already. Give it a moment.", "busy")
+
+    def restart(self, answer=nobody):
+        """`answer` is called with None once the server goes down, or with a Refused when the settings would not start."""
+        self.need_no_restart()
         self._want("running")
         if self.up and self.state != STOPPING:
             if self.job:

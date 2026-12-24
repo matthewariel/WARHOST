@@ -7,6 +7,8 @@ from warhost.engine import RUNNING, STARTING, STOPPING
 from warhost.log import Refused, say
 
 CHANGED = "Somebody else has changed these settings since this page was loaded. Look at them, then save again."
+# Far more than anybody uses. The page must not be able to fill the disk.
+MOST_MODS = 200
 # The first tries after a start often fail. After this long it is a problem.
 FAILING_FOR = 60
 
@@ -51,6 +53,7 @@ class Desk:
         self._save(lobby, revision)
 
     def restart(self, request, lobby=None, revision=None):
+        self.engine.need_no_restart()
         saved = lobby is not None and self._save(lobby, revision)
 
         def answer(problem):
@@ -65,6 +68,8 @@ class Desk:
     def mod(self, _, id, mode, version=None):
         text, _ = self._files()
         on = dict(mods.split(ini.read(text or "")[0].get("ModList", "")))
+        if id not in self.memory.mods and len(self.memory.mods) >= MOST_MODS:
+            raise Refused("WARHOST remembers too many mods already.")
         about = self.memory.about(id)
         if mode == "pin":
             about["pin"] = version

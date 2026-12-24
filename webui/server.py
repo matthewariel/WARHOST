@@ -105,6 +105,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    if "WARHOST_SIGN_IN_FD" in os.environ:
+        # Better no page than one that ignores the owner's password.
+        print("warning: WebUI did not start: this development version has no sign-in yet, and a WebUI password is set.", file=sys.stderr, flush=True)
+        return 1
     try:
         server = ThreadingHTTPServer(("0.0.0.0", int(os.environ["WARHOST_WEB_PORT"])), Handler)
     except OSError:

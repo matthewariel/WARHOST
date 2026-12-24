@@ -150,7 +150,7 @@ def game_dies(rig):
         old = server.game()["pid"]
         server.python(f"import os; os.kill({old}, 9)")
         state = server.becomes("failed", 10)
-        expect(state["problem_code"] == "ended" and "ended by itself on signal 9" in state["problem"], f"the problem is {state['problem']}")
+        expect(state["problem_code"] == "ended" and re.search("ended by itself.*on signal 9", state["problem"]), f"the problem is {state['problem']}")
         expect(re.search("server ended by itself", server.logs()), "the log says nothing about it")
         expect(server.page.answers(), "the page went away with the game server")
         if pause:

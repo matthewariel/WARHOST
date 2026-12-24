@@ -7,13 +7,16 @@ A one-page orientation for agents and contributors. Read this first, then `rg` f
 ```text
 Unraid form (templates/warhost.xml)
   -> entrypoint-unraid.sh starts warhost/ in Python, PID 1
-       checks the form, locks the settings folder and checks the Game Port
-       writes login.ini; seeds variables.ini and params_for_ai.json when missing
-       resolves bare Workshop ids in ModList to id/Version (DepotDownloader, Config.ini only)
-       starts webui/launch.sh when WEB_UI=true (fail-open, page on WEB_PORT, or Game Port + 1000 when unset)
-       runs /server/entrypoint2.sh (Eugen) in its own session, with -statusfile
-       prints a lobby line, or the GameState number, from .warhost-status into the log and .warhost-status.log
-  <- SIGUSR1 from the WebUI's Save and restart: ends the game server and goes through the same start again
+       checks the form, locks the settings folder
+       opens /run/warhost/control.sock and starts the page (webui/server.py) as warhost-web, when WEB_UI=true
+       reads warhost.json: a server the owner stopped stays stopped, and only the page runs
+       otherwise a start:
+         checks the Game Port, looks up the mods in ModList (DepotDownloader, Config.ini only)
+         writes login.ini; seeds variables.ini and params_for_ai.json when missing
+         runs /server/entrypoint2.sh (Eugen) in its own session, with -statusfile
+       passes the server's output on, reads its status file, prints a lobby line, or the GameState number
+       asks Steam about every 30 minutes, and restarts an empty server for a newer mod
+  <- the page: state, save, start, stop, restart, mod. docs/CONTROL.md
 ```
 
 ## Files
@@ -22,17 +25,18 @@ Unraid form (templates/warhost.xml)
 | --- | --- |
 | `templates/warhost.xml` | Unraid template: eight form fields, host networking, `<Repository>` `:latest` on `main` and `:dev` on `dev` |
 | `ca_profile.xml`, `icon.png` | Community Apps profile and icon |
-| `Dockerfile` | `FROM eugensystems/warno:latest`, installs `python3`, pinned DepotDownloader, copies the start code and `webui/` |
-| `entrypoint-unraid.sh` | A few lines that start `warhost/`. The image, containers, and the page's helper name this file |
-| `warhost/` | The start code, called the wrapper in these docs. Python, standard library only. See the table below |
-| `webui/server.py` | WebUI HTTP server; signals the wrapper for Save and restart |
-| `webui/lobby.py` | Validates a save and replaces `variables.ini` (and `params_for_ai.json` for PvE). Never reads `login.ini` |
+| `Dockerfile` | `FROM eugensystems/warno:latest`, installs `python3`, pinned DepotDownloader, copies the start code and `webui/`, keeps Eugen's sample decks, notes the release number |
+| `entrypoint-unraid.sh` | A few lines that start `warhost/`. The image and old containers name this file |
+| `warhost/` | PID 1, called the wrapper in these docs. Python, standard library only. See the table below |
+| `webui/server.py` | The page's HTTP server. Has no rights and no settings of its own, asks PID 1 over the control socket |
 | `webui/index.html` | The page |
-| `webui/launch.sh` | Starts the page, drops to `warhost-web`, prints the listening line |
 | `webui/scenarios.json`, `webui/make_catalog.py` | Map and mod catalog, built from the README tables |
 | `moved/Dockerfile`, `moved/moved.sh` | One-time image for the old name `ghcr.io/suchamoneypit/warhost:latest`: today's image plus a move notice at the top of the log. Pushed by hand, not by a workflow |
 | `samples/` | Placeholder shapes of the three settings files |
-| `tests/entrypoint_test.sh`, `tests/start_code_test.py`, `webui/test_page.sh` | Start code and page tests against fakes; never start the real server |
+| `tests/lobby_test.py`, `tests/engine_test.py` | The lobby files, the state machine and its guards, with a clock that is moved by hand. Seconds, not minutes |
+| `tests/start_code_test.py`, `tests/entrypoint_test.sh` | PID 1 as a real process against fakes; never start the real server |
+| `tests/control_client.py` | Asks PID 1 what the page asks, for the tests and by hand |
+| `webui/test_page.sh` | The page's lists and markup |
 | `tests/differential.py`, `tests/start-script-v1.22.sh` | Runs the shell script of v1.22 and `warhost/` on the same cases and compares all they do |
 | `scripts/check_repo.sh` | The one check to run: XML, invariants, syntax, both test suites |
 | `scripts/lab.sh`, `tests/lab/`, `tests/ui/` | The test lab: one image, the real game server offline, the page in a real browser. `tests/lab/checks/` holds the checks, `tests/lab/page.py` and `tests/ui/page-object.mjs` everything that knows today's page. See `docs/TESTING.md` |
@@ -48,16 +52,19 @@ Unraid form (templates/warhost.xml)
 
 | Module | Its one job |
 | --- | --- |
-| `supervisor.py` | The states starting, running, stopping, stopped, and failed, and what a start does in which order. Start reading here |
-| `form.py` | The container's variables, checked. `Form` is what the other modules get |
-| `folder.py` | The settings folder: lock, private stage, renaming into place, never following a link |
-| `settings.py` | Writes `login.ini`, `variables.ini`, `params_for_ai.json`, and the saved mod numbers |
-| `lobby_file.py` | `variables.ini` as text: the seed, reading a setting, the two lines a start may rewrite |
+| `supervisor.py` | PID 1: puts the parts together and hands every event to one main thread |
+| `engine.py` | The state machine: stopped, starting, running, stopping, failed. Start reading here |
+| `updates.py` | When Steam is asked while the server runs, when it counts as empty, and how often it may restart for a mod |
+| `memory.py` | `warhost.json`: wanted state, pins, what is known of the mods, the restarts of the last day |
+| `control.py`, `desk.py` | The socket for the page, and what the page may ask |
+| `lobby.py`, `ini.py`, `catalog.py` | The lobby in Eugen's two files, one line of `variables.ini`, the lists in `webui/scenarios.json` |
+| `settings.py` | What a start makes of the settings folder: `prepare` reads and looks up, `publish` writes |
 | `mods.py`, `steam.py` | Which number each mod gets, and the two questions to Steam behind it |
-| `page.py` | The page's port, the lines about it, and running `webui/launch.sh` |
-| `game.py`, `status.py` | Eugen's server as a child process, and its status file as log lines |
+| `game.py`, `output.py`, `status.py` | Eugen's server as a child, its log lines, its status file |
+| `page.py`, `sign_in.py` | The page as a child that is started again when it ends, and the values for its sign-in |
+| `form.py`, `folder.py` | The container's variables, checked. The settings folder: lock, private stage, never following a link |
 | `ports.py`, `advice.py`, `base_maps.py` | Ports in use, hints that never stop a start, the base game's scenario IDs |
-| `signals.py`, `programs.py`, `log.py` | Waiting that a signal ends at once, running a program, the container log |
+| `clock.py`, `work.py`, `signals.py`, `programs.py`, `log.py`, `version.py` | Time and chance, slow work beside the main thread, waiting that a signal ends, running a program, the container log, the release number |
 
 ## Where each topic is documented
 
@@ -66,6 +73,7 @@ Unraid form (templates/warhost.xml)
 | Install steps, form fields, troubleshooting | `docs/INSTALL-UNRAID.md`, `README.md` Install |
 | Scenario IDs and workshop mods | `README.md` tables (also the WebUI catalog source) |
 | How a start, the WebUI, networking, and Workshop versions behave | `docs/ARCHITECTURE.md` |
+| What the page may ask PID 1, and the fields of a lobby | `docs/CONTROL.md` |
 | Why something is the way it is | `docs/DECISIONS.md` index, then the entry |
 | Dated reads, measurements, operator observations | `docs/EVIDENCE.md` |
 | The test lab: running it, what it covers, what still needs a person | `docs/TESTING.md` |

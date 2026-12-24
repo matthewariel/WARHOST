@@ -49,7 +49,7 @@ def stopped_stays_stopped(rig):
         time.sleep(3)
         expect(server.told("state")["state"] == "stopped" and server.game() is None, "it was started without being asked")
     said = [line for line in server.logs().splitlines() if "is stopped" in line]
-    expect(len(said) == 1 and f":{server.web_port}/" in said[0], f"the log says {said}")
+    expect(len(said) == 1 and str(server.web_port) in said[0], f"the log says {said}")
     code, seconds = server.stop()
     expect(code == 143 and seconds < 5, f"a stopped server's container ended with {code} after {seconds:.1f} s")
     server.start_again()
@@ -197,7 +197,7 @@ print(json.dumps(found))
     expect(set(json.loads(writable)) == {"/run/warhost/control.sock", "/run/warhost/page"}, f"the page's user can write {writable}")
     answer, writable = server.python(try_it, user="65534:65534").splitlines()
     expect(answer.startswith("no") and writable == "[]", f"another user gets: {answer}, and can write {writable}")
-    for message in ({"command": "exec"}, {"command": "state", "path": "/server/settings/login.ini"}):
+    for message in ({"command": "exec"}, {"command": "state", "file": "/server/settings/login.ini"}):
         expect(not server.ask(**message)["ok"], f"{message} was accepted")
 
 

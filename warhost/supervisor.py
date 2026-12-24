@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 from warhost import advice, catalog, folder, form as unraid, ini, lobby, mods, page, ports, programs, settings, sign_in, status, version, work
 from warhost.clock import Clock
-from warhost.control import Control
+from warhost.control import Control, refusal
 from warhost.desk import Desk
 from warhost.engine import AFTER_DOCKER_STOP, Engine
 from warhost.game import Game
@@ -253,7 +253,9 @@ class Supervisor:
     def take_events(self):
         while not self.events.empty():
             kind, what = self.events.get()
-            if kind == "asked":
+            if kind == "asked" and self.leaving:
+                what.answer(refusal("The container is being stopped.", "called_off"))
+            elif kind == "asked":
                 self.desk.handle(what)
             elif kind == "said":
                 self.engine.server_said(*what)

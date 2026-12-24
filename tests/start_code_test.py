@@ -19,6 +19,9 @@ import unittest
 from control_client import ask
 from differential import KEY, LOGIN, OSLO, REPO, free_port, lobby
 
+sys.path.append(str(REPO))
+from warhost import sign_in  # noqa: E402
+
 LISTED = re.findall(r'"modList": "([0-9]+)/', (REPO / "webui/scenarios.json").read_text())
 HANGS = "#!/bin/sh\nsleep 1000 &\necho $$ $! >> \"$(dirname \"$0\")/pids\"\nwait\n"
 STAYS = "#!/bin/sh\necho $$ >> \"$PIDS\"\necho Entering in matchmaking state\nexec sleep 1000\n"
@@ -36,7 +39,7 @@ class StartCode(unittest.TestCase):
         work = tempfile.TemporaryDirectory(prefix="warhost-start-")
         self.addCleanup(work.cleanup)
         self.work = pathlib.Path(work.name)
-        self.run_dir = self.work / "run"
+        self.run_dir, self.starter = self.work / "run", REPO / "entrypoint-unraid.sh"
         self.settings, self.bin = self.work / "server/settings", self.work / "bin"
         self.settings.mkdir(parents=True)
         self.bin.mkdir()
@@ -61,7 +64,7 @@ class StartCode(unittest.TestCase):
 
     def start(self, arguments=(), **env):
         with open(self.out, "wb") as out:
-            self.process = subprocess.Popen(["sh", str(REPO / "entrypoint-unraid.sh"), *arguments], env={**self.env, **env}, stdin=subprocess.DEVNULL,
+            self.process = subprocess.Popen(["sh", str(self.starter), *arguments], env={**self.env, **env}, stdin=subprocess.DEVNULL,
                                             stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         self.addCleanup(self.clean_up)
         return self
@@ -288,6 +291,24 @@ class StartCode(unittest.TestCase):
             self.assertEqual([json.loads(answers.readline())["state"] for _ in range(2)], ["lobby", "lobby"])
         self.assertEqual((self.settings / "variables.ini").read_bytes(), before)
 
+    def test_what_the_log_says_about_the_page(self):
+        button = "If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:"
+        for env, address, unraid in (({"HOST_OS": "Unraid"}, "http://10.0.1.50:{}/", True), ({}, "http://10.0.1.50:{}/", False),
+                                     ({"WARHOST_WEB_IP": "not-an-ip"}, "port {}", False)):
+            with self.subTest(env):
+                self.with_page(**env)
+                self.assertIn(f"WebUI listening on {address.format(self.port)}.\n", self.log())
+                self.assertEqual(button in self.log(), unraid)
+                self.assertEqual("Unraid" in self.log() or "/mnt/user" in self.log(), unraid)
+                self.clean_up()
+
+    def test_what_is_still_an_example_is_named_and_not_repeated(self):
+        self.start().runs()
+        for field in ("Eugen login", "Eugen dedicated key"):
+            self.assertIn(f"warning: {field} still has the example text.", self.log())
+        self.assertNotIn(LOGIN, self.log())
+        self.assertEqual(self.log().splitlines()[0], "This is WARHOST development build.")
+
     def test_a_stopped_server_stays_stopped_and_says_where_its_page_is(self):
         self.with_page()
         self.runs()
@@ -350,8 +371,19 @@ class StartCode(unittest.TestCase):
         for name in ("wget", "DepotDownloader"):
             self.script(f"bin/{name}", f"#!/bin/sh\nenv > '{self.work}/{name}.env'\nexit 1\n")
         password = "a password of the owner"
+        # The same code beside a page that writes down what it is given.
+        for name in ("warhost", "entrypoint-unraid.sh"):
+            (self.work / name).symlink_to(REPO / name)
+        (self.work / "webui").mkdir()
+        (self.work / "webui/scenarios.json").write_bytes((REPO / "webui/scenarios.json").read_bytes())
+        self.script("webui/server.py", "import os, socket\nopen(os.environ['WARHOST_PAGE_FOLDER'] + '/pipe', 'wb').write(open(int(os.environ['WARHOST_SIGN_IN_FD']), 'rb').read())\n"
+                    "door = socket.create_server(('', int(os.environ['WARHOST_WEB_PORT'])))\nwhile True: door.accept()\n")
+        self.starter = self.work / "entrypoint-unraid.sh"
         self.with_page(WEB_PASSWORD=password).runs()
         given = pathlib.Path(f"/proc/{self.page()}/environ").read_bytes().split(b"\0")
+        handed = (self.run_dir / "page/pipe").read_bytes()
+        self.assertEqual([len(value) for value in sign_in.read(handed)], [16, 32, 32])
+        self.assertFalse(any(text.encode() in handed for text in (LOGIN, KEY, password)))
         self.assertIn(f"WARHOST_WEB_PORT={self.port}".encode(), given)
         self.assertTrue([entry for entry in given if entry.startswith(b"WARHOST_SIGN_IN_FD=")])
         hidden = [text.encode() for text in (LOGIN, KEY, password)]
