@@ -46,9 +46,11 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `scripts/print_template_fetch.sh` | Prints the Unraid terminal command that downloads the template (`--branch`, `--private`, `--clean`) |
 | `scripts/list_workshop_mods.py` | Reads the local Steam Workshop folder and diffs it with the README |
 | `scripts/extract_map_previews.py` | Copies map pictures from a local WARNO install into gitignored `webui/previews/` |
+| `scripts/pipeline/` | What `rebuild-image.yml` runs: `plan.py` decides, `build.sh` builds, `publish.py` moves the names (`registry.py`) and makes the release (`github.py`), `eugen_issue.py` keeps the one issue. See `docs/RELEASING.md` |
+| `tests/pipeline_test.py`, `tests/pipeline/` | Every case of the pipeline, with stand-ins for the registry and GitHub |
 | `scripts/upstream_digest.py`, `scripts/next_version.py`, `scripts/release_notes.py`, `scripts/release_scope.py` | Eugen digest, release number, release notes, whether a `main` push tags |
 | `scripts/ask_claude.sh` | Cursor's bridge to `claude -p` |
-| `.github/workflows/` | `check-repo.yml`, `lab.yml` (the test lab on pull requests and work branches), `rebuild-image.yml` (`:latest` from `main`, `:dev` from `dev`), `release.yml` (tags a `main` push that changes the server, the template, the WebUI, or the image, and publishes that release as `matthewariel`) |
+| `.github/workflows/` | `rebuild-image.yml` (every push to `main` and `dev`, and daily: plan, build, lab, names), which calls `check-repo.yml`, `lab.yml`, `release.yml` (tag, release as `matthewariel`, `:latest`) and `pages.yml` (the demo). The first two also run on pull requests |
 | `CLAUDE.md`, `.claude/`, `.cursor/` | Agent instructions, subagents, skills, and Cursor-only rules and commands. See `docs/AI-WORKFLOW.md` |
 
 ## The start code, `warhost/`
@@ -95,5 +97,6 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | The test lab: running it, what it covers, what still needs a person | `docs/TESTING.md` |
 | Goals and known issues | `docs/ROADMAP.md` |
 | Unraid template conventions, any game | `docs/UNRAID-TEMPLATE-GUIDE.md` |
+| What a push, a release, and the daily run do; the names of an image; going back | `docs/RELEASING.md` |
 | Publishing to `main` and version numbers | `.claude/skills/publish/SKILL.md`, `docs/ARCHITECTURE.md` Images and releases |
 | Agent setup for Cursor and Claude Code | `docs/AI-WORKFLOW.md` |
