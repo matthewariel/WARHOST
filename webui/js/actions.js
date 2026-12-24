@@ -20,9 +20,9 @@ export const hush = () => {
   quietPlace = null;
 };
 export const unhush = () => { quietUntil = 0; };
-// After Start or Stop only the same place is quiet, because somebody may start three servers in a second.
+// After a button that turns into another one only the same place is quiet, because somebody may start three servers in a second.
 function hushHere() {
-  if (!last) return;
+  if (!last || (performance.now() < quietUntil && !quietPlace)) return; // the whole page is quiet already
   hush();
   quietPlace = last;
 }
@@ -89,6 +89,7 @@ export function stopNow(server) {
 
 // kind: "plain", or "save" for Save and restart.
 export function wantRestart(server, kind, button) {
+  hushHere();
   if (kind === "save" && !servers.check(server)) showMistake(server);
   else if (hasPeople(server)) ask(server, kind, button);
   else restartNow(server, kind);
@@ -100,14 +101,22 @@ export function restartNow(server, kind) {
   focusStrip();
 }
 
+// The notice above the maps has this button and the next one in the same place.
 export function restartWhenEmpty(server, kind) {
+  hushHere();
   if (kind === "save") saveAnd(server, "restartWhenEmpty");
   else servers.restartWhenEmpty(server);
   focusStrip();
 }
 
+export function keepRunning(server) {
+  hushHere();
+  servers.keepRunning(server);
+}
+
 // For a mod that keeps a server from starting.
 export function startWithout(server, mod) {
+  hushHere();
   setMod(server.draft, server.base, mod, false);
   saveAnd(server, "start");
 }

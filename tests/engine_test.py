@@ -549,6 +549,23 @@ class RestartWhenEveryoneHasLeft(Test):
         self.go(5)
         self.assertEqual(self.answer("restart", when="empty")["state"], "starting")
 
+    def test_a_refused_restart_does_not_hide_that_nobody_can_find_the_server(self):
+        self.boot()
+        self.asked(serverName="Next")
+        self.file.write_text(self.file.read_text() + "ModList = what is this\n")
+        self.go(60, report=EMPTY)
+        self.work()
+        state = self.answer("state")
+        self.assertEqual((state["problem_code"], state["restart_asked"]), ("restart", False), "not a trouble with the settings folder")
+        self.assertIn("The restart was not made", state["problem"])
+        self.engine.server_said(self.game.runs, "matchmaking", "failing")
+        self.go(machine.FAILING_FOR + 5, report=EMPTY)
+        self.assertEqual(self.answer("state")["problem_code"], "eugen")
+        self.engine.server_said(self.game.runs, "matchmaking", "connected")
+        self.assertEqual(self.answer("state")["problem_code"], "restart", "it is still to be repaired")
+        self.memory.unsaved = True
+        self.assertEqual(self.answer("state")["problem_code"], "settings")
+
 
 class WhatIsKnownOfMods(Test):
     """The page shows every mod of the lists, also on a server that never had it."""
@@ -975,6 +992,23 @@ class ModUpdates(Test):
         """The author publishes, and the next check sees it."""
         self.steam.mods[mod] = (version * 1000, version)
         self.engine.updates.next_check = self.clock.steady()
+
+    def test_without_write_config_a_look_at_the_mods_promises_no_restart(self):
+        self.lobby(f"{OSLO}/16")
+        for name in ("login.ini", settings.DECKS):
+            (self.folder / "settings" / name).write_text("{}")
+        self.steam.mods[OSLO] = (17000, 17)
+        self.world.form = self.desk.form = self.world.form._replace(write_config=False)
+        self.world.follows_mods = False
+        self.engine = self.world.engine = self.desk.engine = machine.Engine(self.clock, self.memory, self.game, self.world, True)
+        self.boot()
+        self.answer("check_mods")
+        self.go(4 * HOUR, report=EMPTY)
+        self.work()
+        state = self.answer("state")
+        self.assertEqual((state["restarts_when_empty"], self.game.runs, self.mod()["latest"], self.mod()["pending"]), (False, 1, 17, False))
+        self.assertNotIn("restarts by itself", self.log())
+        self.assertEqual(self.steam.asked, 1, "nobody asked again")
 
     def test_one_question_every_30_minutes_give_or_take_5(self):
         self.running_with(OSLO, RAMSTEIN)

@@ -176,7 +176,7 @@ class Supervisor:
         self.game = Game(form, for_game, self.lock, lambda *said: self.put("said", said))
         self.engine = Engine(self.clock, self.memory, self.game, parts, self.page is not None, seconds(environment.get("WARHOST_STATUS_POLL", ""), 5),
                              Updates(self.clock, self.memory, seconds(environment.get("WARHOST_MOD_CHECK", ""), EVERY),
-                                     seconds(environment.get("WARHOST_EMPTY_FOR", ""), EMPTY_FOR)))
+                                     seconds(environment.get("WARHOST_EMPTY_FOR", ""), EMPTY_FOR), parts.follows_mods))
         self.desk = Desk(form, self.engine, self.memory, self.clock, lists, self.page, version.running(),
                          folder.read_text(f"{os.path.dirname(os.path.abspath(__file__))}/sample_decks.json") or "")
 

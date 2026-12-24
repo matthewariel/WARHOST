@@ -162,15 +162,16 @@ class Desk:
         text, decks = self._files()
         running = engine.running if engine.state in (RUNNING, STARTING, STOPPING) else None
         report = engine.report if engine.state == RUNNING else None
-        problem, code = engine.problem, engine.problem_code
-        if engine.is_offline() and not problem:
-            problem, code = OFFLINE, "eugen"
-        if self.memory.unsaved and not problem:
-            problem, code = NOT_SAVED, "settings"
+        problem, code, mod = engine.problem, engine.problem_code, engine.problem_mod
+        # A running server's own problem is only a restart that was not made. What is wrong right now comes before that.
+        if engine.is_offline():
+            problem, code, mod = OFFLINE, "eugen", ""
+        elif self.memory.unsaved and (not problem or engine.state == RUNNING):
+            problem, code, mod = NOT_SAVED, "settings", ""
         checked = [about["checked"] for about in self.memory.mods.values() if about.get("checked")]
         return {
             "ok": True, "state": engine.phase(), "since": engine.since, "step": engine.step, "restarting": engine.is_restarting(),
-            "problem": problem, "problem_code": code, "problem_mod": engine.problem_mod, "starts_again_at": engine.starts_again_at,
+            "problem": problem, "problem_code": code, "problem_mod": mod, "starts_again_at": engine.starts_again_at,
             "stops_when_empty": self.memory.stopping_when_empty, "restarts_when_empty": engine.restarts_when_empty(),
             "restart_asked": engine.restart_asked,
             "players": report.players if report else 0, "players_known": bool(report and report.fresh and not running.counts_ai),
@@ -197,7 +198,7 @@ class Desk:
                 "id": mod, "name": listed.name if listed else about.get("title", ""), "author": listed.author if listed else "",
                 "kind": listed.kind if listed else "mod", "on": mod in on, "mode": "pin" if pinned else "follow",
                 "pinned": whole(on.get(mod) or about.get("pin")) if pinned else None, "running": whole(runs.get(mod)), "latest": whole(latest),
-                "built_for": whole(about.get("built_for")), "pending": bool(mod in runs and not pinned and latest and latest != runs[mod]),
+                "built_for": whole(about.get("built_for")), "pending": bool(self.form.write_config and mod in runs and not pinned and latest and latest != runs[mod]),
                 "checked": int(about["checked"]) if about.get("checked") else None, "note": about.get("note", "")})
         return found
 

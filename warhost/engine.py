@@ -58,7 +58,7 @@ class Engine:
         # Without a page nobody could press Start, so the server always runs and a failure ends the container.
         self.has_page, self.look_every = has_page, look_every
         self.exit_code = None
-        self.updates, self.empty = updates or Updates(clock, memory), Empty(clock)
+        self.updates, self.empty = updates or Updates(clock, memory, follows=parts.follows_mods), Empty(clock)
         self.job = self.check = None
         self.purpose, self.answer, self.reasons = START, nobody, {}
         self.then, self.ends, self.tries, self.retry_at = REST, [], 0, None
@@ -274,7 +274,7 @@ class Engine:
             text = f"The restart was not made, and the dedicated server goes on as it is: {problem}"
             complain(text)
             self.restart_asked = False
-            self._note(text, problem.code, problem.mod)
+            self._note(text, "mod" if problem.mod else "restart", problem.mod)
         elif self.state == RUNNING and self._still_empty():
             say("Everyone has left, so the dedicated server restarts, as asked on the page.")
             self._stop_server(LAUNCH)
@@ -319,8 +319,7 @@ class Engine:
             return
         self.up, self.step, self.started = True, "opening", now
         self.open_by, self.look_at = now + OPEN_TIME, now + 0.1
-        if self.parts.follows_mods:
-            self.updates.looked()
+        self.updates.looked()
 
     def server_said(self, run, kind, text):
         """A line of the server's own log that WARHOST knows. `run` tells an old server's last words from the new one's."""

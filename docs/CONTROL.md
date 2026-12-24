@@ -40,7 +40,7 @@ Any other field is refused.
  "since": 1766555555,              when this state began
  "step": "mods|starting|opening",  while starting
  "restarting": false,
- "problem": "", "problem_code": "ended|mod|settings|eugen|port|",
+ "problem": "", "problem_code": "ended|mod|settings|eugen|port|restart|",
  "problem_mod": "",                the id, with the code mod
  "starts_again_at": 1766555575 or null,
  "stops_when_empty": false, "restarts_when_empty": false, "restart_asked": false,
@@ -56,7 +56,7 @@ Any other field is refused.
 
 - `failed` with a time in `starts_again_at` goes on by itself: after a crash, and every 30 seconds while the game port is taken or the disk is full. Without a time it waits for `start`.
 - `restarting` is true from the wish for a restart until the old server is down. With `state` `lobby` or `match` the new settings are being looked at, and the server goes on if they would not start.
-- `restarts_when_empty` is true for a newer mod and for a `restart` with `empty`. `restart_asked` only for the second. When the settings would not start, that restart is given up, the server goes on, and `problem` says why until the next save.
+- `restarts_when_empty` is true for a newer mod and for a `restart` with `empty`. `restart_asked` only for the second. When the settings would not start, that restart is given up, the server goes on, and `problem` says why until the next save, with the code `mod` or `restart`. `eugen` and `settings` come before it.
 - `container` is the name Unraid gave the container (`HOST_CONTAINERNAME`), empty elsewhere.
 - `problem` can be set in every state. `eugen` while the server runs and could not reach Eugen's matchmaking for a minute. `settings` in any state while `warhost.json` cannot be written, so that a stop may be forgotten at a reboot, and with `stopped` when that file could not be read at the start.
 - `players` is what Eugen's server counts. With `counts_ai` computer players are in that number, so `players_known` is false. A lobby set against AI with a deck on one side only has none, because Eugen's server turns the AI off. Then `running.ai` is 0 and `unsaved_note` says so.

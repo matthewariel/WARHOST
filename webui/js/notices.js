@@ -1,8 +1,8 @@
 // The slips above the maps: what is wrong, what waits for the next start, and what somebody should know.
 import { byId, glyph, h, joinNames, people } from "./dom.js";
 import { mapOf, modName } from "./catalog.js";
-import { openServer, press, restartWhenEmpty, startWithout, stopNow, wantRestart } from "./actions.js";
-import { cannotGetOnline, draft, isDirty, isRestarting, isUp, keepRunning, nameOf, page, playersIn, servers, stateOf } from "./servers.js";
+import { keepRunning, openServer, press, restartWhenEmpty, startWithout, stopNow, wantRestart } from "./actions.js";
+import { cannotGetOnline, draft, isDirty, isRestarting, isUp, nameOf, page, playersIn, servers, stateOf } from "./servers.js";
 import { differences, isOn, settingsFrom } from "./settings.js";
 import { dockerPage, momentOf, place, secondOf } from "./words.js";
 

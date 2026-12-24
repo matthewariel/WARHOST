@@ -40,8 +40,8 @@ const newServer = (port) => ({
   base: null, revision: "", draft: null, // saved settings the changes were made to, and those settings with the changes
   conflict: null, // { theirs, revision } when somebody else saved something in the meantime
   told: null, // { title, text } to show above the maps
-  uncertain: null, // the command whose answer never came. Nothing is offered until the state has been read again
-  sent: null, // { base, settings, arrived } of the last save, to know it again when its answer gets lost
+  uncertain: null, // { what, turn, at } of the command whose answer never came. Nothing is offered until the state has been read again
+  sent: null, // { base, settings, arrived, turn } of the last save, to know it again when its answer gets lost
   kept: Boolean(drafts.kept()[port]), // whether this tab has changes for it from before a reload
   modsAskedAt: -Infinity,
   mistakes: {}, rename: true, showAll: false, modSaid: null, wrongName: false,
@@ -120,7 +120,7 @@ function takeState(server, state, askedAt) {
     page.updated = Boolean(page.version && state.versions.warhost && state.versions.warhost !== page.version);
   }
   takeSaved(server, settingsFrom(state.saved, state.mods), state.revision);
-  if (server.uncertain && askedAt > server.uncertain.at) {
+  if (server.uncertain && askedAt >= server.uncertain.at) {
     server.told = whatBecameOf(server);
     server.uncertain = null;
   }
@@ -128,7 +128,7 @@ function takeState(server, state, askedAt) {
 
 // The state has been read again after a command whose answer got lost.
 function whatBecameOf(server) {
-  if (!server.sent) return null; // no save was on its way, and the state itself says the rest
+  if (!server.sent || server.sent.turn !== server.uncertain.turn) return null; // it was no save, and the state itself says the rest
   if (!server.sent.arrived) return { title: "Your changes were not saved.", text: "WARHOST did not answer in time. It answers again now, and your changes are still here." };
   const rest = isDirty(server) ? " What the bar below still shows is not saved yet." : "", start = server.uncertain.what === "start" && isResting(server) ? " The server was not started." : "";
   return { title: "Your changes were saved after all.", text: "Only the answer got lost." + start + rest };
@@ -199,8 +199,9 @@ const lookAtAll = () => once("/api/servers", (answer, askedAt) => {
   if (!servers.includes(page.current)) page.current = null;
 }, () => {});
 
-// Besides the open server, the full state is only worth a question while a tile is about to change, or to put kept changes on it.
-const isWaitedFor = (server) => server !== page.current && reachable(server) && (isMoving(server) || (server.kept && !server.base));
+// Besides the open server, the full state is only worth a question while a tile is about to change, after an answer that got lost, or
+// to put kept changes on it.
+const isWaitedFor = (server) => server !== page.current && reachable(server) && (isMoving(server) || server.uncertain || (server.kept && !server.base));
 
 export const lookAt = (server) => once("/api/s/" + server.port + "/state", (state, askedAt) => takeState(server, state, askedAt), (trouble) => {
   if (trouble.code === "offline" || server.silentSince) return;
@@ -303,11 +304,11 @@ function took(server, state) {
 
 function refused(server, what, trouble) {
   if (trouble.ours) heard();
-  if (!UNCERTAIN.includes(trouble.code)) server.sent = null;
+  if (!UNCERTAIN.includes(trouble.code) && server.sent && server.sent.turn === server.turn) server.sent = null;
   if (trouble.code === "sign_in") {
     leave();
   } else if (UNCERTAIN.includes(trouble.code)) {
-    server.uncertain = { what, at: performance.now() };
+    server.uncertain = { what, turn: server.turn, at: performance.now() };
     server.told = { title: "WARHOST did not answer in time.", text: "Nobody knows yet whether this worked, so the page looks at the server again first." };
     lookAt(server);
   } else if (trouble.code === "changed_elsewhere") {
@@ -338,7 +339,7 @@ export function check(server) {
 export async function save(server, andStart) {
   mendRule(server.draft);
   const wanted = copyOf(server.draft), before = server.base, write = async (stored, name, body) => {
-    server.sent = { base: server.base, settings: stored, arrived: false };
+    server.sent = { base: server.base, settings: stored, arrived: false, turn: server.turn };
     settle(server, await send(server, name, body), stored);
   };
   if (andStart) server.startedAt = Date.now();

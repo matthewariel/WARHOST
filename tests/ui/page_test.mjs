@@ -1115,6 +1115,13 @@ groups.others = async ({ own, machine, ok, note }) => {
   const took = (Date.now() - began) / 1000;
   ok("a server stopped on its tile is shown as stopped soon after it is", took < 5, `${took.toFixed(1)} s`);
   note(`stopped on the tile after ${took.toFixed(1)} s`);
+  await page.route(`**/api/s/${own + 1}/*`, (route) => route.abort()); // the command, and the look after it
+  await calm(page);
+  await click(page, `#go-${own + 1}`);
+  const checking = await until(page, `#go-${own + 1}`, /^Checking$/, 4000);
+  await page.waitForTimeout(500);
+  await page.unroute(`**/api/s/${own + 1}/*`);
+  ok("an answer that got lost on another tile, and the look after it too: its button comes back by itself", checking && await until(page, `#go-${own + 1}`, /^Start$/, 6000) && !/did not answer/.test(await text(page, "#slips")), await go() + " | " + await text(page, "#slips"));
   await page.route("**/start", (route) => route.fulfill({ status: 422, json: { ok: false, error: "Port 10401 is used by another program.", error_code: "port" } }));
   await calm(page);
   await click(page, `#go-${own + 1}`);
@@ -1176,6 +1183,23 @@ groups.answers = async ({ own, machine, ok }) => {
   await page.unroute("**/save");
   await calm(page);
   await click(page, "#dock-undo");
+
+  // WARHOST keeps the mods in the order they were switched on, which is not the order of the lists.
+  await click(page, "#tab-mods");
+  await click(page, "#mod-3388575848");
+  await click(page, "#mod-3595948209");
+  await lose(async (route) => { await route.abort(); });
+  await click(page, "#dock-save");
+  ok("two new mods, and the answer to the save is lost: it was saved", await until(page, "#slips", /were saved after all/) && await page.locator("#dock").isHidden() && (await fetchState(page, own)).saved.mods.slice(-2).join() === "3388575848,3595948209", await text(page, "#slips") + " | " + await text(page, "#dock"));
+  await page.unroute("**/save");
+  await calm(page);
+  await page.route("**/stop", (route) => route.abort());
+  await click(page, "#go-big");
+  await click(page, "#ask-now");
+  await until(page, "#slips", /did not answer in time/);
+  ok("later a Stop gets lost: nothing is said about the save before it", await until(page, "#go-big", /^Stop$/) && !/saved/.test(await text(page, "#slips")) && (await fetchState(page, own)).state === "lobby", await text(page, "#slips"));
+  await page.unroute("**/stop");
+  await calm(page);
 
   await page.route("**/api/sign-out", (route) => route.abort());
   await click(page, "#signout");
@@ -1424,6 +1448,14 @@ groups.later = async ({ own, machine, ok, part: screen }) => {
   await calm(page);
   await click(page, "#slip-keep").catch(() => {});
   ok(named("it can be called off"), await until(page, "#slip-later", /when everyone has left/, 4000) && !(await state(host, 0)).restart_asked, await text(page, "#slips"));
+  await calm(page);
+  await page.locator("#slip-later").scrollIntoViewIfNeeded();
+  const at = await middle(page, "#slip-later");
+  await tap(page, screen, at);
+  await page.waitForTimeout(200);
+  await tap(page, screen, at);
+  await calm(page);
+  ok(named("a double tap on it does not call it off again"), (await state(host, 0)).restart_asked === true, await text(page, "#slips"));
   await click(page, "#slip-later").catch(() => {});
   await until(page, "#slip-keep", /./, 4000);
   await host.tell({ server: 0, players: 0 });

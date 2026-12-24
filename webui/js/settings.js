@@ -42,7 +42,7 @@ export function settingsFrom(lobby, mods = []) {
   return found;
 }
 
-const deckValues = (decks) => ["0", "1"].map((side) => decks[side].map(({ name, deckContent, iaLevel }) => ({ name: name || "", deckContent: deckContent.trim(), iaLevel })));
+const deckValues = (decks) => ["0", "1"].map((side) => decks[side].map(({ name, deckContent, iaLevel }) => ({ name: (name || "").trim(), deckContent: deckContent.trim(), iaLevel })));
 
 // What a save sends. A row that was added and left empty is not a deck.
 export function lobbyFrom(settings) {
@@ -116,12 +116,13 @@ export function differences(a, b) {
 
 // `theirs` with everything on top that went from `base` to `mine`. Where both changed the same setting, mine wins.
 export function merged(base, mine, theirs) {
-  const result = clone(theirs);
-  for (const { key } of differences(base, mine)) {
+  const result = clone(theirs), changes = differences(base, mine);
+  // New ones in the order they were switched on.
+  result.mods.push(...mine.mods.filter((id) => !isOn(result, id) && changes.some(({ key }) => key === "mod-" + id)));
+  for (const { key } of changes) {
     if (key.startsWith("mod-")) {
       const id = key.slice(4);
-      result.mods = result.mods.filter((mod) => mod !== id);
-      if (isOn(mine, id)) result.mods.push(id);
+      if (!isOn(mine, id)) result.mods = result.mods.filter((mod) => mod !== id);
       if (mine.pins[id]) result.pins[id] = mine.pins[id];
       else delete result.pins[id];
     } else if (key === "modOrder") {

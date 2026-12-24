@@ -40,13 +40,15 @@ class Empty:
 
 
 class Updates:
-    def __init__(self, clock, memory, every=EVERY, empty_for=EMPTY_FOR):
-        self.clock, self.memory, self.every, self.empty_for = clock, memory, every, empty_for
+    def __init__(self, clock, memory, every=EVERY, empty_for=EMPTY_FOR, follows=True):
+        """`follows` is whether WARHOST writes the numbers of the mods. Without that a restart would bring nothing new."""
+        self.clock, self.memory, self.every, self.empty_for, self.follows = clock, memory, every, empty_for, follows
         self.next_check, self.not_before = None, 0
 
     def looked(self):
         """Steam was asked just now, by a check or by a start."""
-        self.next_check = self.clock.steady() + self.clock.spread(self.every, min(SPREAD, self.every / 6))
+        if self.follows:
+            self.next_check = self.clock.steady() + self.clock.spread(self.every, min(SPREAD, self.every / 6))
 
     def check_is_due(self):
         return self.next_check is not None and self.clock.steady() >= self.next_check
@@ -54,7 +56,7 @@ class Updates:
     def pending(self, running):
         """{id: new Version} of the followed mods whose Version is not the one the server runs. `running` is {id: Version}."""
         found = {}
-        for mod, version in running.items():
+        for mod, version in running.items() if self.follows else ():
             about = self.memory.mods.get(mod, {})
             if "pin" not in about and about.get("version") and about["version"] != version:
                 found[mod] = about["version"]
