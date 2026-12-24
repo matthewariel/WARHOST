@@ -128,7 +128,7 @@ function somebodyMoves(server, at) {
     if (server.players) server.visitAt = at + between(2, 4);
     else if (server.leaving) stop(server, at);
     else {
-      server.waiting = false;
+      Object.assign(server, { waiting: false, visitAt: null });
       restart(server, at);
     }
   } else if (server.state === "match") {
