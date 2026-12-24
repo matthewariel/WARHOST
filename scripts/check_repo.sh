@@ -348,6 +348,13 @@ PY
 sh -n entrypoint-unraid.sh
 sh -n tests/entrypoint_test.sh
 sh -n moved/moved.sh
+sh -n scripts/lab.sh
+for script in tests/lab/fakes/wget tests/lab/fakes/DepotDownloader tests/lab/fakes/entrypoint2.sh; do
+  sh -n "$script"
+done
+# Loads every check of the test lab without Docker. scripts/lab.sh runs them, see docs/TESTING.md.
+python3 tests/lab/run.py --list > /dev/null
+python3 tests/lab/prove.py --help > /dev/null
 python3 tests/page_regressions.py
 sh -n scripts/check_repo.sh
 sh -n scripts/print_template_fetch.sh
