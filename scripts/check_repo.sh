@@ -375,6 +375,7 @@ done
 # Loads every check of the test lab without Docker. scripts/lab.sh runs them, see docs/TESTING.md.
 python3 tests/lab/run.py --list > /dev/null
 python3 tests/lab/prove.py --help > /dev/null
+python3 -B tests/page_backend_test.py
 sh -n scripts/check_repo.sh
 sh -n scripts/print_template_fetch.sh
 sh -n scripts/ask_claude.sh

@@ -70,6 +70,17 @@ The released images were run on 2026-12-23, the ones broken on purpose on 2026-1
 
 `python3 tests/lab/prove.py --image REF` breaks copies of the image in those fifteen ways again and fails when the lab misses one. Run it after changing a check.
 
+## The page's backend
+
+`python3 tests/page_backend_test.py` runs it against a stand-in for PID 1 in about a minute, and with `--measure` prints speed, memory, and start-up time with five servers. Whether it gives up its root rights can only be seen in the image:
+
+```sh
+docker run --rm --network none --init -v "$PWD:/repo:ro" --entrypoint python3 warhost-lab:local -B /repo/tests/page_backend_test.py InTheImage
+docker run --rm --network none --init -v "$PWD:/repo:ro" --user warhost-web --entrypoint python3 warhost-lab:local -B /repo/tests/page_backend_test.py
+```
+
+To look at the page with five made-up servers: `python3 tests/fake_engine.py --servers 5 --password secret --states lobby,match,failed`.
+
 ## Compare with v1.22
 
 `tests/differential.py` runs the shell script of v1.22 (`tests/start-script-v1.22.sh`) and `warhost/` on the same settings folders, forms, and fake Steams, for everything 1.30 was meant to leave as it was. It compares exit codes, log lines, every file with its mode and owner, the mods Steam is asked about, the downloads, and what Eugen's `entrypoint2.sh` is given. What is meant to differ everywhere stands in one list, `INTENDED`. Its first lines name what it does not compare and which test does: when a new line is said, the page, waiting for a slow or silent Steam, and a crash with the page on. `scripts/check_repo.sh` runs it with `--fast`. The whole of it, in the image, where `/bin/sh` is `dash` and everything runs as root:

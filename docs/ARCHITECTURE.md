@@ -58,6 +58,26 @@ The README workshop table gives the Red Dragon example: map `RDPort_JungleLaw_2v
 
 With `WEB_UI=true` the wrapper opens the control socket and starts `webui/server.py` before it looks at the settings, so that a start that is refused leaves the page up. It never gives the page the Eugen login, the key, or `WEB_PASSWORD`; with a password it hands over the values of `warhost/sign_in.py` through a pipe. The page drops to `warhost-web`, and does not run at all when that fails. It is started again when it ends, after 1, 2, 5, 10, 20, and then every 30 seconds, and the game server is not touched. A taken page port is named once and tried again every 30 seconds. The log prints `WebUI listening on http://<address>:<port>/.` once a connection to `127.0.0.1` succeeds. The address is the IPv4 a UDP connect to `192.0.2.1` port 9 would use, or the test seam `WARHOST_WEB_IP`. It is not `EXPOSEDIP`, and it can differ from the host Unraid puts in the Docker button. On Unraid, when the port is not 11400, the next line says to set Advanced View WebUI to `http://[IP]:[PORT:N]/` if the Docker button opens another server. With the page off the log says `WebUI is off. Nothing is listening on port N.`, or `WebUI is off. Port N is already in use.`. Unraid gives every container `HOST_OS=Unraid`; elsewhere the log leaves out Unraid's folders and buttons. The wrapper does not touch `admins.ini` or `banned_clients.ini`.
 
+## WebUI backend
+
+`webui/server.py` runs as `warhost-web`, talks to PID 1 over `/run/warhost/control.sock`, and never reads or writes the settings folder. The variables it is started with are listed at its top.
+
+| Address | Answer |
+| --- | --- |
+| `GET /api/hello` | `{"warhost", "port", "password"}`, without a sign-in |
+| `POST /api/sign-in` `{password}`, `POST /api/sign-out` | `{"ok": true}` and the cookie |
+| `GET /api/servers` | `{"ok": true, "servers": [tile, ...]}`, at most five, by port |
+| `GET /api/s/<page port>/state`, `POST /api/s/<page port>/<command>` | PID 1's own answer, from this server or from a neighbour |
+| `POST /api/forget` `{port}` | `{"ok": true}` |
+
+- A tile has `port` (the page's), `self`, `game_port`, `container`, `lobby` (what runs, or what is saved when nothing runs), and from the state `state`, `since`, `step`, `problem`, `problem_code`, `players`, `players_known`, `counts_ai`, `stops_when_empty`, and `restarts_when_empty`.
+- Besides PID 1's states a tile's `state` can be `away` (its container is off), `older` (a WARHOST before 1.30), `locked` (another password, or it has one and this server has none), `no_answer`, or `asking` (no answer yet since this page started). Such a tile has only its ports, `container`, and the last known `lobby`. `away` and `no_answer` appear after 10 seconds, so that a page that is only started again is not reported.
+- A refusal is `{"ok": false, "error", "error_code"}`. The codes are `sign_in` and `wrong_password` (401), `needs_password`, `not_from_page` and `locked` (403), `not_found` and `unknown` (404), `wrong_method` (405), `changed_elsewhere` and `older` (409), `unreadable` (400, 408, 413, 415), `page_error` (500), `nonsense` (502), `no_engine` and `away` (503), `silent` and `no_answer` (504). A command that PID 1 refuses for another reason is 422 with its sentence.
+- After `silent` and `no_answer` nobody knows whether a change happened. The page must read the state again before it offers to repeat it.
+- Neighbours are found on `127.0.0.1`, ports 11400 to 11409, so a server whose WebUI Port is somewhere else does not show up in the others. They are remembered in `WARHOST_PAGE_FOLDER`.
+- A browser sends the cookie to every port of a host name. Two servers with different passwords under one name therefore sign each other out.
+- A proxy in front of the page has to pass the `Host` header on unchanged, or every change is refused.
+
 ## WebUI
 
 The page listens on `WEB_PORT` when that variable is set, and on the Game Port plus 1000 when it is unset. A value that is not a port from 1 to 65535, or that equals the Game Port, skips the page and the game still starts. `11400` with a Game Port other than `10400` warns and still tries that port. `/api/lobby` returns `gamePort` and `webPort`. The heading stays `WARHOST WebUI`. Under it, Game port and WebUI port are separate labels, and the game port says `(must be port forwarded TCP/UDP)`. The browser tab names both ports. A save response uses the same state, so the labels stay. The page replaces `variables.ini` on save. A PvE setup save also replaces `params_for_ai.json`; a PvP save does not. Save leaves the match running.

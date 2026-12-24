@@ -28,7 +28,7 @@ Unraid form (templates/warhost.xml)
 | `Dockerfile` | `FROM eugensystems/warno:latest`, installs `python3`, pinned DepotDownloader, copies the start code and `webui/`, keeps Eugen's sample decks, notes the release number |
 | `entrypoint-unraid.sh` | A few lines that start `warhost/`. The image and old containers name this file |
 | `warhost/` | PID 1, called the wrapper in these docs. Python, standard library only. See the table below |
-| `webui/server.py` | The page's HTTP server. Has no rights and no settings of its own, asks PID 1 over the control socket |
+| `webui/server.py` and the modules beside it | The page's backend. See "The page's backend" below |
 | `webui/index.html` | The page |
 | `webui/scenarios.json`, `webui/make_catalog.py` | Map and mod catalog, built from the README tables |
 | `moved/Dockerfile`, `moved/moved.sh` | One-time image for the old name `ghcr.io/suchamoneypit/warhost:latest`: today's image plus a move notice at the top of the log. Pushed by hand, not by a workflow |
@@ -37,6 +37,7 @@ Unraid form (templates/warhost.xml)
 | `tests/start_code_test.py`, `tests/entrypoint_test.sh` | PID 1 as a real process against fakes; never start the real server |
 | `tests/control_client.py` | Asks PID 1 what the page asks, for the tests and by hand |
 | `webui/test_page.sh` | The page's lists and markup |
+| `tests/page_backend_test.py`, `tests/fake_engine.py` | The page's backend against a stand-in for PID 1. The stand-in also starts five example servers with their pages by hand |
 | `tests/differential.py`, `tests/start-script-v1.22.sh` | Runs the shell script of v1.22 and `warhost/` on the same cases and compares all they do |
 | `scripts/check_repo.sh` | The one check to run: XML, invariants, syntax, both test suites |
 | `scripts/lab.sh`, `tests/lab/`, `tests/ui/` | The test lab: one image, the real game server offline, the page in a real browser. `tests/lab/checks/` holds the checks, `tests/lab/page.py` and `tests/ui/page-object.mjs` everything that knows today's page. See `docs/TESTING.md` |
@@ -65,6 +66,19 @@ Unraid form (templates/warhost.xml)
 | `form.py`, `folder.py` | The container's variables, checked. The settings folder: lock, private stage, never following a link |
 | `ports.py`, `advice.py`, `base_maps.py` | Ports in use, hints that never stop a start, the base game's scenario IDs |
 | `clock.py`, `work.py`, `signals.py`, `programs.py`, `log.py`, `version.py` | Time and chance, slow work beside the main thread, waiting that a signal ends, running a program, the container log, the release number |
+
+## The page's backend, `webui/`
+
+| Module | Its one job |
+| --- | --- |
+| `server.py` | Takes the port, gives up root, puts the parts together. How PID 1 starts it is written at the top |
+| `handler.py` | One visitor's connection: limits on time, size, and number |
+| `routes.py` | Which address does what, and every check before it |
+| `auth.py` | Password, cookie, the names the page answers to, where a change may come from |
+| `control.py` | Asks PID 1 over its socket |
+| `neighbours.py` | Finds the other WARHOST servers on the machine, and passes requests on to them |
+| `files.py`, `answers.py` | The page's files, and the shape of every answer |
+| `wire.py`, `log.py` | Reading with one limit for the whole time, and the few lines for the container log |
 
 ## Where each topic is documented
 
