@@ -99,7 +99,7 @@ Measured by the lab in the image of `3643108`, on a machine with 12 cores and ot
 - The full state of a server through the page, from the lab's side: 5.6 ms in the middle of 50.
 - Stop from the page 0.73 s. `docker stop` 0.24 s.
 - Eight mods that were never looked up and a Steam that never answers: 81.5 s to the open lobby at load 19, and 100.3 s at load 28. The 80 seconds of waiting leave little of the promised 90 on a busy machine.
-- Soak with 5 starts, 15 restarts, and 5 idle minutes: memory from 24.8 to 27.4 MiB over the restarts, and 4.6 MiB more over the idle minutes. Five minutes do not show whether that goes on.
+- Soak with 5 starts, 15 restarts, and 5 idle minutes: memory from 24.8 to 27.4 MiB over the restarts, and 4.6 MiB more over the idle minutes. In a second run of 15 idle minutes it went down by 5.3 MiB, so nothing piles up.
 
 Also seen on the real server that day: `CoopVsAI = 1` with decks on one side only is set to 0. A deck of `iaLevel` 0 and one with a name of 90 characters play. `CoopVsAI = "1"`, `NbMaxPlayer = "6"`, `Map` and `ModList` in quotes are read.
 
