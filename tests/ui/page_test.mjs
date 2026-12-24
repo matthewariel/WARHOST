@@ -857,6 +857,7 @@ groups.keyboard = async ({ own, machine, ok }) => {
 
 groups.wall = async ({ machine, ok, note }) => {
   const host = await machine({ states: ["lobby"] }), index = JSON.parse(fs.readFileSync(new URL("../../webui/maps/index.json", import.meta.url), "utf8"));
+  const total = JSON.parse(fs.readFileSync(new URL("../../webui/scenarios.json", import.meta.url), "utf8")).groups.flatMap((group) => group.scenarios).length;
   const page = await open(host);
   await page.waitForSelector("#wall [data-id]");
   const wall = await page.evaluate((known) => {
@@ -872,7 +873,7 @@ groups.wall = async ({ machine, ok, note }) => {
     const ids = [...document.querySelectorAll("#wall [data-id]")].map((el) => el.dataset.id);
     return { misplaced, count: ids.length, different: new Set(ids).size, filter: document.querySelectorAll("#f-rule input").length };
   }, index.maps);
-  ok("every map of the lists is on the wall once, and the ones with real ground come first", wall.misplaced === 0 && wall.count === wall.different && wall.count === 217, JSON.stringify(wall));
+  ok("every map of the lists is on the wall once, and the ones with real ground come first", wall.misplaced === 0 && wall.count === wall.different && wall.count === total, JSON.stringify(wall));
   const drawn = () => page.evaluate(() => document.querySelectorAll("#wall .map:has(path)").length);
   await page.waitForTimeout(600);
   const top = await drawn();
@@ -892,7 +893,7 @@ groups.wall = async ({ machine, ok, note }) => {
     return page.evaluate(() => document.querySelectorAll("#wall li:not([hidden]) [data-id]:not([hidden])").length);
   };
   const all = [await count(() => document.querySelector("#f-size [value='2v2']").click()), await count(() => document.querySelector("#f-rule [value=Destruction]").click()), await count(() => document.querySelector("#clear").click())];
-  ok("size and rule narrow the wall, and clearing brings every map back", all[0] < 217 && all[1] < all[0] && all[1] > 0 && all[2] === 217, all.join());
+  ok("size and rule narrow the wall, and clearing brings every map back", all[0] < total && all[1] < all[0] && all[1] > 0 && all[2] === total, all.join());
 
   // The large view. Ramstein is there for both rules.
   await page.evaluate(() => scrollTo(0, 0));

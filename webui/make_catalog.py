@@ -12,17 +12,17 @@ OUT = pathlib.Path(__file__).resolve().parent / "scenarios.json"
 
 GROUPS = (
     ("Red Dragon", "Red Dragon map pack", "3811913066/27", "Maps-Scenarios"),
-    ("WEST FULDA", "WEST FULDA 1.0", "3363584349/1042", "Maps-Scenarios"),
-    ("Highway to Oslo", "Highway to Oslo", "3474588989/16", "Maps-Scenarios"),
-    ("Ramstein", "Ramstein Air Base", "3705706772/13", "Maps-Scenarios"),
-    ("Arsenal", "Arsenal", "3415339374/22", "Maps-Scenarios"),
-    ("Helbe", "Helbe", "3762638679/44", "Maps-Scenarios"),
+    ("WEST FULDA", "WEST FULDA 1.0", "3363584349/1043", "Maps-Scenarios"),
+    ("Highway to Oslo", "Highway to Oslo", "3474588989/17", "Maps-Scenarios"),
+    ("Ramstein", "Ramstein Air Base", "3705706772/14", "Maps-Scenarios"),
+    ("Arsenal", "Arsenal", "3415339374/23", "Maps-Scenarios"),
+    ("Helbe", "Helbe", "3762638679/46", "Maps-Scenarios"),
     ("Base game", "Base game", "", ""),
 )
 
 # The last major WARNO update the map and mod lists were checked against.
 # Change all three together when the lists are re-read after a game update.
-GAME = {"update": "Tropic Storm", "version": "212400", "checked": "2026-12-14"}
+GAME = {"update": "Nemesis #9", "version": "217301", "checked": "2026-12-24"}
 
 # Steam Workshop "Created by" names, read 2026-10-11. A missing id stays blank.
 AUTHORS = {
@@ -172,7 +172,7 @@ def main():
         if OUT.read_text() != text:
             raise SystemExit("webui/scenarios.json does not match README.md")
         counts = [len(group["scenarios"]) for group in data["groups"]]
-        if counts != [28, 16, 4, 2, 4, 12, 151]:
+        if counts != [28, 16, 4, 2, 4, 21, 159]:
             raise SystemExit(f"scenario counts {counts}")
         return
     OUT.write_text(text)

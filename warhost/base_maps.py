@@ -51,6 +51,8 @@ _2x3_TwoWays_2vs2_CONQ
 _3x3_UrbanFrontlines_2vs2_CONQ
 _2x3_Vertigo_2vs2_CONQ
 _2x3_Albion_Military_Base_2vs2_DEST
+_3x3_Bahia_2vs2_DEST
+_3x3_Cienfuegos_2vs2_DEST
 _2x3_Death_Row_2vs2_DEST
 _2x2_Hesse_2vs2_DEST
 _2x3_Ripple_2vs2_DEST
@@ -91,6 +93,7 @@ _3x3_Airport_3vs3_DEST
 _4x3_Cliff_3vs3_DEST
 _3x3_Cyrus_3vs3_DEST
 _3x3_DangerHills_3vs3_DEST
+_3x3_DelSur_3vs3_DEST
 _3x3_Eiche_3vs3_DEST
 _3x3_Factory_3vs3_DEST
 _4x2_Isura_3vs3_DEST
@@ -99,6 +102,7 @@ _3x3_MountRiver_3vs3_DEST
 _3x3_Railway_3vs3_DEST
 _3x3_Rift_3vs3_DEST
 _3x3_Rocks_3vs3_DEST
+_3x3_Soroa_3vs3_DEST
 _3x3_Stoneware_3vs3_DEST
 _3x3_Surrounded_3vs3_DEST
 _4x2_Taler_3vs3_DEST
@@ -114,7 +118,9 @@ _3x3_Jatibonico_4vs4_CONQ
 _4x2_Represa_4vs4_CONQ
 _4x3_Rosario_4vs4_CONQ
 _4x2_Taler_4vs4_CONQ
+_3x3_Alquizar_4vs4_DEST
 _4x2_Chemical_4vs4_DEST
+_4x2_Represa_4vs4_DEST
 _3x3_Airport_10vs10_CONQ
 _3x3_Alquizar_10vs10_CONQ
 _4x3_Cliff_10vs10_CONQ
@@ -148,8 +154,10 @@ _3x3_Cyrus_10vs10_DEST
 _3x3_DangerHills_10vs10_DEST
 _4x3_geisa_10vs10_DEST
 _3x3_IronWaters_10vs10_DEST
+_3x3_Jatibonico_10vs10_DEST
 _3x3_Kreide_10vs10_DEST
 _5x2_Loop_10vs10_DEST
 _3x3_Rocks_10vs10_DEST
+_4x3_Rosario_10vs10_DEST
 _3x3_Volcano_10vs10_DEST
 """.split())

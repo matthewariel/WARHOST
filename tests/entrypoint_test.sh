@@ -171,13 +171,14 @@ python3 - "$ROOT" << 'PY' || fail "base-game map list does not match the README"
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 readme = root.joinpath("README.md").read_text()
-start = readme.index("<summary>Base game (151 scenario IDs)</summary>")
+said = re.search(r"<summary>Base game \((\d+) scenario IDs\)</summary>", readme)
+start, count = said.start(), int(said[1])
 end = readme.index("</details>", start)
 readme_ids = re.findall(r"`(_[A-Za-z0-9_]+)`", readme[start:end])
 script_ids = re.findall(r"^(_[A-Za-z0-9_]+)$", root.joinpath("warhost/base_maps.py").read_text(), re.M)
-if len(readme_ids) != 151 or len(set(readme_ids)) != 151:
+if len(readme_ids) != count or len(set(readme_ids)) != count:
     sys.exit(f"README base-game table has {len(readme_ids)} ids, {len(set(readme_ids))} unique")
-if set(readme_ids) != set(script_ids) or len(script_ids) != 151:
+if set(readme_ids) != set(script_ids) or len(script_ids) != count:
     missing = sorted(set(readme_ids) - set(script_ids))
     extra = sorted(set(script_ids) - set(readme_ids))
     sys.exit(f"missing {missing[:8]} extra {extra[:8]}")

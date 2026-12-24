@@ -1,8 +1,8 @@
 {
   "game": {
-    "update": "Tropic Storm",
-    "version": "212400",
-    "checked": "2026-12-14"
+    "update": "Nemesis #9",
+    "version": "217301",
+    "checked": "2026-12-24"
   },
   "groups": [
     {
@@ -240,7 +240,7 @@
     {
       "name": "WEST FULDA 1.0",
       "author": "Silver",
-      "modList": "3363584349/1042",
+      "modList": "3363584349/1043",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -376,7 +376,7 @@
     {
       "name": "Highway to Oslo",
       "author": "Kel",
-      "modList": "3474588989/16",
+      "modList": "3474588989/17",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -416,7 +416,7 @@
     {
       "name": "Ramstein Air Base",
       "author": "Kel",
-      "modList": "3705706772/13",
+      "modList": "3705706772/14",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -440,7 +440,7 @@
     {
       "name": "Arsenal",
       "author": "Kel",
-      "modList": "3415339374/22",
+      "modList": "3415339374/23",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -480,7 +480,7 @@
     {
       "name": "Helbe",
       "author": "Silver",
-      "modList": "3762638679/44",
+      "modList": "3762638679/46",
       "modTags": "Maps-Scenarios",
       "scenarios": [
         {
@@ -578,6 +578,78 @@
           "players": 20,
           "team": 10,
           "rule": 2
+        },
+        {
+          "name": "Helbe",
+          "id": "_5x3_Helbe_4v4_DEST",
+          "size": "4v4 Destruction",
+          "players": 8,
+          "team": 4,
+          "rule": 1
+        },
+        {
+          "name": "Helbe",
+          "id": "_5x3_Helbe_10v10_DEST",
+          "size": "10v10 Destruction",
+          "players": 20,
+          "team": 10,
+          "rule": 1
+        },
+        {
+          "name": "Hochland",
+          "id": "_5x3_HelbeHochland_2v2_DEST",
+          "size": "2v2 Destruction",
+          "players": 4,
+          "team": 2,
+          "rule": 1
+        },
+        {
+          "name": "Norden",
+          "id": "_5x3_HelbeNorden_2v2_DEST",
+          "size": "2v2 Destruction",
+          "players": 4,
+          "team": 2,
+          "rule": 1
+        },
+        {
+          "name": "Stream",
+          "id": "_5x3_HelbeStream_3v3_DEST",
+          "size": "3v3 Destruction",
+          "players": 6,
+          "team": 3,
+          "rule": 1
+        },
+        {
+          "name": "Wide",
+          "id": "_5x3_HelbeWide_4v4_DEST",
+          "size": "4v4 Destruction",
+          "players": 8,
+          "team": 4,
+          "rule": 1
+        },
+        {
+          "name": "Wide",
+          "id": "_5x3_HelbeWide_10v10_DEST",
+          "size": "10v10 Destruction",
+          "players": 20,
+          "team": 10,
+          "rule": 1
+        },
+        {
+          "name": "Zentrum",
+          "id": "_5x3_HelbeZentrum_3v3_DEST",
+          "size": "3v3 Destruction",
+          "players": 6,
+          "team": 3,
+          "rule": 1
+        },
+        {
+          "name": "Zentrum",
+          "id": "_5x3_HelbeZentrum_10v10_DEST",
+          "size": "10v10 Destruction",
+          "players": 20,
+          "team": 10,
+          "rule": 1
         }
       ]
     },
@@ -988,6 +1060,22 @@
           "rule": 1
         },
         {
+          "name": "Bahia",
+          "id": "_3x3_Bahia_2vs2_DEST",
+          "size": "2v2 Destruction",
+          "players": 4,
+          "team": 2,
+          "rule": 1
+        },
+        {
+          "name": "Cienfuegos",
+          "id": "_3x3_Cienfuegos_2vs2_DEST",
+          "size": "2v2 Destruction",
+          "players": 4,
+          "team": 2,
+          "rule": 1
+        },
+        {
           "name": "Death Row",
           "id": "_2x3_Death_Row_2vs2_DEST",
           "size": "2v2 Destruction",
@@ -1308,6 +1396,14 @@
           "rule": 1
         },
         {
+          "name": "Delsur",
+          "id": "_3x3_DelSur_3vs3_DEST",
+          "size": "3v3 Destruction",
+          "players": 6,
+          "team": 3,
+          "rule": 1
+        },
+        {
           "name": "Eiche",
           "id": "_3x3_Eiche_3vs3_DEST",
           "size": "3v3 Destruction",
@@ -1366,6 +1462,14 @@
         {
           "name": "Rocks",
           "id": "_3x3_Rocks_3vs3_DEST",
+          "size": "3v3 Destruction",
+          "players": 6,
+          "team": 3,
+          "rule": 1
+        },
+        {
+          "name": "Soroa",
+          "id": "_3x3_Soroa_3vs3_DEST",
           "size": "3v3 Destruction",
           "players": 6,
           "team": 3,
@@ -1492,8 +1596,24 @@
           "rule": 2
         },
         {
+          "name": "Alquizar",
+          "id": "_3x3_Alquizar_4vs4_DEST",
+          "size": "4v4 Destruction",
+          "players": 8,
+          "team": 4,
+          "rule": 1
+        },
+        {
           "name": "Chemical",
           "id": "_4x2_Chemical_4vs4_DEST",
+          "size": "4v4 Destruction",
+          "players": 8,
+          "team": 4,
+          "rule": 1
+        },
+        {
+          "name": "Represa",
+          "id": "_4x2_Represa_4vs4_DEST",
           "size": "4v4 Destruction",
           "players": 8,
           "team": 4,
@@ -1764,6 +1884,14 @@
           "rule": 1
         },
         {
+          "name": "Jatibonico",
+          "id": "_3x3_Jatibonico_10vs10_DEST",
+          "size": "10v10 Destruction",
+          "players": 20,
+          "team": 10,
+          "rule": 1
+        },
+        {
           "name": "Kreide",
           "id": "_3x3_Kreide_10vs10_DEST",
           "size": "10v10 Destruction",
@@ -1782,6 +1910,14 @@
         {
           "name": "Rocks",
           "id": "_3x3_Rocks_10vs10_DEST",
+          "size": "10v10 Destruction",
+          "players": 20,
+          "team": 10,
+          "rule": 1
+        },
+        {
+          "name": "Rosario",
+          "id": "_4x3_Rosario_10vs10_DEST",
           "size": "10v10 Destruction",
           "players": 20,
           "team": 10,
@@ -1811,7 +1947,7 @@
       "name": "A World in Flames",
       "author": "etouf fement",
       "id": "3388575848",
-      "modList": "3388575848/8",
+      "modList": "3388575848/9",
       "modTags": "Gameplay-Interface",
       "tagsWithMapPack": "Gameplay-Interface-Maps-Scenarios"
     }

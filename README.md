@@ -120,13 +120,13 @@ The Mods tab of the WebUI loads the mod that contains the maps, and picking one 
 | Mod | Workshop Mod List | Example pin | Workshop Mod Tags |
 | --- | --- | --- | --- |
 | [WARNO: Red Dragon - Map Pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3811913066) | `3811913066` | `3811913066/27` | `Maps-Scenarios` |
-| [WEST FULDA 1.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3363584349) | `3363584349` | `3363584349/1042` | `Maps-Scenarios` |
-| [Highway to Oslo](https://steamcommunity.com/sharedfiles/filedetails/?id=3474588989) | `3474588989` | `3474588989/16` | `Maps-Scenarios` |
-| [Ramstein Air Base](https://steamcommunity.com/sharedfiles/filedetails/?id=3705706772) | `3705706772` | `3705706772/13` | `Maps-Scenarios` |
-| [Arsenal](https://steamcommunity.com/sharedfiles/filedetails/?id=3415339374) | `3415339374` | `3415339374/22` | `Maps-Scenarios` |
-| [Helbe](https://steamcommunity.com/sharedfiles/filedetails/?id=3762638679) | `3762638679` | `3762638679/44` | `Maps-Scenarios` |
+| [WEST FULDA 1.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3363584349) | `3363584349` | `3363584349/1043` | `Maps-Scenarios` |
+| [Highway to Oslo](https://steamcommunity.com/sharedfiles/filedetails/?id=3474588989) | `3474588989` | `3474588989/17` | `Maps-Scenarios` |
+| [Ramstein Air Base](https://steamcommunity.com/sharedfiles/filedetails/?id=3705706772) | `3705706772` | `3705706772/14` | `Maps-Scenarios` |
+| [Arsenal](https://steamcommunity.com/sharedfiles/filedetails/?id=3415339374) | `3415339374` | `3415339374/23` | `Maps-Scenarios` |
+| [Helbe](https://steamcommunity.com/sharedfiles/filedetails/?id=3762638679) | `3762638679` | `3762638679/46` | `Maps-Scenarios` |
 | [Galactic Divide](https://steamcommunity.com/sharedfiles/filedetails/?id=3595948209) | `3595948209` | `3595948209/16` | `Gameplay-Interface-Sound-Scenarios-Maps` |
-| [A World in Flames](https://steamcommunity.com/sharedfiles/filedetails/?id=3388575848) | `3388575848` | `3388575848/8` | `Gameplay-Interface`, or `Gameplay-Interface-Maps-Scenarios` with a map pack |
+| [A World in Flames](https://steamcommunity.com/sharedfiles/filedetails/?id=3388575848) | `3388575848` | `3388575848/9` | `Gameplay-Interface`, or `Gameplay-Interface-Maps-Scenarios` with a map pack |
 
 The example pin is that mod's `Version` from `Config.ini` at the time the table was written. A pin holds that number, so players are refused once the author increments `Version`. A mod you turn on in the WebUI follows Steam. A pin you typed into `variables.ini` or set in the WebUI stays until you let that mod follow Steam there, or remove the slash and the number from `ModList`. Saving other settings keeps it. A number equal to the one WARHOST looked up last is not a pin. The dated reads are in `docs/EVIDENCE.md`.
 
@@ -257,7 +257,7 @@ Workshop Mod List `3415339374`. The Workshop page lists 2v2 and 3v3 layouts, eac
 </details>
 
 <details>
-<summary>Helbe (12 scenario IDs)</summary>
+<summary>Helbe (21 scenario IDs)</summary>
 
 Workshop Mod List `3762638679`. Norden's file is a 2v2. The Workshop page calls that layout 3v3; the WebUI fills the size in this table.
 
@@ -275,6 +275,15 @@ Workshop Mod List `3762638679`. Norden's file is a 2v2. The Workshop page calls 
 | Wide | `_5x3_HelbeWide_10v10_CONQ` | 10v10 Conquest |
 | Zentrum | `_5x3_HelbeZentrum_3v3_CONQ` | 3v3 Conquest |
 | Zentrum | `_5x3_HelbeZentrum_10v10_CONQ` | 10v10 Conquest |
+| Helbe | `_5x3_Helbe_4v4_DEST` | 4v4 Destruction |
+| Helbe | `_5x3_Helbe_10v10_DEST` | 10v10 Destruction |
+| Hochland | `_5x3_HelbeHochland_2v2_DEST` | 2v2 Destruction |
+| Norden | `_5x3_HelbeNorden_2v2_DEST` | 2v2 Destruction |
+| Stream | `_5x3_HelbeStream_3v3_DEST` | 3v3 Destruction |
+| Wide | `_5x3_HelbeWide_4v4_DEST` | 4v4 Destruction |
+| Wide | `_5x3_HelbeWide_10v10_DEST` | 10v10 Destruction |
+| Zentrum | `_5x3_HelbeZentrum_3v3_DEST` | 3v3 Destruction |
+| Zentrum | `_5x3_HelbeZentrum_10v10_DEST` | 10v10 Destruction |
 
 Army General file names:
 
@@ -290,9 +299,9 @@ Army General file names:
 </details>
 
 <details>
-<summary>Base game (151 scenario IDs)</summary>
+<summary>Base game (159 scenario IDs)</summary>
 
-These need no mod. These are the map identifiers in `MAPS.txt`, the file Eugen's [Docker Hub page](https://hub.docker.com/r/eugensystems/warno) says ships with the game installation. Alquizar, Bahia, Cienfuegos, Delsur, Jatibonico, Soroa, Represa, and Rosario are the Tropic Storm maps.
+These need no mod. They are the match setups of WARNO v217301 (Nemesis #9). Alquizar, Bahia, Cienfuegos, Delsur, Jatibonico, Soroa, Represa, and Rosario are the Tropic Storm maps.
 
 | Map | Scenario ID | Size |
 | --- | --- | --- |
@@ -346,6 +355,8 @@ These need no mod. These are the map identifiers in `MAPS.txt`, the file Eugen's
 | Urban Frontlines | `_3x3_UrbanFrontlines_2vs2_CONQ` | 2v2 Conquest |
 | Vertigo | `_2x3_Vertigo_2vs2_CONQ` | 2v2 Conquest |
 | Albion Military Base | `_2x3_Albion_Military_Base_2vs2_DEST` | 2v2 Destruction |
+| Bahia | `_3x3_Bahia_2vs2_DEST` | 2v2 Destruction |
+| Cienfuegos | `_3x3_Cienfuegos_2vs2_DEST` | 2v2 Destruction |
 | Death Row | `_2x3_Death_Row_2vs2_DEST` | 2v2 Destruction |
 | Hesse | `_2x2_Hesse_2vs2_DEST` | 2v2 Destruction |
 | Ripple | `_2x3_Ripple_2vs2_DEST` | 2v2 Destruction |
@@ -386,6 +397,7 @@ These need no mod. These are the map identifiers in `MAPS.txt`, the file Eugen's
 | Cliff | `_4x3_Cliff_3vs3_DEST` | 3v3 Destruction |
 | Cyrus | `_3x3_Cyrus_3vs3_DEST` | 3v3 Destruction |
 | Danger Hills | `_3x3_DangerHills_3vs3_DEST` | 3v3 Destruction |
+| Delsur | `_3x3_DelSur_3vs3_DEST` | 3v3 Destruction |
 | Eiche | `_3x3_Eiche_3vs3_DEST` | 3v3 Destruction |
 | Factory | `_3x3_Factory_3vs3_DEST` | 3v3 Destruction |
 | Isura | `_4x2_Isura_3vs3_DEST` | 3v3 Destruction |
@@ -394,6 +406,7 @@ These need no mod. These are the map identifiers in `MAPS.txt`, the file Eugen's
 | Railway | `_3x3_Railway_3vs3_DEST` | 3v3 Destruction |
 | Rift | `_3x3_Rift_3vs3_DEST` | 3v3 Destruction |
 | Rocks | `_3x3_Rocks_3vs3_DEST` | 3v3 Destruction |
+| Soroa | `_3x3_Soroa_3vs3_DEST` | 3v3 Destruction |
 | Stoneware | `_3x3_Stoneware_3vs3_DEST` | 3v3 Destruction |
 | Surrounded | `_3x3_Surrounded_3vs3_DEST` | 3v3 Destruction |
 | Taler | `_4x2_Taler_3vs3_DEST` | 3v3 Destruction |
@@ -409,7 +422,9 @@ These need no mod. These are the map identifiers in `MAPS.txt`, the file Eugen's
 | Represa | `_4x2_Represa_4vs4_CONQ` | 4v4 Conquest |
 | Rosario | `_4x3_Rosario_4vs4_CONQ` | 4v4 Conquest |
 | Taler | `_4x2_Taler_4vs4_CONQ` | 4v4 Conquest |
+| Alquizar | `_3x3_Alquizar_4vs4_DEST` | 4v4 Destruction |
 | Chemical | `_4x2_Chemical_4vs4_DEST` | 4v4 Destruction |
+| Represa | `_4x2_Represa_4vs4_DEST` | 4v4 Destruction |
 | Airport | `_3x3_Airport_10vs10_CONQ` | 10v10 Conquest |
 | Alquizar | `_3x3_Alquizar_10vs10_CONQ` | 10v10 Conquest |
 | Cliff | `_4x3_Cliff_10vs10_CONQ` | 10v10 Conquest |
@@ -443,9 +458,11 @@ These need no mod. These are the map identifiers in `MAPS.txt`, the file Eugen's
 | Danger Hills | `_3x3_DangerHills_10vs10_DEST` | 10v10 Destruction |
 | Geisa | `_4x3_geisa_10vs10_DEST` | 10v10 Destruction |
 | Iron Waters | `_3x3_IronWaters_10vs10_DEST` | 10v10 Destruction |
+| Jatibonico | `_3x3_Jatibonico_10vs10_DEST` | 10v10 Destruction |
 | Kreide | `_3x3_Kreide_10vs10_DEST` | 10v10 Destruction |
 | Loop | `_5x2_Loop_10vs10_DEST` | 10v10 Destruction |
 | Rocks | `_3x3_Rocks_10vs10_DEST` | 10v10 Destruction |
+| Rosario | `_4x3_Rosario_10vs10_DEST` | 10v10 Destruction |
 | Volcano | `_3x3_Volcano_10vs10_DEST` | 10v10 Destruction |
 
 </details>
