@@ -70,13 +70,11 @@ def address(environment):
 
 
 class Page:
-    def __init__(self, form, port, clock, environment, program, control, version, sign_in=None, folder=None):
+    def __init__(self, form, port, clock, environment, program, control, version, sign_in=None):
         """`sign_in` is what warhost/sign_in.py makes of the password, or None for a page that is open to everybody."""
         self.form, self.port, self.clock, self.program, self.sign_in = form, port, clock, program, sign_in
         self.environment = {name: environment[name] for name in PASSED_ON if name in environment}
-        self.environment.update(WARHOST_WEB_PORT=str(port), WARHOST_VERSION=version, WARHOST_CONTROL=control, PYTHONUNBUFFERED="1")
-        if folder:
-            self.environment["WARHOST_PAGE_FOLDER"] = folder
+        self.environment.update(WARHOST_WEB_PORT=str(port), WARHOST_VERSION=version, WARHOST_CONTROL=control)
         self.where = address(environment)
         self.process, self.tries, self.next_try, self.up, self.port_taken = None, 0, clock.steady(), False, False
 

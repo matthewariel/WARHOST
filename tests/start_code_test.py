@@ -382,12 +382,12 @@ class StartCode(unittest.TestCase):
             (self.work / name).symlink_to(REPO / name)
         (self.work / "webui").mkdir()
         (self.work / "webui/scenarios.json").write_bytes((REPO / "webui/scenarios.json").read_bytes())
-        self.script("webui/server.py", "import os, socket\nopen(os.environ['WARHOST_PAGE_FOLDER'] + '/pipe', 'wb').write(open(int(os.environ['WARHOST_SIGN_IN_FD']), 'rb').read())\n"
+        self.script("webui/server.py", "import os, socket\nopen(os.path.dirname(os.environ['WARHOST_CONTROL']) + '/pipe', 'wb').write(open(int(os.environ['WARHOST_SIGN_IN_FD']), 'rb').read())\n"
                     "door = socket.create_server(('', int(os.environ['WARHOST_WEB_PORT'])))\nwhile True: door.accept()\n")
         self.starter = self.work / "entrypoint-unraid.sh"
         self.with_page(WEB_PASSWORD=password).runs()
         given = pathlib.Path(f"/proc/{self.page()}/environ").read_bytes().split(b"\0")
-        handed = (self.run_dir / "page/pipe").read_bytes()
+        handed = (self.run_dir / "pipe").read_bytes()
         self.assertEqual([len(value) for value in sign_in.read(handed)], [16, 32, 32])
         self.assertFalse(any(text.encode() in handed for text in (LOGIN, KEY, password)))
         self.assertIn(f"WARHOST_WEB_PORT={self.port}".encode(), given)

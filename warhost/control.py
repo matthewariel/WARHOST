@@ -14,6 +14,7 @@ import threading
 import time
 
 from warhost.form import is_number
+from warhost.memory import MOST_NEIGHBOURS, is_neighbour
 
 LARGEST = 512 * 1024
 MOST_VISITORS = 16
@@ -30,6 +31,7 @@ COMMANDS = {
     "keep_running": (),
     "restart": ("lobby", "revision"),
     "mod": ("id", "mode", "version"),
+    "neighbours": ("servers",),
 }
 
 
@@ -52,6 +54,10 @@ def check(message):
             raise Senseless("The settings came without the revision they are based on. Load the page again.")
     if command == "stop" and given.get("when") not in ("now", "empty"):
         raise Senseless('Stop needs "now" or "empty".')
+    if command == "neighbours" and "servers" in given:
+        servers = given["servers"]
+        if not isinstance(servers, list) or len(servers) > MOST_NEIGHBOURS or not all(is_neighbour(entry) for entry in servers):
+            raise Senseless("That is not a list of servers.")
     if command == "mod":
         mod, version = given.get("id"), given.get("version")
         if not isinstance(mod, str) or not is_number(mod) or len(mod) > 20:

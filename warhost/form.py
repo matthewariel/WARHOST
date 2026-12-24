@@ -30,6 +30,7 @@ class Form(NamedTuple):
     key: str
     unraid: bool = False
     password: str = ""
+    container: str = ""
 
     @property
     def next_port(self):
@@ -86,8 +87,8 @@ def read(environment):
                 write_config=yes_or_no("Write Config From Form", field("WRITE_CONFIG", "true")),
                 web_ui=yes_or_no("WebUI", field("WEB_UI", "false")),
                 login=field("EUGEN_LOGIN"), key=field("EUGEN_DEDICATED_KEY"),
-                # Unraid gives every container this variable.
-                unraid=field("HOST_OS") == "Unraid", password=field("WEB_PASSWORD"))
+                # Unraid gives every container these two variables. Nothing else tells a container its own name.
+                unraid=field("HOST_OS") == "Unraid", container=field("HOST_CONTAINERNAME")[:100], password=field("WEB_PASSWORD"))
     if any(field(name) for name in OLD_LOBBY_FIELDS):
         say("Lobby settings on the Docker template are ignored. Change the server in the WebUI.")
     if form.write_config:

@@ -10,8 +10,9 @@ import tempfile
 import unittest
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO))
+sys.path[:0] = [str(REPO), str(REPO / "tests")]
 
+import fake_engine  # noqa: E402
 from warhost import catalog, control, desk, engine as machine, form as unraid, log, memory as memory_module, mods, settings, supervisor  # noqa: E402
 from warhost.log import Refused  # noqa: E402
 from warhost.memory import Memory  # noqa: E402
@@ -392,6 +393,7 @@ class Failures(Test):
         self.engine.tick()
         self.assertEqual(self.engine.state, "failed")
         self.assertIn("ended by itself with exit code 7", self.answer("state")["problem"])
+        self.assertEqual(self.answer("state")["starts_again_at"], int(self.clock.now()) + 5)
         self.go(4, step=1)
         self.assertEqual(self.game.runs, 1)
         for pause in (1, 20):
@@ -403,7 +405,7 @@ class Failures(Test):
             self.engine.tick()
         self.assertEqual((self.engine.state, self.game.runs), ("failed", 3))
         self.assertIn("3 times within 10 minutes", self.answer("state")["problem"])
-        self.assertEqual(self.answer("state")["problem_code"], "ended")
+        self.assertEqual((self.answer("state")["problem_code"], self.answer("state")["starts_again_at"]), ("ended", None))
         self.go(DAY, step=60)
         self.assertEqual(self.game.runs, 3)
         self.answer("start")
@@ -514,9 +516,11 @@ class SaveAndRestart(Test):
         request = self.restart(serverName="New", mods=[OSLO])
         self.assertFalse(request._answered.is_set())
         self.assertEqual((self.engine.state, self.game.runs, self.game.lives), ("running", 1, True))
+        self.assertTrue(self.answer("state")["restarting"], "the page must see that a restart is being prepared")
         self.work()
-        self.assertEqual(request._answer["state"], "stopping")
+        self.assertEqual((request._answer["state"], request._answer["restarting"]), ("stopping", True))
         self.engine.tick()
+        self.assertFalse(self.answer("state")["restarting"])
         self.engine.tick()
         self.opened()
         state = self.answer("state")
@@ -533,7 +537,7 @@ class SaveAndRestart(Test):
         self.assertEqual(request._answer["error_code"], "mod")
         self.assertEqual((self.engine.state, self.game.runs), ("running", 1))
         state = self.answer("state")
-        self.assertEqual((state["running"]["mods"], state["saved"]["mods"], state["problem"]), ([], [UNLISTED], ""))
+        self.assertEqual((state["running"]["mods"], state["saved"]["mods"], state["problem"], state["restarting"]), ([], [UNLISTED], "", False))
 
     def test_a_save_that_comes_in_between_is_the_one_that_counts(self):
         self.boot()
@@ -829,12 +833,38 @@ class Files(Test):
         self.assertEqual((self.folder / "settings/variables.ini.bak").read_text(), before)
         self.nothing_staged()
 
+    def test_the_page_keeps_the_other_servers_here(self):
+        servers = [{"port": 11401, "game_port": 10401, "container": "WARHOST-2", "lobby": {"serverName": "Friday", "players": 6, "mods": [OSLO]}}, {"port": 11402}]
+        self.assertEqual(self.answer("neighbours"), {"ok": True, "servers": []})
+        self.assertEqual(self.answer("neighbours", servers=servers)["servers"], servers)
+        self.new_container()
+        self.assertEqual(self.answer("neighbours")["servers"], servers)
+        for bad in ({}, [1], [{}], [{"port": "11401"}], [{"port": 0}], [{"port": True}], [{"port": 5, "lobby": 5}], [{"port": 5, "path": "/etc"}],
+                    [{"port": 5, "lobby": {"map": {"a": 1}}}], [{"port": 5, "container": "x" * 501}], [{"port": 5, "lobby": {"mods": ["x" * 41]}}],
+                    [{"port": port} for port in range(1, 22)]):
+            with self.assertRaises(control.Senseless, msg=str(bad)[:60]):
+                control.check({"command": "neighbours", "servers": bad})
+
+    def test_the_stand_in_of_the_page_s_tests_answers_like_this_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fake = fake_engine.Engine(f"{folder}/sock")
+            self.addCleanup(fake.close)
+            self.lobby("3811913066")
+            self.steam.mods["3811913066"] = (1000, 27)
+            self.boot()
+            ours, theirs = self.answer("state"), fake.snapshot()
+            for name in ("saved", "running", "versions", "ports"):
+                self.assertEqual(set(ours[name]), set(theirs[name]), name)
+            self.assertEqual(set(ours), set(theirs))
+            self.assertEqual(set(ours["mods"][0]), set(theirs["mods"][0]))
+
     def test_a_warhost_json_nobody_can_read(self):
         path = self.folder / "settings/warhost.json"
-        for text in ("", "{", "[]", '{"wanted": 5, "mods": {"x": 1, "5": {"pin": "a", "checked": "b"}}, "restarts": [1, {"time": "x"}], "other_setup": []}', "[" * 5000):
+        for text in ("", "{", "[]", '{"wanted": 5, "mods": {"x": 1, "5": {"pin": "a", "checked": "b"}}, "restarts": [1, {"time": "x"}], "other_setup": [], '
+                     '"neighbours": [1, {"port": 0}]}', "[" * 5000):
             path.write_text(text)
             self.new_container()
-            self.assertEqual((self.memory.wanted, self.memory.pins(), self.memory.restarts), ("running", {}, []))
+            self.assertEqual((self.memory.wanted, self.memory.pins(), self.memory.restarts, self.memory.neighbours), ("running", {}, [], []))
         self.assertIn("cannot be read, so WARHOST starts as if it were new", self.log())
 
     def nothing_staged(self):

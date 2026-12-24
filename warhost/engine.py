@@ -62,7 +62,7 @@ class Engine:
 
     def _turn(self, state, problem="", code=""):
         self.state, self.step, self.problem, self.problem_code = state, "", problem, code
-        self.since, self.retry_at = int(self.clock.now()), None
+        self.since, self.retry_at, self.starts_again_at = int(self.clock.now()), None, None
 
     # What the owner and the container ask for. A Refused is the answer when it cannot be.
 
@@ -114,6 +114,10 @@ class Engine:
     def need_no_restart(self):
         if self.job and self.purpose == RESTART:
             raise Refused("A restart is on its way already. Give it a moment.", "busy")
+
+    def is_restarting(self):
+        """From the wish for a restart until the old server is down. Then it is a start like any other."""
+        return bool(self.up and (self.job and self.purpose == RESTART or self.state == STOPPING and self.then in (LAUNCH, BEGIN)))
 
     def restart(self, answer=nobody):
         """`answer` is called with None once the server goes down, or with a Refused when the settings would not start."""
@@ -319,7 +323,7 @@ class Engine:
             pause = PAUSES[min(self.tries, len(PAUSES)) - 1]
             problem = f"The game server ended by itself {words}.{said} WARHOST starts it again in {pause} seconds."
             self._turn(FAILED, problem, "ended")
-            self.retry_at = now + pause
+            self.retry_at, self.starts_again_at = now + pause, int(self.clock.now()) + pause
         say(problem.replace("game server", "dedicated server", 1))
 
     # Mods while the server runs

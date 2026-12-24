@@ -9,7 +9,6 @@ and starts it again when it ends. It takes everything from its environment:
     WARHOST_VERSION       such as 1.30
     WARHOST_CONTROL       PID 1's socket, /run/warhost/control.sock when unset
     WARHOST_SIGN_IN_FD    the number of an open pipe with the values of warhost/sign_in.py. Unset means no password
-    WARHOST_PAGE_FOLDER   a folder this user may write, to remember the other servers. Unset means they are not remembered
     WARHOST_PAGE_PORTS    for tests: where to look for other servers instead of 11400-11409
 
 Started as root it takes the port, so that one below 1024 works, and then becomes warhost-web for good.
@@ -69,15 +68,14 @@ def handed_over(number):
 
 
 def build(environment, port):
-    folder = environment.get("WARHOST_PAGE_FOLDER")
     try:
         sign_in = auth.Auth(handed_over(environment.get("WARHOST_SIGN_IN_FD")))
     except ValueError as problem:
         raise CannotStart(str(problem)) from None
-    others = neighbours.Neighbours(port, sign_in.has_password, neighbours.ports_from(environment.get("WARHOST_PAGE_PORTS", "")),
-                                   pathlib.Path(folder, "neighbours.json") if folder else None)
+    engine = control.Control(environment.get("WARHOST_CONTROL") or "/run/warhost/control.sock")
+    others = neighbours.Neighbours(port, sign_in.has_password, neighbours.ports_from(environment.get("WARHOST_PAGE_PORTS", "")), engine)
     return routes.Site(port, environment.get("WARHOST_VERSION") or "unknown", files.load(pathlib.Path(__file__).resolve().parent), sign_in,
-                       control.Control(environment.get("WARHOST_CONTROL") or "/run/warhost/control.sock"), others)
+                       engine, others)
 
 
 def own_cookies(sign_in):

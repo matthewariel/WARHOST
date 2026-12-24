@@ -1,14 +1,13 @@
 """The other WARHOST servers on this machine.
 
 With host networking every container's page is on 127.0.0.1. This finds them, keeps a short form of each for
-the tiles at the top of the page, and passes requests on. A server that was seen once is remembered, so that
-one whose container is off is still shown with its last known setup.
+the tiles at the top of the page, and passes requests on. A server that was seen once is remembered by PID 1,
+so that one whose container is off is still shown with its last known setup.
 """
 import contextlib
 import http.client
 import io
 import json
-import os
 import re
 import socket
 import threading
@@ -27,9 +26,10 @@ MOST_KNOWN = 20
 LIMIT = 600 * 1024
 
 # What a tile shows of a state, apart from its lobby.
-SHOWN = ("state", "since", "step", "problem", "problem_code", "stops_when_empty", "restarts_when_empty", "players", "players_known", "counts_ai")
+SHOWN = ("state", "since", "step", "restarting", "problem", "problem_code", "starts_again_at", "stops_when_empty", "restarts_when_empty",
+         "players", "players_known", "counts_ai")
 # What is still true when the server is off. All of a lobby that a tile shows.
-LOBBY = ("serverName", "map", "gameType", "combatRule", "players", "team", "setup", "humanSide", "humans", "ai", "mods", "modList")
+LOBBY = ("serverName", "map", "gameType", "combatRule", "players", "team", "setup", "humanSide", "ai", "mods")
 
 SENTENCES = {
     "unknown": "This page does not know that server.",
@@ -157,15 +157,14 @@ class Neighbour:
 
 
 class Neighbours:
-    def __init__(self, own_port, has_password, ports=USUAL_PORTS, store=None, clock=time.monotonic):
-        self.own_port, self.has_password, self.store, self.clock = own_port, has_password, store, clock
-        self.lock, self.known, self.remembered = threading.RLock(), {}, None
+    def __init__(self, own_port, has_password, ports=USUAL_PORTS, engine=None, clock=time.monotonic):
+        """`engine` is the way to PID 1, which keeps what is remembered. See control.Control."""
+        self.own_port, self.has_password, self.engine, self.clock = own_port, has_password, engine, clock
+        self.lock, self.known = threading.RLock(), {}
+        # What PID 1 has, or None as long as it could not be asked. Until then nothing is written over it.
+        self.writing, self.remembered = threading.Lock(), None
         self.scanned = threading.Event()
         self.ports = [port for port in ports if port != own_port]
-        for setup in self._load():
-            port = setup.pop("port")
-            if port != own_port:
-                self.known[port] = Neighbour(port, setup)
 
     # Finding them, and asking how they are.
 
@@ -179,6 +178,8 @@ class Neighbours:
             time.sleep(LOOK_EVERY if self.clock() - begin < SCAN_EVERY else SCAN_EVERY)
 
     def scan(self, cookies):
+        if self.remembered is None:
+            self._load()
         with self.lock:
             new = [port for port in self.ports if port not in self.known]
         _side_by_side([(self._meet, port) for port in new], 5)
@@ -283,31 +284,27 @@ class Neighbours:
     # Remembering them while this page is not running.
 
     def _load(self):
-        if self.store is None:
-            return []
         try:
-            entries = json.loads(self.store.read_bytes())
-        except (OSError, ValueError, RecursionError):
-            return []
-        good = []
-        for entry in entries if isinstance(entries, list) else []:
-            if isinstance(entry, dict) and type(entry.get("port")) is int and 1 <= entry["port"] <= 65535 and isinstance(entry.get("lobby", {}), dict):
-                good.append({name: entry[name] for name in ("port", "lobby", "game_port", "container") if name in entry})
-        return good[:MOST_KNOWN]
+            entries = self.engine.neighbours() if self.engine else []
+        except control.Trouble:
+            return
+        with self.lock:
+            for entry in entries:
+                port = entry["port"]
+                if port != self.own_port:
+                    self.known.setdefault(port, Neighbour(port, {name: value for name, value in entry.items() if name != "port"}))
+        self.remembered = entries
 
     def _remember(self):
         """Written only when a setup has changed, so that disks can sleep."""
-        with self.lock:
-            setups = [one.setup() for _, one in sorted(self.known.items())]
-            if self.store is None or setups == self.remembered:
+        with self.writing:
+            with self.lock:
+                setups = [one.setup() for _, one in sorted(self.known.items())]
+            if self.engine is None or self.remembered is None or setups == self.remembered:
                 return
-            self.remembered = setups
-            fresh = self.store.with_name(self.store.name + ".new")
-            try:
-                fresh.write_text(json.dumps(setups))
-                os.replace(fresh, self.store)
-            except OSError as problem:
-                log.now_and_then("store", f"the other servers cannot be remembered ({problem.strerror or problem}).")
+            # Control has said already why it could not be. The next change tries again.
+            with contextlib.suppress(control.Trouble):
+                self.remembered = self.engine.neighbours(setups)
 
 
 def _side_by_side(jobs, wait):

@@ -1,6 +1,8 @@
 """Asks PID 1, which runs the game server and owns the settings. One JSON object per line in, one per line out."""
+import contextlib
 import json
 import socket
+import threading
 import time
 
 from webui import log
@@ -8,7 +10,7 @@ from webui.wire import left, read_all
 
 LIMIT = 512 * 1024
 STATES = ("lobby", "match", "starting", "stopping", "stopped", "failed")
-# Command -> the fields it may have. PID 1 checks what is in them.
+# What a visitor may ask for -> the fields it may have. PID 1 checks what is in them.
 COMMANDS = {
     "save": ("lobby", "revision"),
     "start": (),
@@ -17,8 +19,10 @@ COMMANDS = {
     "restart": ("lobby", "revision"),
     "mod": ("id", "mode", "version"),
 }
-# A save waits for the disk. A restart with new mods first downloads them, and only then answers.
-SECONDS = {"state": 5, "save": 30, "restart": 120}
+# A save waits for the disk. A restart with new mods first downloads them, and only then answers. PID 1 gives up after 330.
+SECONDS = {"state": 5, "save": 30, "restart": 335}
+# PID 1 hangs up on the seventeenth connection.
+MOST_AT_ONCE = 14
 
 
 def seconds_for(command):
@@ -45,6 +49,10 @@ def is_answer(answer):
     return answer.get("ok") is False and isinstance(answer.get("error"), str)
 
 
+def is_neighbours(answer):
+    return isinstance(answer, dict) and answer.get("ok") is True and isinstance(answer.get("servers"), list)
+
+
 def one_line(message):
     """A ValueError when it cannot be sent as it is: half a character, or too much."""
     line = json.dumps(message, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode() + b"\n"
@@ -55,17 +63,21 @@ def one_line(message):
 
 class Control:
     def __init__(self, path):
-        self.path = path
+        self.path, self.turns = path, threading.BoundedSemaphore(MOST_AT_ONCE)
 
-    def ask(self, command, fields=None):
-        """PID 1's answer. Trouble when there is none."""
+    def neighbours(self, servers=None):
+        """The other servers as PID 1 keeps them for this page, after replacing them with `servers`."""
+        return self.ask("neighbours", None if servers is None else {"servers": servers}, is_neighbours)["servers"]
+
+    def ask(self, command, fields=None, fits=is_answer):
+        """PID 1's answer. Trouble when there is none, or none that `fits`."""
         try:
             line = one_line({**(fields or {}), "command": command})
         except (ValueError, RecursionError):
             raise Trouble("The page sent something this server cannot read.", "unreadable", 400) from None
         end = time.monotonic() + seconds_for(command)
         try:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            with self._turn(end), socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 sock.settimeout(left(end))
                 sock.connect(self.path)
                 sock.sendall(line)
@@ -84,8 +96,17 @@ class Control:
             answer = json.loads(line) if whole else None
         except (ValueError, RecursionError):
             answer = None
-        if not is_answer(answer):
+        if not fits(answer):
             log.now_and_then("control nonsense", "the part that runs the game server gave an answer the page cannot read.")
             raise Trouble("The part of WARHOST that runs the game server gave an answer this page cannot read. If this stays, restart this container.",
                           "nonsense", 502)
         return answer
+
+    @contextlib.contextmanager
+    def _turn(self, end):
+        if not self.turns.acquire(timeout=max(0, end - time.monotonic())):
+            raise TimeoutError
+        try:
+            yield
+        finally:
+            self.turns.release()

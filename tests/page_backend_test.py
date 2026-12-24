@@ -28,7 +28,8 @@ from unittest import mock
 
 from fake_engine import KEY, REPO, Engine, start_page
 
-from warhost import sign_in
+from warhost import control as pid_1_control
+from warhost import memory, sign_in
 from webui import answers, auth, control, files, handler, log, neighbours, server
 
 SAFE = {"X-WARHOST-Request": "1", "Content-Type": "application/json"}
@@ -114,9 +115,7 @@ class Case(unittest.TestCase):
 
     def page(self, number=0, password="", wait=True, **more):
         """The page of one server as its own process, the way PID 1 starts it."""
-        own = self.folder / f"page-{number}"
-        own.mkdir(exist_ok=True)
-        page = start_page(self.first + number, self.folder / f"{number}.sock", password, WARHOST_PAGE_FOLDER=str(own),
+        page = start_page(self.first + number, self.folder / f"{number}.sock", password,
                           WARHOST_PAGE_PORTS=f"{self.first}-{self.first + 9}", **more)
         self.addCleanup(self.end, page)
         if wait:
@@ -623,9 +622,7 @@ class InTheImage(Case):
         os.chmod(self.folder, 0o755)
         os.chown(self.folder / "0.sock", 0, user.pw_gid)
         os.chmod(self.folder / "0.sock", 0o660)
-        (self.folder / "own").mkdir()
-        os.chown(self.folder / "own", user.pw_uid, user.pw_gid)
-        page = start_page(80, self.folder / "0.sock", PASSWORD, WARHOST_PAGE_FOLDER=str(self.folder / "own"))
+        page = start_page(80, self.folder / "0.sock", PASSWORD)
         self.addCleanup(self.end, page)
         wait_until(lambda: self.is_up(80))
         cookie = call(80, "/api/sign-in", {"password": PASSWORD}, Host="tower", Origin="http://tower").cookie
@@ -705,7 +702,7 @@ class Others(Case):
         self.refused(call(self.first + 2, f"/api/s/{self.first + 1}/state", cookie=cookie, X_WARHOST_Passed_On="1"), 404, "unknown")
 
     def test_one_that_goes_away_is_remembered_and_can_be_forgotten(self):
-        self.engine(0), self.engine(1)
+        engine, _ = self.engine(0), self.engine(1)
         first, second = self.page(0), self.page(1)
         self.wait_for_tile(1, "lobby")
         self.end(second)
@@ -721,7 +718,7 @@ class Others(Case):
         self.refused(call(self.first, "/api/forget", {"port": self.first}), 404, "unknown")
         self.assertEqual(call(self.first, "/api/forget", {"port": self.first + 1}).status, 200)
         self.assertEqual(list(self.tiles()), [0])
-        self.assertEqual(json.loads((self.folder / "page-0/neighbours.json").read_text()), [])
+        self.assertEqual(engine.neighbours, [])
         self.page(1)
         self.wait_for_tile(1, "lobby", seconds=20)
 
@@ -800,12 +797,29 @@ class Others(Case):
         self.assertEqual(self.tiles(cookie)[1], {"port": self.first + 1, "self": False, "state": "locked"})
         self.refused(call(self.first, f"/api/s/{self.first + 1}/state", cookie=cookie), 403, "locked")
 
-    def test_what_was_remembered_is_not_trusted(self):
-        store = self.folder / "neighbours.json"
-        for text in ("", "{", "{}", "[1]", '[{"port": "x"}]', '[{"port": 0}]', '[{"port": 5, "lobby": 5}]', "[" * 100000):
-            store.write_text(text)
-            self.assertEqual(neighbours.Neighbours(self.first, False, (), store).known, {}, text[:40])
-        self.assertEqual(neighbours.Neighbours(self.first, False, (), self.folder / "no/such").known, {})
+    def test_what_pid_1_remembers_is_not_lost_while_it_cannot_be_asked(self):
+        others = neighbours.Neighbours(self.first, False, (), control.Control(str(self.folder / "0.sock")))
+        others.scan([])
+        others._note_answer(others.known.setdefault(self.first + 2, neighbours.Neighbour(self.first + 2)), {"state": "stopped", "saved": {}, "ports": {}}, 1)
+        engine = self.engine()
+        engine.neighbours = [{"port": self.first + 1, "lobby": {"map": "x"}}]
+        others._remember()
+        self.assertEqual(len(engine.neighbours), 1, "it was written over before it was read")
+        others.scan([])
+        others._remember()
+        self.assertEqual([entry["port"] - self.first for entry in engine.neighbours], [1, 2])
+        self.assertTrue(all(memory.is_neighbour(entry) for entry in engine.neighbours), "PID 1 would refuse this")
+
+    def test_no_more_questions_at_once_than_pid_1_takes(self):
+        self.assertLess(control.MOST_AT_ONCE, pid_1_control.MOST_VISITORS)
+        self.assertGreater(control.SECONDS["restart"], pid_1_control.ANSWER_TIME)
+        self.engine().mood = "slow"
+        with mock.patch.object(control, "MOST_AT_ONCE", 1):
+            asker = control.Control(str(self.folder / "0.sock"))
+        begin = time.monotonic()
+        two = [threading.Thread(target=asker.ask, args=("state",)) for _ in range(2)]
+        [one.start() for one in two], [one.join() for one in two]
+        self.assertGreater(time.monotonic() - begin, 2.9)
 
 
 def measure():
@@ -841,7 +855,7 @@ def measure():
             for number in range(5):
                 Engine(pathlib.Path(folder, f"{number}.sock"), number, "lobby" if number < 2 else "stopped", page_port=first + number)
             signal.pause()
-        pages = [start_page(first + number, pathlib.Path(folder, f"{number}.sock"), PASSWORD, WARHOST_PAGE_FOLDER=folder,
+        pages = [start_page(first + number, pathlib.Path(folder, f"{number}.sock"), PASSWORD,
                             WARHOST_PAGE_PORTS=f"{first}-{first + 9}") for number in range(5)]
         try:
             for number in range(5):

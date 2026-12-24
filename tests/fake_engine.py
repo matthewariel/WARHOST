@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for PID 1: speaks section 4 of the 1.30 spec on its socket, without a game server.
+"""A stand-in for PID 1: speaks docs/CONTROL.md on its socket, without a game server.
 
 The tests use `Engine` and `start_page`. By hand it starts whole servers with their pages, to look at the page in a browser:
 
@@ -39,7 +39,7 @@ def lobby(number=0):
     name, place, players, team, mods = SETUPS[number % len(SETUPS)]
     return {"serverName": name, "map": place, "gameType": 0, "combatRule": 2, "initMoney": 750, "timeLimit": 1200, "scoreLimit": 2000,
             "incomeRate": 3, "upkeep": 0, "players": players, "team": team, "minPlayers": 2, "mods": mods, "setup": "pvp", "humanSide": 1,
-            "humans": team, "ai": team, "decks": {"0": [], "1": []}}
+            "ai": players, "other": None, "decks": {"0": [], "1": []}}
 
 
 class Engine:
@@ -49,7 +49,7 @@ class Engine:
         self.path, self.mood, self.step_seconds = str(path), "good", step_seconds
         self.lock, self.asked, self.closed, self.job = threading.RLock(), [], False, 0
         self.saved, self.running = lobby(number), None
-        self.pins = {}
+        self.pins, self.neighbours = {}, []
         self.port = page_port or 11400 + number
         self.set(state)
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -105,14 +105,16 @@ class Engine:
 
     def snapshot(self):
         mods = [{"id": "3811913066", "name": "Red Dragon map pack", "author": "Zim", "kind": "maps", "on": "3811913066" in self.saved["mods"],
-                 "mode": "pin" if "3811913066" in self.pins else "follow", "running": 27, "latest": 27, "built_for": 201602, "pending": False,
+                 "mode": "pin" if "3811913066" in self.pins else "follow", "pinned": self.pins.get("3811913066"), "running": 27, "latest": 27, "built_for": 201602, "pending": False,
                  "checked": int(time.time()) - 300, "note": ""}]
-        return {"ok": True, "state": self.state, "since": self.since, "step": self.step, "problem": self.problem, "problem_code": self.code,
+        return {"ok": True, "state": self.state, "since": self.since, "step": self.step, "restarting": False,
+                "problem": self.problem, "problem_code": self.code, "starts_again_at": None,
                 "stops_when_empty": self.leaves, "restarts_when_empty": False, "players": self.players, "players_known": True, "counts_ai": False,
                 "matchmaking": "connected" if self.state in ("lobby", "match") else "unknown", "running": self.running, "saved": self.saved,
                 "revision": self.revision(), "unsaved_note": "", "mods": mods, "last_mod_check": int(time.time()) - 300,
                 "versions": {"warhost": "1.30", "game": 217301, "game_name": "Nemesis #9"},
-                "ports": {"game": self.port - 1000, "page": self.port}, "address": "192.0.2.50", "host": "unraid"}
+                "ports": {"game": self.port - 1000, "page": self.port}, "address": "192.0.2.50", "host": "unraid",
+                "container": f"WARHOST-{self.port - 11399}" if self.port >= 11400 else "WARHOST"}
 
     def do(self, message):
         """The answer to one command."""
@@ -159,6 +161,11 @@ class Engine:
                 self.reply(visitor, json.loads(line))
 
     def reply(self, visitor, message):
+        if message["command"] == "neighbours":
+            # The page asks this on its own, so it is not counted among what visitors asked for.
+            self.neighbours = message.get("servers", self.neighbours)
+            visitor.sendall(json.dumps({"ok": True, "servers": self.neighbours}).encode() + b"\n")
+            return
         self.asked.append(message)
         mood = self.mood
         if mood == "silent":

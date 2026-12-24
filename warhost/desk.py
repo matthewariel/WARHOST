@@ -32,7 +32,7 @@ class Desk:
             request.answer({"ok": False, "error": "WARHOST ran into an error of its own. The container log has more.", "error_code": "own"})
             raise
         else:
-            if done is not LATER:
+            if done is not ANSWERED:
                 request.answer(self.picture())
 
     # The commands. Their fields have the right types already.
@@ -64,7 +64,7 @@ class Desk:
                 goes_on = "" if problem.code == "called_off" else "The restart was not made, and the server goes on as it is. "
                 request.answer({"ok": False, "error": f"{kept}{goes_on}{problem}", "error_code": problem.code})
         self.engine.restart(answer)
-        return LATER
+        return ANSWERED
 
     def mod(self, _, id, mode, version=None):
         text, _ = self._files()
@@ -85,6 +85,14 @@ class Desk:
             if number != on[id]:
                 self._write(lobby.with_mod(text, id, number), None)
         self.memory.save()
+
+    def neighbours(self, request, servers=None):
+        """The page may not write into the settings folder, and /run is lost with the container. So it keeps the other servers here."""
+        if servers is not None:
+            self.memory.neighbours = servers
+            self.memory.save()
+        request.answer({"ok": True, "servers": self.memory.neighbours})
+        return ANSWERED
 
     # The files
 
@@ -143,7 +151,8 @@ class Desk:
                              "5 servers use them, and whether this host may open connections to the internet.", "eugen")
         checked = [about["checked"] for about in self.memory.mods.values() if about.get("checked")]
         return {
-            "ok": True, "state": engine.phase(), "since": engine.since, "step": engine.step, "problem": problem, "problem_code": code,
+            "ok": True, "state": engine.phase(), "since": engine.since, "step": engine.step, "restarting": engine.is_restarting(),
+            "problem": problem, "problem_code": code, "starts_again_at": engine.starts_again_at,
             "stops_when_empty": self.memory.stopping_when_empty, "restarts_when_empty": engine.restarts_when_empty(),
             "players": report.players if report else 0, "players_known": bool(report and report.fresh and not running.counts_ai),
             "counts_ai": bool(running and running.counts_ai), "matchmaking": engine.matchmaking,
@@ -153,6 +162,7 @@ class Desk:
             "versions": {"warhost": self.version, "game": whole(self.catalog.game), "game_name": self.catalog.game_name},
             "ports": {"game": self.form.port, "page": self.page.port if self.page else None},
             "address": self.page.where if self.page else "", "host": "unraid" if self.form.unraid else "docker",
+            "container": self.form.container,
         }
 
     def _mods(self, text, running):
@@ -173,4 +183,5 @@ class Desk:
         return found
 
 
-LATER = object()
+# From a command that answers by itself, now or later.
+ANSWERED = object()

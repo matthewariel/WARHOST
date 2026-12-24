@@ -8,7 +8,6 @@ Other threads (Steam, the socket, the server's output) only put something into `
 import os
 import queue
 import secrets
-import shutil
 from typing import NamedTuple
 
 from warhost import advice, catalog, folder, form as unraid, ini, lobby, mods, page, ports, programs, settings, sign_in, status, version, work
@@ -177,11 +176,6 @@ class Supervisor:
         if not place:
             say(f"warning: WebUI did not start. {RUN} in the container is not writable. The game server will still start.")
             return None
-        own = f"{place}/page"
-        os.makedirs(own, exist_ok=True)
-        if page.user():
-            shutil.chown(own, page.USER, page.USER)
-        os.chmod(own, 0o700)
         socket, account = f"{place}/control.sock", page.user()
         try:
             self.control = Control(socket, account and account.pw_gid, {os.geteuid(), account.pw_uid if account else os.geteuid()},
@@ -189,7 +183,7 @@ class Supervisor:
         except OSError as problem:
             say(f"warning: WebUI did not start. Its way to the game server could not be opened ({problem}). The game server will still start.")
             return None
-        return page.Page(form, port, self.clock, environment, program, socket, version.running(), self.sign_in_values(form), own)
+        return page.Page(form, port, self.clock, environment, program, socket, version.running(), self.sign_in_values(form))
 
     @staticmethod
     def sign_in_values(form):

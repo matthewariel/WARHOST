@@ -120,7 +120,7 @@ class Site:
         answer = self.engine.ask(command, fields)
         if answer["ok"]:
             return of_json(200, answer)
-        return of_json(409 if answer.get("error_code") == "changed_elsewhere" else 422, answer)
+        return of_json({"changed_elsewhere": 409, "silent": 504}.get(answer.get("error_code"), 422), answer)
 
     def from_neighbour(self, request, port, command, body, cookies):
         if request.header("X-WARHOST-Passed-On"):
