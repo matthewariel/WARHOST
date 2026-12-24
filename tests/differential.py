@@ -10,7 +10,7 @@ entrypoint2.sh was given: arguments, environment, folder, umask, signals.
 Where today's code is meant to differ, the case says so: see DIFFERENT.
 
 No Docker and no network. In the published image /bin/sh is dash, so run it there as well:
-    docker run --rm --network none -v "$PWD:/repo:ro" --entrypoint python3 IMAGE /repo/tests/differential.py
+    docker run --rm --init --network none -v "$PWD:/repo:ro" --entrypoint python3 IMAGE -B /repo/tests/differential.py
 """
 import argparse
 import concurrent.futures
@@ -678,6 +678,9 @@ def main():
     parser.add_argument("--fast", action="store_true", help="without the random cases and the slow ones about the status file, for scripts/check_repo.sh")
     parser.add_argument("--show", action="store_true", help="print what today's code did")
     options = parser.parse_args()
+    # A test run in the background ignores these two, and both programs would inherit that and look alike.
+    signal.signal(signal.SIGQUIT, signal.SIG_DFL)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     cases = [*written_cases(), *random_cases(0 if options.fast else options.random, options.seed)]
     cases = [case for case in cases if options.only in case.name and not (options.fast and case.name.startswith("status lines"))]
     failed = 0
