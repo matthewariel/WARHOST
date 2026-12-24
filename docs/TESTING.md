@@ -14,7 +14,7 @@ It needs Docker 26 or newer, Python 3, and Node 20 or newer. The first run insta
 | Suite | What it is for | Time |
 | --- | --- | --- |
 | `quick` | The main paths, while working | about 5 minutes |
-| `release` | Everything a release has to pass, the upgrade from v1.20 and the way back included | 50 minutes on 2026-12-24 beside much other work, not measured on a quiet machine |
+| `release` | Everything a release has to pass, the upgrade from v1.20 and the way back included | 40 minutes on 2026-12-24 beside other work, not measured on a quiet machine |
 | `soak` | Starts, restarts, and idle time in a row. `LAB_SOAK_CYCLES` (20) and `LAB_SOAK_MINUTES` (30) set how long | about 1.5 hours |
 
 - `--only NAME` runs one check, or a pattern such as `'ui-*'`. `--list` names all checks and says what each one shows.

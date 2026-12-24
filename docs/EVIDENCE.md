@@ -92,11 +92,16 @@ All runs used the real `warno-server` of Eugen's 2026-11-13 image in containers 
 
 ## The page and five servers, 2026-12-24
 
-Measured by the lab in the image of `c6e74e3`, on a machine with 12 cores and other work on it (load 14 to 25), with Eugen's real server offline:
+Measured by the lab in the image of `3643108`, on a machine with 12 cores and other work on it (load 12 to 31), with Eugen's real server offline:
 
-- One idle server with its page 0.46 % of one core. Five side by side, each looking out for the other four, 0.74 % each and 139 MiB together.
-- The full state of a server through the page, from the lab's side: 4.9 ms in the middle of 50.
-- Stop from the page 0.36 s. `docker stop` 0.13 s.
+- One idle server with its page 0.48 % of one core and 41 MiB. The same one stopped, so only WARHOST and the page, 0.38 % and 34 MiB. Five side by side, each looking out for the other four, 0.75 % each and 143 MiB together.
+- The page answers 0.97 s after the start of the container.
+- The full state of a server through the page, from the lab's side: 5.6 ms in the middle of 50.
+- Stop from the page 0.73 s. `docker stop` 0.24 s.
+- Eight mods that were never looked up and a Steam that never answers: 81.5 s to the open lobby at load 19, and 100.3 s at load 28. The 80 seconds of waiting leave little of the promised 90 on a busy machine.
+- Soak with 5 starts, 15 restarts, and 5 idle minutes: memory from 24.8 to 27.4 MiB over the restarts, and 4.6 MiB more over the idle minutes. Five minutes do not show whether that goes on.
+
+Also seen on the real server that day: `CoopVsAI = 1` with decks on one side only is set to 0. A deck of `iaLevel` 0 and one with a name of 90 characters play. `CoopVsAI = "1"`, `NbMaxPlayer = "6"`, `Map` and `ModList` in quotes are read.
 
 ## DepotDownloader measurements
 
