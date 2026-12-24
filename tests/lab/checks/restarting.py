@@ -1,5 +1,6 @@
 """Saving, Save and restart, stopping, and a game process that dies."""
 import pathlib
+import time
 
 from checks import BOTH, check
 from common import Failed, expect, wait_for
@@ -14,8 +15,13 @@ def one_of_each(server, note=""):
     everything = server.processes()
     names = [item["name"] for item in everything]
     expect(names.count("warno-server") == 1, f"{note}{names.count('warno-server')} game processes are running: {names}")
-    dead = [item["name"] for item in everything if item["state"] == "Z"]
-    expect(not dead, f"{note}dead processes were never collected: {dead}")
+    dead = {item["pid"]: item["name"] for item in everything if item["state"] == "Z"}
+    if dead:
+        # The start script runs short helpers all the time, and each is dead for some milliseconds before
+        # it is collected. Only one that is still there a second later was forgotten.
+        time.sleep(1)
+        dead = {item["pid"]: item["name"] for item in server.processes() if item["state"] == "Z" and item["pid"] in dead}
+    expect(not dead, f"{note}dead processes were never collected: {sorted(dead.values())}")
     expect(not leftovers(server), f"{note}temporary folders were left: {leftovers(server)}")
 
 
