@@ -613,6 +613,18 @@ class TheEngine(Case):
         for secret in (KEY, PASSWORD, cookie, "secret-address"):
             self.assertNotIn(secret, said)
 
+    def test_a_refusal_while_the_container_stops_is_no_line_in_the_log(self):
+        """PID 1 refuses everything then, also what the page asks on its own."""
+        path, lines = str(self.folder / "leaving.sock"), []
+        leaving = pid_1_control.refusal("The container is being stopped.", "called_off")
+        pid_1_control.Control(path, None, {os.getuid()}, lambda request: request.answer(leaving))
+        with mock.patch.object(log, "say", lines.append), mock.patch.object(log, "_last", {}):
+            for servers in (None, []):
+                with self.assertRaises(control.Trouble) as refused:
+                    control.Control(path).neighbours(servers)
+                self.assertEqual((str(refused.exception), refused.exception.code), ("The container is being stopped.", "called_off"))
+        self.assertEqual(lines, [])
+
     def test_one_line_per_kind_and_minute(self):
         now, lines = [0], []
         with mock.patch.object(log, "say", lines.append), mock.patch.object(log, "_last", {}):

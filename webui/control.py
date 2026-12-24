@@ -98,6 +98,8 @@ class Control:
         except (ValueError, RecursionError):
             answer = None
         if not fits(answer):
+            if is_answer(answer) and not answer["ok"]:
+                raise Trouble(answer["error"], str(answer.get("error_code") or "refused"), 503)
             log.now_and_then("control nonsense", "the part that runs the game server gave an answer the page cannot read.")
             raise Trouble("The part of WARHOST that runs the game server gave an answer this page cannot read. If this stays, restart this container.",
                           "nonsense", 502)
