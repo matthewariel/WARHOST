@@ -519,13 +519,14 @@ class Files(Case):
         self.assertGreater(int(head.headers["Content-Length"]), 1000)
 
     def test_a_folder_with_all_files(self):
-        for name in ("index.html", "app.css", "app.js", "look.js", "sheets.js", "scenarios.json", "server.py", "secret.woff2"):
+        for name in ("index.html", "app.css", "themes.css", "look.js", "other.js", "scenarios.json", "server.py", "secret.woff2"):
             (self.folder / name).write_text(name)
-        (self.folder / "fonts").mkdir()
-        (self.folder / "fonts/plain.woff2").write_text("font")
-        (self.folder / "fonts/notes.txt").write_text("no")
+        for name in ("fonts/plain.woff2", "fonts/licence.txt", "js/main.js", "js/notes.md", "maps/index.json", "icons/default.svg", "secrets/key.json"):
+            (self.folder / name).parent.mkdir(exist_ok=True)
+            (self.folder / name).write_text("something")
         found = files.load(self.folder)
-        self.assertEqual(set(found), {"/", "/app.css", "/app.js", "/look.js", "/sheets.js", "/scenarios.json", "/fonts/plain.woff2"})
+        self.assertEqual(set(found), {"/", "/app.css", "/themes.css", "/look.js", "/scenarios.json", "/fonts/plain.woff2", "/js/main.js", "/maps/index.json",
+                                      "/icons/default.svg"})
 
     def test_every_answer_has_the_safety_headers(self):
         self.engine()

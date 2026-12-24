@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
-"""A stand-in for PID 1: speaks docs/CONTROL.md on its socket, without a game server.
+"""A stand-in for PID 1: speaks docs/CONTROL.md on its socket, without a game server. The settings go through the real warhost/lobby.py.
 
 The tests use `Engine` and `start_page`. By hand it starts whole servers with their pages, to look at the page in a browser:
 
     python3 tests/fake_engine.py --servers 5 --password secret --states lobby,stopped,stopped,match,failed
+
+Besides PID 1's own states, a server can be `eugen` (up, and cannot reach Eugen), `crashed` (starts again by itself), `ai` (computer
+players in the lobby), or one whose page is missing or strange: `off`, `older`, `locked`, `silent`.
+
+While it runs it takes one JSON object per line on its standard input. tests/ui/page_test.mjs drives it that way:
+
+    {"server": 0, "state": "match", "players": 4}       {"server": 0, "mood": "slow"}        {"server": 1, "page": "off"}
+    {"server": 0, "save": {"serverName": "Theirs"}}     {"server": 0, "mod": {"id": "3705706772", "latest": 14, "pending": true}}
 """
 import argparse
 import contextlib
@@ -18,28 +26,33 @@ import sys
 import tempfile
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.append(str(REPO))
 
-from warhost import sign_in  # noqa: E402
+from warhost import catalog, ini, lobby as lobbies, sign_in  # noqa: E402
+from warhost.log import Refused  # noqa: E402
 
 KEY = "YOUR_EUGEN_DEDICATED_KEY_HERE"
 LIMIT = 512 * 1024
+CATALOG = catalog.load(REPO / "webui/scenarios.json")
+# Eugen's own sample decks are only in the image. This stands in for them.
+SAMPLE = '{"0": [{"deckContent": "SAMPLEDECKONE", "iaLevel": 3}], "1": [{"deckContent": "SAMPLEDECKTWO", "iaLevel": 3}]}'
 SETUPS = [
-    ("Friday 3v3 | Ramstein Air Base", "_2x2_Ramstein_Conquest", 6, 3, ["3705706772"]),
-    ("Quick 2v2 | Jungle Law", "RDPort_JungleLaw_2v2_CONQ", 4, 2, ["3811913066"]),
-    ("Big Team Night | Asgard 10v10", "RDPort_Asgard_10v10_CONQ", 20, 10, ["3811913066"]),
-    ("Long Evening 2v2 | Paddy Field", "RDPort_PaddyField_2v2_CONQ", 4, 2, ["3811913066"]),
-    ("Beginners | Hesse 2v2", "_2x2_Hesse_2vs2_CONQ", 4, 2, []),
+    {"serverName": "Friday 3v3 | Ramstein Air Base", "map": "_2x2_Ramstein_Conquest", "players": 6, "team": 3, "mods": ["3705706772"],
+     "initMoney": 1500, "timeLimit": 2400, "upkeep": 5},
+    {"serverName": "Quick 2v2 | Jungle Law", "map": "RDPort_JungleLaw_2v2_CONQ", "mods": ["3811913066"], "initMoney": 1000, "scoreLimit": 1000, "upkeep": 5},
+    {"serverName": "Big Team Night | Asgard 10v10", "map": "RDPort_Asgard_10v10_CONQ", "players": 20, "team": 10, "mods": ["3811913066"],
+     "initMoney": 2000, "timeLimit": 3600, "scoreLimit": 4000, "upkeep": 7},
+    {"serverName": "Long Evening 2v2 | Paddy Field", "map": "RDPort_PaddyField_2v2_CONQ", "mods": ["3811913066"], "initMoney": 3000, "timeLimit": 0,
+     "scoreLimit": 4000, "upkeep": 7},
+    {"serverName": "Beginners | Hesse 2v2", "initMoney": 1000, "timeLimit": 3600},
 ]
-
-
-def lobby(number=0):
-    name, place, players, team, mods = SETUPS[number % len(SETUPS)]
-    return {"serverName": name, "map": place, "gameType": 0, "combatRule": 2, "initMoney": 750, "timeLimit": 1200, "scoreLimit": 2000,
-            "incomeRate": 3, "upkeep": 0, "players": players, "team": team, "minPlayers": 2, "mods": mods, "setup": "pvp", "humanSide": 1,
-            "ai": players, "other": None, "decks": {"0": [], "1": []}}
+AGAINST_AI = {"setup": "pve", "humanSide": 1, "decks": {"0": [], "1": [{"name": "PACT starter armour", "deckContent": "FBKxYRAHgqTQxNpEXicHUD", "iaLevel": 2}]}}
+# Mod id -> [Version that runs and is the latest, the game it was built for]. As read on 2026-12-23, see docs/EVIDENCE.md.
+VERSIONS = {"3811913066": [27, 201602], "3363584349": [1043, 217301], "3474588989": [17, 217301], "3705706772": [14, 217301], "3415339374": [22, 217301],
+            "3762638679": [44, 217301], "3595948209": [16, 201602], "3388575848": [9, 217301]}
 
 
 class Engine:
@@ -48,9 +61,12 @@ class Engine:
     def __init__(self, path, number=0, state="lobby", step_seconds=0.05, page_port=None):
         self.path, self.mood, self.step_seconds = str(path), "good", step_seconds
         self.lock, self.asked, self.closed, self.job = threading.RLock(), [], False, 0
-        self.saved, self.running = lobby(number), None
-        self.pins, self.neighbours = {}, []
+        self.files, self.other, self.running = [None, None], {}, None
+        self.pins, self.neighbours, self.versions = {}, [], {}
+        self.known = {mod: {"latest": version, "built_for": built} for mod, (version, built) in VERSIONS.items()}
+        self.more = {}  # fields of the state that a test wants to be something else
         self.port = page_port or 11400 + number
+        self.store(SETUPS[number % len(SETUPS)])
         self.set(state)
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         with contextlib.suppress(FileNotFoundError):
@@ -58,6 +74,22 @@ class Engine:
         self.socket.bind(self.path)
         self.socket.listen(64)
         threading.Thread(target=self.accept, daemon=True).start()
+
+    # The settings, kept as Eugen's two files.
+
+    @property
+    def saved(self):
+        return lobbies.read(*self.files, self.other)
+
+    def store(self, new):
+        """A Refused when they cannot be."""
+        text, decks, self.other = lobbies.save(new, *self.files, CATALOG, SAMPLE, self.other, self.pins)
+        self.files = [text, decks or self.files[1]]
+
+    def write(self, line):
+        """A line somebody has written into variables.ini by hand."""
+        key, _, value = line.partition("=")
+        self.files[0] = ini.put(self.files[0], key.strip(), value.strip())
 
     def close(self):
         self.closed = True
@@ -67,8 +99,10 @@ class Engine:
 
     # The server it pretends to run.
 
-    def set(self, state, players=0):
+    def set(self, state, players=0, **more):
+        """`more` are fields of the state as they are in docs/CONTROL.md."""
         with self.lock:
+            self.more = more
             self.job += 1
             self.state, self.since, self.step, self.leaves = state, int(time.time()), "", False
             self.players = players
@@ -76,7 +110,8 @@ class Engine:
             if state in ("stopped", "failed"):
                 self.running = None
             elif state != "stopping":
-                self.running = json.loads(json.dumps(self.saved))
+                self.running = self.saved
+                self.versions = {mod: self.pins.get(mod) or self.known.get(mod, {}).get("latest") for mod in self.running["mods"]}
 
     def later(self, *steps):
         """Goes through (state, step) pairs, one after every `step_seconds`, until something else happens."""
@@ -101,20 +136,30 @@ class Engine:
         self.later(("starting", "starting"), ("starting", "opening"), ("lobby", ""))
 
     def revision(self):
-        return hashlib.sha256(json.dumps([self.saved, self.pins], sort_keys=True).encode()).hexdigest()[:16]
+        return hashlib.sha256(json.dumps([self.files, self.pins], sort_keys=True).encode()).hexdigest()[:16]
 
     def snapshot(self):
-        mods = [{"id": "3811913066", "name": "Red Dragon map pack", "author": "Zim", "kind": "maps", "on": "3811913066" in self.saved["mods"],
-                 "mode": "pin" if "3811913066" in self.pins else "follow", "pinned": self.pins.get("3811913066"), "running": 27, "latest": 27, "built_for": 201602, "pending": False,
-                 "checked": int(time.time()) - 300, "note": ""}]
+        saved, running = self.saved, self.running
+        ids = dict.fromkeys([*CATALOG.mods, *saved["mods"], *(running["mods"] if running else ())])
+        runs = self.versions if running else {}
+        found = []
+        for mod in ids:
+            listed, about = CATALOG.mods.get(mod), self.known.get(mod, {})
+            found.append({"id": mod, "name": listed.name if listed else "", "author": listed.author if listed else "", "kind": listed.kind if listed else "mod",
+                          "on": mod in saved["mods"], "mode": "pin" if mod in self.pins else "follow", "pinned": self.pins.get(mod), "running": runs.get(mod),
+                          "latest": None, "built_for": None, "pending": bool(runs.get(mod) and mod not in self.pins and runs[mod] != about.get("latest")),
+                          "checked": int(time.time()) // 600 * 600, "note": "", **about})
+        up = self.state in ("lobby", "match")
+        counts_ai = bool(up and running["setup"] == "pve")
         return {"ok": True, "state": self.state, "since": self.since, "step": self.step, "restarting": False,
                 "problem": self.problem, "problem_code": self.code, "starts_again_at": None,
-                "stops_when_empty": self.leaves, "restarts_when_empty": False, "players": self.players, "players_known": True, "counts_ai": False,
-                "matchmaking": "connected" if self.state in ("lobby", "match") else "unknown", "running": self.running, "saved": self.saved,
-                "revision": self.revision(), "unsaved_note": "", "mods": mods, "last_mod_check": int(time.time()) - 300,
+                "stops_when_empty": self.leaves, "restarts_when_empty": up and not counts_ai and not self.leaves and any(mod["pending"] for mod in found),
+                "players": running["ai"] if counts_ai else self.players, "players_known": up and not counts_ai, "counts_ai": counts_ai,
+                "matchmaking": "connected" if up else "unknown", "running": running, "saved": saved,
+                "revision": self.revision(), "unsaved_note": lobbies.kept_unseen(*self.files), "mods": found, "last_mod_check": int(time.time()) // 600 * 600,
                 "versions": {"warhost": "1.30", "game": 217301, "game_name": "Nemesis #9"},
                 "ports": {"game": self.port - 1000, "page": self.port}, "address": "192.0.2.50", "host": "unraid",
-                "container": f"WARHOST-{self.port - 11399}" if self.port >= 11400 else "WARHOST"}
+                "container": f"WARHOST-{self.port - 11399}" if self.port >= 11400 else "WARHOST", **self.more}
 
     def do(self, message):
         """The answer to one command."""
@@ -123,9 +168,10 @@ class Engine:
             if command in ("save", "restart") and "lobby" in message:
                 if message.get("revision") != self.revision():
                     return {"ok": False, "error": "Somebody else has changed these settings.", "error_code": "changed_elsewhere"}
-                if not isinstance(message["lobby"], dict) or not message["lobby"].get("serverName"):
-                    return {"ok": False, "error": "Server name is empty."}
-                self.saved = {**self.saved, **message["lobby"]}
+                try:
+                    self.store(message["lobby"])
+                except Refused as problem:
+                    return {"ok": False, "error": str(problem)}
             if command in ("start", "restart"):
                 self.begin()
             elif command == "stop" and message.get("when") == "empty" and self.players:
@@ -207,6 +253,86 @@ def start_page(port, control, password="", key=KEY, handed_over=None, starter=(s
             os.close(ends[0])
 
 
+class OldPage(BaseHTTPRequestHandler):
+    """As much of the page of v1.22 as another page sees of it."""
+    server_version, sys_version = "WARHOST", ""
+
+    def do_GET(self):
+        self.send_error(404)
+
+    def log_message(self, *_args):
+        pass
+
+
+class Machine:
+    """Up to five servers with their pages on one machine."""
+
+    def __init__(self, folder, first_port, password, step_seconds):
+        self.folder, self.first_port, self.password, self.step_seconds = pathlib.Path(folder), first_port, password, step_seconds
+        self.engines, self.pages = [], []
+
+    def add(self, state, players):
+        number = len(self.engines)
+        engine = Engine(self.folder / f"{number}.sock", number, "stopped", self.step_seconds, self.first_port + number)
+        self.engines.append(engine)
+        self.pages.append(None)
+        self.change(number, "on" if state not in ("off", "older", "locked") else state, state, players)
+
+    def change(self, number, page=None, state=None, players=0):
+        """`state` as in the command line's --states, `page` is on, off, older, or locked."""
+        engine = self.engines[number]
+        since = int(time.time()) - 23 * 60 - 5
+        if state == "eugen":
+            engine.set("lobby", problem="The server cannot reach Eugen's matchmaking, so nobody can find it.", problem_code="eugen", matchmaking="failing")
+        elif state == "crashed":
+            engine.set("failed", problem="The game server ended by itself with signal 11. WARHOST starts it again in 20 seconds.", starts_again_at=int(time.time()) + 20)
+        elif state == "ai":
+            engine.store(AGAINST_AI)
+            engine.set("lobby")
+        elif state == "silent":
+            engine.mood = "silent"
+        elif state in ("match", "lobby", "starting", "stopping", "stopped", "failed"):
+            engine.set(state, players, **({"since": since} if state == "match" else {}))
+            if state == "starting":
+                engine.begin()
+        if page:
+            self.end_page(number)
+            port = self.first_port + number
+            if page == "older":
+                self.pages[number] = ThreadingHTTPServer(("0.0.0.0", port), OldPage)
+                threading.Thread(target=self.pages[number].serve_forever, daemon=True).start()
+            elif page != "off":
+                password = "another password" if page == "locked" else self.password
+                self.pages[number] = start_page(port, engine.path, password, WARHOST_PAGE_PORTS=f"{self.first_port}-{self.first_port + 9}")
+
+    def end_page(self, number):
+        page, self.pages[number] = self.pages[number], None
+        if isinstance(page, ThreadingHTTPServer):
+            page.shutdown()
+            page.server_close()
+        elif page:
+            page.terminate()
+            page.wait()
+            page.stderr.close()
+
+    def obey(self, wish):
+        """One line of the standard input."""
+        engine = self.engines[wish["server"]]
+        with engine.lock:
+            engine.mood = wish.get("mood", engine.mood)
+            if "save" in wish:
+                engine.store(wish["save"])
+            if "write" in wish:
+                engine.write(wish["write"])
+            if "mod" in wish:
+                engine.known.setdefault(wish["mod"]["id"], {}).update(wish["mod"])
+        if "page" in wish or "state" in wish:
+            self.change(wish["server"], wish.get("page"), wish.get("state"), wish.get("players", 0))
+        elif "players" in wish:
+            engine.players = wish["players"]
+        engine.more.update(wish.get("more", {}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=11400, help="page port of the first server")
@@ -214,23 +340,28 @@ def main():
     parser.add_argument("--states", default="lobby", help="one state per server, joined with commas. The rest is stopped")
     parser.add_argument("--players", type=int, default=2, help="how many people are in the first server")
     parser.add_argument("--password", default="")
+    parser.add_argument("--step", type=float, default=3, help="seconds for each step of a start")
     chosen = parser.parse_args()
     states = [*chosen.states.split(","), *["stopped"] * 5]
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     with tempfile.TemporaryDirectory(prefix="warhost-fake-") as folder:
-        pages = []
-        for number in range(chosen.servers):
-            port, path = chosen.port + number, pathlib.Path(folder, f"{number}.sock")
-            engine = Engine(path, number, states[number], step_seconds=3, page_port=port)
-            engine.players = chosen.players if engine.state in ("lobby", "match") and not number else 0
-            pages.append(start_page(port, path, chosen.password, WARHOST_PAGE_PORTS=f"{chosen.port}-{chosen.port + 9}"))
-            print(f"{states[number]}: http://127.0.0.1:{port}/", flush=True)
+        machine = Machine(folder, chosen.port, chosen.password, chosen.step)
         try:
+            for number in range(chosen.servers):
+                machine.add(states[number], 0 if number else chosen.players)
+                print(f"{states[number]}: http://127.0.0.1:{chosen.port + number}/", flush=True)
+            for line in sys.stdin:
+                try:
+                    machine.obey(json.loads(line))
+                    print("done", flush=True)
+                except (ValueError, KeyError, IndexError, Refused) as problem:
+                    print(f"not done: {type(problem).__name__} {problem}", flush=True)
             signal.pause()
         except KeyboardInterrupt:
             pass
         finally:
-            for page in pages:
-                page.terminate()
+            for number in range(len(machine.pages)):
+                machine.end_page(number)
 
 
 if __name__ == "__main__":

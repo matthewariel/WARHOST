@@ -1,5 +1,6 @@
 """What goes back to the browser."""
 import json
+from email.utils import formatdate
 from http import HTTPStatus
 from typing import NamedTuple
 
@@ -54,7 +55,8 @@ def of_file(file, accept_encoding, if_none_match):
 def as_bytes(answer, close, body=True):
     """The whole answer as it goes over the wire. `body` is off for HEAD."""
     lines = [f"HTTP/1.1 {answer.status} {HTTPStatus(answer.status).phrase}"]
-    headers = {**ALWAYS, **answer.headers, "Content-Length": str(len(answer.body)), "Connection": "close" if close else "keep-alive"}
+    # The page counts the minutes of a match by this clock, because a phone's own may be wrong.
+    headers = {**ALWAYS, "Date": formatdate(usegmt=True), **answer.headers, "Content-Length": str(len(answer.body)), "Connection": "close" if close else "keep-alive"}
     if answer.status == 304:
         del headers["Content-Length"]
     lines += [f"{name}: {value}" for name, value in headers.items()]

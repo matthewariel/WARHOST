@@ -1,0 +1,212 @@
+// Puts the page together: builds every part once, and draws again whenever there is news. Each part only touches the page
+// where something is different, so an idle page costs next to nothing.
+import { byId, calmMotion, h, phone, say } from "./dom.js";
+import { file, get } from "./api.js";
+import { mapLine, onGround, readCatalog, readSheets } from "./catalog.js";
+import { endQuestion, onChange, openServer, press, stopNow, unhush, wantRestart } from "./actions.js";
+import { buildAddress, readAddress, trackLayers, writeAddress } from "./address.js";
+import { buildAppearance, closePanel, isPanelOpen } from "./appearance.js";
+import { buildLarge, openLarge } from "./large.js";
+import { buildMods, renderMods } from "./mods.js";
+import { renderNotices } from "./notices.js";
+import { buildPlate, redrawPlate, renderPlate } from "./plate.js";
+import { renderQuestion } from "./question.js";
+import { buildRules, renderRules } from "./rules.js";
+import { buildSaveBar, renderSaveBar } from "./savebar.js";
+import { begin, changesOf, keepDrafts, lookAt, nameOf, onNews, page, servers, signOut } from "./servers.js";
+import { pickMap } from "./settings.js";
+import { buildGate, rememberHost, showGate } from "./signin.js";
+import { buildStrip, renderStrip } from "./strip.js";
+import { buildTiles, renderTiles } from "./tiles.js";
+import { buildWall, heldStill, renderWall, showPack } from "./wall.js";
+import { wordsOf } from "./words.js";
+
+const TABS = { maps: "Maps", mods: "Mods", rules: "Match rules" };
+
+// ---------- drawing ----------
+
+function render() {
+  if (page.signedOut) {
+    showGate();
+    return;
+  }
+  if (!servers.length) {
+    showWaiting();
+    return;
+  }
+  if (!page.current) {
+    // The page belongs to one server, so that one is on show unless the address names another.
+    page.current = servers.find((server) => server.self) || servers[0];
+    readAddress();
+    lookAt(page.current);
+  }
+  byId("waiting").hidden = true;
+  byId("room").hidden = byId("head").hidden = false;
+  byId("signout").hidden = !page.password;
+  document.body.classList.toggle("waking", page.waking);
+  document.body.classList.toggle("unread", !page.current.base); // its settings are still on their way
+  renderTiles();
+  renderStrip();
+  renderNotices();
+  renderPlate();
+  renderTabs();
+  if (page.tab === "maps") renderWall();
+  if (page.tab === "mods") renderMods();
+  if (page.tab === "rules") renderRules();
+  renderSaveBar();
+  renderQuestion();
+  announce();
+  trackLayers();
+  writeAddress();
+  keepDrafts();
+  rememberHost();
+}
+
+// Before the very first answer. Said only when it takes long enough to wonder.
+function showWaiting() {
+  byId("waiting").hidden = !page.lost;
+}
+
+function renderTabs() {
+  const changes = changesOf(page.current);
+  for (const [tab, name] of Object.entries(TABS)) {
+    const button = byId("tab-" + tab), count = changes.filter((change) => change.tab === tab).length, now = name + count;
+    button.setAttribute("aria-selected", String(tab === page.tab));
+    button.tabIndex = tab === page.tab ? 0 : -1;
+    byId("view-" + tab).hidden = tab !== page.tab;
+    if (button.dataset.now === now) continue;
+    button.dataset.now = now;
+    button.replaceChildren(name, ...(count ? [h("span", { class: "new" }, h("i"), String(count), h("span", { class: "sr" }, " not saved"))] : []));
+  }
+}
+
+// A screen reader hears when a server goes from one state to the next. Minutes and seats alone are not news.
+const heard = new Map();
+function announce() {
+  for (const server of servers) {
+    const { word, long } = wordsOf(server), now = word + (word === "In a match" ? "" : long), before = heard.get(server.port);
+    heard.set(server.port, now);
+    if (before && before !== now && !/^(Asking|No contact)/.test(before)) say((server === page.current ? "" : nameOf(server) + ": ") + word + (long ? ". " + long : "") + ".");
+  }
+}
+
+// ---------- tabs ----------
+
+function setTab(tab, focus) {
+  page.tab = tab;
+  render();
+  if (focus) byId("tab-" + tab).focus({ preventScroll: true });
+  const top = byId("table").getBoundingClientRect().top + scrollY - byId("strip").offsetHeight - 14;
+  if (scrollY > top) scrollTo({ top });
+}
+
+function buildTabs() {
+  const all = Object.keys(TABS), step = { ArrowRight: 1, ArrowLeft: all.length - 1 };
+  for (const tab of all) byId("tab-" + tab).addEventListener("click", () => setTab(tab));
+  document.querySelector(".tabs").addEventListener("keydown", (e) => {
+    if (!step[e.key]) return;
+    e.preventDefault();
+    setTab(all[(all.indexOf(page.tab) + step[e.key]) % all.length], true);
+  });
+}
+
+// ---------- maps ----------
+
+function pick(map) {
+  const server = page.current;
+  if (!server.base) return;
+  heldStill(map, () => {
+    const pack = pickMap(server.draft, server.base, map);
+    Object.assign(server, { modSaid: null, rename: true });
+    render();
+    measureSaveBar();
+    say(map.name + ", " + mapLine(map) + " picked." + (pack ? " The " + map.from + " is now on." : "") + (map.id === server.base.map ? " That is the saved map." : " Not saved yet."));
+  });
+}
+
+// ---------- sizes other parts depend on ----------
+
+const measureSaveBar = () => document.documentElement.style.setProperty("--dock-h", (byId("dock").hidden ? 0 : byId("dock").offsetHeight) + "px");
+function watchSizes() {
+  new ResizeObserver(measureSaveBar).observe(byId("dock"));
+  for (const [name, id] of [["--strip-now", "strip"], ["--nav-now", "tiles"]]) {
+    new ResizeObserver(() => { document.documentElement.style.setProperty(name, byId(id).offsetHeight + "px"); }).observe(byId(id));
+  }
+  new IntersectionObserver((entries) => byId("head").classList.toggle("stuck", !entries.at(-1).isIntersecting)).observe(byId("tiles"));
+}
+
+// ---------- begin ----------
+
+function build() {
+  buildTiles(openServer, press);
+  buildStrip({ press, stopNow, restart: wantRestart });
+  buildPlate(render, () => {
+    openLarge({ onPick: pick, onZones: render });
+    trackLayers();
+  });
+  buildLarge(trackLayers);
+  buildMods(render, (pack) => {
+    showPack(pack);
+    setTab("maps", true);
+  });
+  buildRules(render);
+  buildSaveBar(render);
+  buildTabs();
+  buildAppearance(trackLayers);
+  buildGate();
+  buildAddress({
+    render,
+    isOnTop: () => Boolean(page.question) || byId("large").open || isPanelOpen(),
+    closeTop() {
+      if (byId("large").open) byId("large").close();
+      closePanel();
+      if (page.question) endQuestion();
+      unhush();
+    },
+  });
+  byId("signout").addEventListener("click", signOut);
+  byId("all-five").addEventListener("click", () => {
+    scrollTo({ top: 0, behavior: calmMotion.matches ? "instant" : "smooth" });
+    byId("srv-" + page.current.port).focus({ preventScroll: true });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !page.question || byId("large").open) return;
+    endQuestion();
+    unhush();
+  });
+  phone.addEventListener("change", () => {
+    redrawPlate();
+    render();
+  });
+  onGround(render);
+  onChange(render);
+  onNews(render);
+  watchSizes();
+}
+
+async function hello() {
+  try {
+    const answer = await get("/api/hello");
+    Object.assign(page, { password: answer.password, version: answer.warhost });
+    byId("wh-version").textContent = answer.warhost;
+    render();
+  } catch (e) {
+    setTimeout(hello, 3000);
+  }
+}
+
+// The lists come with the page, so this works even when nothing else does. Without maps/ every map is a sketch.
+Promise.all([file("/scenarios.json"), file("/maps/index.json").catch(() => null)]).then(([catalog, sheets]) => {
+  readCatalog(catalog);
+  readSheets(sheets);
+  build();
+  hello();
+  begin();
+  // The wall is the largest part, so the servers and their buttons are painted first.
+  requestAnimationFrame(() => setTimeout(() => {
+    buildWall(pick);
+    if (page.current && !page.signedOut) render();
+  }));
+}).catch(() => {
+  byId("waiting").hidden = false;
+});

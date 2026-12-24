@@ -1,0 +1,101 @@
+// The bar that never leaves the screen: the open server, how it is, and one large Start or Stop.
+import { byId, glyph, h, people, setText } from "./dom.js";
+import { mapOf } from "./catalog.js";
+import { facing, isDirty, isResting, isRestarting, isUp, nameOf, page, playersIn, stateOf } from "./servers.js";
+import { nameSaysMap, sizeWords } from "./settings.js";
+import { fillButton } from "./tiles.js";
+import { STEP_WORDS, dockerPage, mainAct, stepOf, wordsOf } from "./words.js";
+
+let key = "", acts = {};
+const bigButton = h("button", { class: "big", id: "go-big", type: "button", on: { click() { acts.press(page.current, bigButton); } } });
+
+// { press, stopNow, restart }: what the buttons do.
+export function buildStrip(actions) {
+  acts = actions;
+  byId("stop-now-s").addEventListener("click", () => acts.stopNow(page.current));
+}
+
+export function focusStrip() {
+  (bigButton.isConnected && !bigButton.disabled ? bigButton : byId("srv-name")).focus({ preventScroll: true });
+}
+
+// What stands over the name of the map, here and on the server's own sheet.
+export function mapCaption(server) {
+  const state = stateOf(server);
+  if (state === "starting") return "Map loading";
+  if (state === "stopping") return "Map";
+  if (isUp(server)) return "Map now playing";
+  if (isResting(server)) return "Ready to start with";
+  return "Set up with";
+}
+
+function seats(server, settings, map) {
+  if (isUp(server)) {
+    const inside = playersIn(server), most = settings.players;
+    if (inside === null) {
+      return [h("small", {}, server.now.counts_ai ? "The AI is counted too" : "Not counted yet"), h("strong", {}, server.now.counts_ai ? server.now.players + " in, AI included" : "Up to " + most + " players")];
+    }
+    return [h("span", { class: "n" }, inside + " of " + most + " players"), h("div", { class: "scale-box", "aria-hidden": "true" },
+      h("span", { class: "end" }, "0"),
+      h("div", { class: "scale" }, Array.from({ length: most }, (_, i) => h("i", { class: i < inside ? "on" : "" }))),
+      h("span", { class: "end" }, String(most)))];
+  }
+  if (stateOf(server) === "starting") {
+    const step = stepOf(server);
+    return [h("small", {}, "About 10 seconds"), h("ol", { class: "rise", "aria-label": "Start steps" }, STEP_WORDS.map((text, i) =>
+      h("li", { class: i < step ? "done" : i === step ? "cur" : "", "aria-current": i === step ? "step" : null }, h("span", { class: "sr" }, text))))];
+  }
+  return [h("small", {}, "Set up for"), h("strong", {}, [map.size, sizeWords(settings)].filter(Boolean).join(", "))];
+}
+
+function sideActs(server) {
+  if (!isUp(server) && !(stateOf(server) === "failed" && server.now.starts_again_at)) return null;
+  const busy = Boolean(server.doing || server.uncertain);
+  if (!isUp(server)) return h("button", { class: "quiet stay", type: "button", id: "stop-trying", disabled: busy, on: { click() { acts.stopNow(server); } } }, "Leave it off");
+  if (server.now.stops_when_empty) return h("button", { class: "quiet", type: "button", id: "stop-now", disabled: busy, on: { click() { acts.stopNow(server); } } }, "Stop now");
+  return h("button", { class: "quiet", type: "button", id: "restart", disabled: busy || isRestarting(server), on: { click(e) { acts.restart(server, "plain", e.currentTarget); } } }, isRestarting(server) ? "Restarting" : "Restart");
+}
+
+export function renderStrip() {
+  const server = page.current, words = wordsOf(server), act = mainAct(server), settings = facing(server), map = mapOf(settings.map, settings.combatRule);
+  const inside = playersIn(server), state = stateOf(server), draining = Boolean(server.now.stops_when_empty) && isUp(server), name = settings.serverName || nameOf(server);
+  document.title = (isUp(server) && inside !== null ? inside + "/" + settings.players + " " : words.word + ", ") + name + ", WARHOST";
+  const now = JSON.stringify([server.port, name, map.id, settings.players, settings.setup, words, act, inside, server.now.players, Boolean(server.doing || server.uncertain), isRestarting(server), server.now.starts_again_at, page.host]);
+  if (now === key) return;
+  key = now;
+  setText(byId("srv-name"), name);
+
+  const stateBox = byId("srv-state"), sub = byId("srv-state-sub"), cell = stateBox.parentElement;
+  stateBox.className = "state " + (words.look === "live" ? "is-up" : words.look === "bad" ? "is-down" : "");
+  stateBox.replaceChildren(glyph(words.glyph), h("span", { class: "word" }, words.word));
+  cell.classList.toggle("drain", draining);
+  sub.classList.toggle("bare", !words.long && !words.seats);
+  sub.replaceChildren(
+    ...(words.seats ? [h("span", { class: "only-s" }, draining ? "" : words.seats + (state === "match" ? ", " : ""))] : []),
+    h("span", { class: words.look === "live" && state === "lobby" && !draining ? "only-l" : "" }, words.long),
+    ...(words.tail ? [h("span", { class: "only-l" }, words.tail)] : []));
+
+  const hasScale = isUp(server) && inside !== null;
+  byId("srv-seats").classList.toggle("wide-only", !hasScale && state !== "starting");
+  byId("srv-seats").replaceChildren(...seats(server, settings, map));
+
+  setText(byId("srv-map-l"), isResting(server) && server.base && isDirty(server) ? "Not saved yet" : mapCaption(server));
+  setText(byId("srv-map"), map.name);
+  byId("srv-map").parentElement.classList.toggle("mute", !settings.map || nameSaysMap(name, map)); // the name already says it
+
+  byId("drain-row").hidden = !draining;
+  setText(byId("drain-n"), people(inside || 0) + " still in. New people can still join.");
+  byId("stop-now-s").disabled = Boolean(server.doing);
+
+  const box = byId("acts-main"), hadFocus = box.contains(document.activeElement);
+  if (act) fillButton(bigButton, act);
+  box.replaceChildren(...[sideActs(server), act ? bigButton : wayOut(state)].filter(Boolean));
+  if (hadFocus) focusStrip();
+}
+
+// Where to go when no button here can help.
+function wayOut(state) {
+  const text = { away: "Start it on " + dockerPage() + ".", older: "Update it on " + dockerPage() + ".", locked: "Sign in on its own page.",
+    no_answer: "Nothing can be started or stopped until it answers.", no_contact: "Nothing works here until WARHOST answers." }[state];
+  return text ? h("p", { class: "away-word" }, text) : null;
+}
