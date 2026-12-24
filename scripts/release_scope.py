@@ -75,7 +75,7 @@ def is_worthy(path):
         return False
     if normal in EXACT:
         return True
-    if normal.startswith("templates/"):
+    if normal.startswith(("templates/", "warhost/")):
         return True
     if not normal.startswith("webui/"):
         return False
@@ -167,6 +167,8 @@ def self_test():
         (["--names", "entrypoint-unraid.sh"], "release"),
         (["--names", "templates/warhost.xml"], "release"),
         (["--names", "webui/index.html"], "release"),
+        (["--names", "warhost/supervisor.py"], "release"),
+        (["--names", "tests/start_code_test.py"], "skip"),
         (["--names", "./webui/server.py"], "release"),
         (["--names", "VERSION"], "release"),
         (["--names", "LICENSE"], "release"),

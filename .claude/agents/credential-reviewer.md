@@ -17,7 +17,7 @@ Accepted, and not a finding:
 
 Still in scope: a full login or key in logs, error text, or traces; writes outside `login.ini`; git, samples, issues, or chat; loose permissions; a leftover temp file that the next locked start does not remove, or one that is not mode `0700`.
 
-Read `templates/warhost.xml`, `entrypoint-unraid.sh`, `scripts/check_repo.sh`, `.gitignore`, `samples/login.ini.example`, and the secret sentences in `README.md` and `docs/INSTALL-UNRAID.md`. In the wrapper, inspect `die`, the quote and length checks, `umask 077`, the private `.warhost-stage.` directory, cleanup on `EXIT`/`HUP`/`INT`/`TERM`, the stale-directory sweep after the settings lock, `chmod 600` on `login.ini` (including when Write Config From Form is false), and the last-4 log line. Use `docs/DECISIONS.md` only for the clear-text form decision and for the accepted crash leftover.
+Read `templates/warhost.xml`, `warhost/form.py`, `warhost/folder.py`, `warhost/settings.py`, `warhost/steam.py`, `warhost/page.py`, `scripts/check_repo.sh`, `.gitignore`, `samples/login.ini.example`, and the secret sentences in `README.md` and `docs/INSTALL-UNRAID.md`. In the start code, inspect every `Refused` message, `check_login`, the private `.warhost-stage.` folder and its removal after a failure or a stop, the sweep after the settings lock, mode `600` on `login.ini` (including when Write Config From Form is false), the environment that DepotDownloader and the page get, and the last-4 log line. Use `docs/DECISIONS.md` only for the clear-text form decision and for the accepted crash leftover.
 
 Treat a leak the local checks do not catch as a finding. A guess about Unraid's saved form, `docker inspect`, or Eugen's `entrypoint2.sh` is unverified unless you fetched a source in this run.
 

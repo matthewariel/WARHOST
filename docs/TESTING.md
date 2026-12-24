@@ -1,6 +1,6 @@
 # Testing
 
-Two layers. `sh scripts/check_repo.sh` takes a minute, needs no Docker, and checks the files, the wrapper, and the page against fakes. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page in a real browser.
+Two layers. `sh scripts/check_repo.sh` takes three to four minutes, needs no Docker, and checks the files, the start code, and the page against fakes. The test lab takes a finished image and uses it the way a server owner does: Eugen's real game server, offline, and the page in a real browser.
 
 ## Run the lab
 
@@ -29,7 +29,7 @@ The lab touches only containers, volumes, and networks with the label `scope=war
 
 - **Start:** the default lobby, the form fields, taken ports, a folder in use, server names that used to stop the server, the owner's own files with Write Config From Form off.
 - **Save and restart:** the question first, then a new game process with the new settings and nothing left behind. Save alone leaves the match running. Stopping takes less than 10 seconds.
-- **Mods:** updates followed at every start and restart, a typed number kept, Steam away, one refused mod, eight mods with a Steam that never answers.
+- **Mods:** updates followed at every start and restart, a typed number kept, Steam away, one refused mod, eight known and eight new mods with a Steam that never answers.
 - **Upgrade and rollback:** a folder from v1.20 with a mod number that stopped moving, and back to v1.20.
 - **The page:** answers after dropped connections, runs without rights, never shows the login or the key.
 - **Five servers** side by side on one network, and what an idle server costs.
@@ -40,13 +40,7 @@ The lab touches only containers, volumes, and networks with the label `scope=war
 These checks report `known`. They turn red when the fault is gone, so the fix has to change the check too.
 
 - `players-vs-ai`: a lobby against AI saved from the page opens without computer players. Eugen's server wants decks on both sides and the page asks for one (`docs/EVIDENCE.md`, 2026-12-23).
-- `stop-while-steam-hangs`: a start that waits for Steam ignores `docker stop`, so Docker kills it after 10 seconds. The settings are not harmed. To see it: list a mod, let `wget` hang, start, and stop within 40 seconds.
 - `ui-accessibility`: the failures in `tests/ui/known-accessibility.json`. The AI deck fields have no names, and the map lists cannot be used with the keyboard.
-
-Two more faults showed up while the lab was built. No check fails on them yet:
-
-- With mods that were never looked up and a Steam that never answers, the first start took 353 seconds. All that time there is no page and not one line in the log. `soak-new-mods-steam-hangs` measures it and allows 7 minutes.
-- When the game process dies, the container ends with an error, and the log still ends on `status: lobby`. To see it: `kill -9` the `warno-server` process in a running container and read the log.
 
 ## Does it catch real bugs
 
@@ -63,8 +57,22 @@ Run on 2026-12-23. Each line is a check that turned red, and why.
 | broken on purpose | The start line shows the whole dedicated key | `secrets` |
 | broken on purpose | A stop is not passed on to the game server | `stop`: killed after 10 seconds |
 | broken on purpose | The map lists do not scroll | `ui-lists` |
+| broken on purpose | A start that waits for Steam does not notice a stop | `stop-while-steam-hangs`: killed after 10 seconds |
+| broken on purpose | Every number in `ModList` counts as typed, as in v1.20 | `mods-follow-steam` |
+| broken on purpose | Every new mod waits again for a Steam that hangs | `new-mods-steam-hangs` |
+| broken on purpose | The log says nothing about a game process that died | `game-dies` |
 
-`python3 tests/lab/prove.py --image REF` breaks copies of the image in those six ways again and fails when the lab misses one. Run it after changing a check.
+`python3 tests/lab/prove.py --image REF` breaks copies of the image in those ten ways again and fails when the lab misses one. Run it after changing a check.
+
+## Compare with v1.22
+
+`tests/differential.py` runs the shell script of v1.22 (`tests/start-script-v1.22.sh`) and `warhost/` on the same settings folders, forms, and fake Steams. It compares exit codes, log lines, every file with its mode and owner, the calls to Steam, and what Eugen's `entrypoint2.sh` is given. `scripts/check_repo.sh` runs it with `--fast`. The whole of it, in the image, where `/bin/sh` is `dash` and everything runs as root:
+
+```sh
+docker run --rm --init --network none -v "$PWD:/repo:ro" --entrypoint python3 warhost-lab:local -B /repo/tests/differential.py
+```
+
+A case where today's code is meant to differ says so and checks the new result instead. Once a feature changes the start on purpose, the comparison has done its work: delete both files and keep `tests/start_code_test.py`.
 
 ## What only a person can check
 

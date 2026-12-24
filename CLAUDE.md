@@ -1,6 +1,6 @@
 # WARHOST
 
-An Unraid template plus a settings wrapper around Eugen Systems' official `eugensystems/warno` dedicated-server image. `entrypoint-unraid.sh` writes `login.ini`, `variables.ini`, and `params_for_ai.json` into `/server/settings`, then runs `/server/entrypoint2.sh`. Eugen's listen, IP, and matchmaking arguments stay in their image. The wrapper appends `-statusfile` for `.warhost-status`. `webui/` is the lobby editor. Cursor and Claude Code both read this file.
+An Unraid template plus a settings wrapper around Eugen Systems' official `eugensystems/warno` dedicated-server image. `entrypoint-unraid.sh` starts the Python package `warhost/`, which writes `login.ini`, `variables.ini`, and `params_for_ai.json` into `/server/settings`, then runs `/server/entrypoint2.sh`. Eugen's listen, IP, and matchmaking arguments stay in their image. The wrapper appends `-statusfile` for `.warhost-status`. `webui/` is the lobby editor. Cursor and Claude Code both read this file.
 
 ## Look things up before reading widely
 
@@ -43,7 +43,7 @@ They live in `.claude/agents/` and both tools load them. Each starts with an emp
 
 - Check `git status`, read a file before editing it, implement, run the check, summarize. Ask the user only for decisions that are theirs.
 - Template and wrapper conventions: `.cursor/rules/unraid-template.mdc`, with sources in `docs/UNRAID-TEMPLATE-GUIDE.md`.
-- Add or update a case in `tests/entrypoint_test.sh` when wrapper behavior changes.
+- Add or update a case in `tests/start_code_test.py` or `tests/entrypoint_test.sh` when the start code (`warhost/`, the wrapper) changes what it does.
 - Update `README.md` and `docs/` in the same change when behavior, decisions, or install steps change. A new decision gets an entry and an index line in `docs/DECISIONS.md`.
 - After any change to the template, wrapper, tests, or checks, run `sh scripts/check_repo.sh`. Tests never start the real server. Never claim a check passed unless it ran in this session.
 

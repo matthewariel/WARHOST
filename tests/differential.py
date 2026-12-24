@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the start script of v1.22 and today's start code side by side and compares all they do.
 
-    python3 tests/differential.py [--only TEXT] [--random N] [--seed N] [--jobs N] [--show]
+    python3 tests/differential.py [--only TEXT] [--random N] [--seed N] [--jobs N] [--fast] [--show]
 
 Each case is one settings folder, one form, one fake Steam and one or more starts. Both sides
 get the same folder path, one after the other. Compared are the exit codes, the log on both
@@ -675,9 +675,11 @@ def main():
     parser.add_argument("--random", type=int, default=40, help="how many random cases")
     parser.add_argument("--seed", type=int, default=122)
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--fast", action="store_true", help="without the random cases and the slow ones about the status file, for scripts/check_repo.sh")
     parser.add_argument("--show", action="store_true", help="print what today's code did")
     options = parser.parse_args()
-    cases = [case for case in [*written_cases(), *random_cases(options.random, options.seed)] if options.only in case.name]
+    cases = [*written_cases(), *random_cases(0 if options.fast else options.random, options.seed)]
+    cases = [case for case in cases if options.only in case.name and not (options.fast and case.name.startswith("status lines"))]
     failed = 0
     with tempfile.TemporaryDirectory(prefix="warhost-diff-") as work:
         programs, tools = lay_out(pathlib.Path(work))

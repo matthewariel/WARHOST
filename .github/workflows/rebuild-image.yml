@@ -18,6 +18,7 @@ on:
       - Dockerfile
       - entrypoint-unraid.sh
       - .github/workflows/rebuild-image.yml
+      - warhost/**
       - webui/**
 
 permissions:

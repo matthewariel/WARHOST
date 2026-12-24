@@ -17,11 +17,11 @@ Do not read a file end to end to orient yourself. `docs/PROJECT-MAP.md` says wha
 ## Checks
 
 1. Run `sh scripts/check_repo.sh` and keep only failing lines.
-2. Structure, when the diff touches `templates/`, `ca_profile.xml`, `Dockerfile`, `entrypoint-unraid.sh`, networking, paths, form variables, or install docs. Conventions are in `.cursor/rules/unraid-template.mdc`; open `docs/UNRAID-TEMPLATE-GUIDE.md` only for a rule that file does not state. Project specifics:
+2. Structure, when the diff touches `templates/`, `ca_profile.xml`, `Dockerfile`, `entrypoint-unraid.sh`, `warhost/`, networking, paths, form variables, or install docs. Conventions are in `.cursor/rules/unraid-template.mdc`; open `docs/UNRAID-TEMPLATE-GUIDE.md` only for a rule that file does not state. Project specifics:
    - Host networking, no `Type="Port"` entries, and the game port forwarded as TCP and UDP.
    - `EUGEN_LOGIN` and `EUGEN_DEDICATED_KEY` are `Mask="false"`, and the startup log names only the last four characters of the key.
    - Settings path `/server/settings`.
-   - Every template `Target` is read by `entrypoint-unraid.sh`.
+   - Every template `Target` is read by `warhost/form.py`, except the settings path.
    - URLs point at `main`.
    - Install-doc download commands match what `scripts/print_template_fetch.sh` prints. Its URL is `<TemplateURL>` and its destination is `/boot/config/plugins/dockerMan/templates-user/my-<Name>.xml`; `--private` writes `/boot/config/plugins/community.applications/private/<owner>/<file>.xml`. Do not run that script; compare the paths.
 3. Paired facts. From the diff keep only changed user-facing facts: a form field name, target, default, description, port, path, image, command, or required install step. For each, `rg -n -C 1` that exact token in its pairs only:

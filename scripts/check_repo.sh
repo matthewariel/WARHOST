@@ -179,6 +179,23 @@ unpack_at = dockerfile_text.find("python3 -m zipfile")
 if install_at < 0 or unpack_at < 0 or "python3" not in dockerfile_text[install_at:unpack_at]:
     fail("Dockerfile must install python3 before unpacking DepotDownloader; Eugen's image does not include it")
 
+# A file that is copied into the image but missing in one of these two lists would never reach anybody.
+sys.path.insert(0, str(root / "scripts"))
+sys.dont_write_bytecode = True
+import release_scope
+
+built_from = re.search(r"\n    paths:\n((?:      - .*\n)+)", workflow_text)
+built_from = [line.strip()[2:] for line in built_from[1].splitlines()] if built_from else []
+for source in re.findall(r"^COPY (?!--)(\S+) ", dockerfile_text, re.M):
+    if (root / source).is_dir():
+        listed, sample = f"{source}/**", f"{source}/any.py"
+    else:
+        listed = sample = source
+    if listed not in built_from:
+        fail(f"rebuild-image.yml does not build when {source} changes")
+    if not release_scope.is_worthy(sample):
+        fail(f"scripts/release_scope.py does not count {source} as part of the product")
+
 allowed_keys = {
     "YOUR_EUGEN_DEDICATED_KEY_HERE",
     "%s",
@@ -347,6 +364,9 @@ PY
 
 sh -n entrypoint-unraid.sh
 sh -n tests/entrypoint_test.sh
+for module in warhost/*.py tests/differential.py tests/start_code_test.py; do
+  python3 -c 'import pathlib, sys; compile(pathlib.Path(sys.argv[1]).read_text(), sys.argv[1], "exec")' "$module"
+done
 sh -n moved/moved.sh
 sh -n scripts/lab.sh
 for script in tests/lab/fakes/wget tests/lab/fakes/DepotDownloader tests/lab/fakes/entrypoint2.sh; do
@@ -444,4 +464,6 @@ fi
 python3 scripts/extract_map_previews.py --self-test
 
 sh tests/entrypoint_test.sh
+python3 tests/start_code_test.py
+python3 tests/differential.py --fast
 sh webui/test_page.sh
