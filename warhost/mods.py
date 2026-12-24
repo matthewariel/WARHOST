@@ -163,7 +163,7 @@ class Lookup:
                       "Check the id and the connection to Steam, then start the container again, or pin the number as "
                       f"{mod}/<Version from that mod's Config.ini>.")
         raise Refused(f"Could not read Version for Workshop item {self._name(mod)}. {why} No earlier Version is saved for it, so the server does not start. "
-                      f"{what_to_do}", "mod")
+                      f"{what_to_do}", "mod", mod=mod)
 
     def _check_pin(self, mod, pin):
         """Looks up the current Version of a pinned mod, only to say in the log when the pin is behind. Never stops the start."""

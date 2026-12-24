@@ -50,12 +50,19 @@ class Desk:
     def keep_running(self, _):
         self.engine.keep_running()
 
+    def check_mods(self, _):
+        self.engine.check_mods()
+
     def save(self, _, lobby, revision):
         self._save(lobby, revision)
+        self.engine.settings_changed()
 
-    def restart(self, request, lobby=None, revision=None):
+    def restart(self, request, lobby=None, revision=None, when="now"):
         self.engine.need_no_restart()
         saved = lobby is not None and self._save(lobby, revision)
+        if when == "empty":
+            self.engine.restart_when_empty()
+            return None
 
         def answer(problem):
             if problem is None:
@@ -161,8 +168,9 @@ class Desk:
         checked = [about["checked"] for about in self.memory.mods.values() if about.get("checked")]
         return {
             "ok": True, "state": engine.phase(), "since": engine.since, "step": engine.step, "restarting": engine.is_restarting(),
-            "problem": problem, "problem_code": code, "starts_again_at": engine.starts_again_at,
+            "problem": problem, "problem_code": code, "problem_mod": engine.problem_mod, "starts_again_at": engine.starts_again_at,
             "stops_when_empty": self.memory.stopping_when_empty, "restarts_when_empty": engine.restarts_when_empty(),
+            "restart_asked": engine.restart_asked,
             "players": report.players if report else 0, "players_known": bool(report and report.fresh and not running.counts_ai),
             "counts_ai": bool(running and running.counts_ai), "matchmaking": engine.matchmaking,
             "running": running.lobby if running else None, "saved": lobby.read(text, decks, self.memory.other_setup),

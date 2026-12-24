@@ -16,8 +16,9 @@ COMMANDS = {
     "start": (),
     "stop": ("when",),
     "keep_running": (),
-    "restart": ("lobby", "revision"),
+    "restart": ("lobby", "revision", "when"),
     "mod": ("id", "mode", "version"),
+    "check_mods": (),
 }
 # A save waits for the disk. A restart with new mods first downloads them, and only then answers. PID 1 gives up after 330.
 SECONDS = {"state": 5, "save": 30, "restart": 335}
@@ -69,13 +70,13 @@ class Control:
         """The other servers as PID 1 keeps them for this page, after replacing them with `servers`."""
         return self.ask("neighbours", None if servers is None else {"servers": servers}, is_neighbours)["servers"]
 
-    def ask(self, command, fields=None, fits=is_answer):
-        """PID 1's answer. Trouble when there is none, or none that `fits`."""
+    def ask(self, command, fields=None, fits=is_answer, seconds=None):
+        """PID 1's answer. Trouble when there is none within `seconds`, or none that `fits`."""
         try:
             line = one_line({**(fields or {}), "command": command})
         except (ValueError, RecursionError):
             raise Trouble("The page sent something this server cannot read.", "unreadable", 400) from None
-        end = time.monotonic() + seconds_for(command)
+        end = time.monotonic() + (seconds or seconds_for(command))
         try:
             with self._turn(end), socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 sock.settimeout(left(end))

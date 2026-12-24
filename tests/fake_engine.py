@@ -51,8 +51,8 @@ SETUPS = [
 ]
 AGAINST_AI = {"setup": "pve", "humanSide": 1, "decks": {"0": [], "1": [{"name": "PACT starter armour", "deckContent": "FBKxYRAHgqTQxNpEXicHUD", "iaLevel": 2}]}}
 # Mod id -> [Version that runs and is the latest, the game it was built for]. As read on 2026-12-23, see docs/EVIDENCE.md.
-VERSIONS = {"3811913066": [27, 201602], "3363584349": [1043, 217301], "3474588989": [17, 217301], "3705706772": [14, 217301], "3415339374": [22, 217301],
-            "3762638679": [44, 217301], "3595948209": [16, 201602], "3388575848": [9, 217301]}
+VERSIONS = {"3811913066": [27, 201602], "3363584349": [1043, 217301], "3474588989": [17, 217301], "3705706772": [14, 217301], "3415339374": [23, 217301],
+            "3762638679": [46, 217301], "3595948209": [16, 201602], "3388575848": [9, 217301]}
 
 
 class Engine:
@@ -63,7 +63,8 @@ class Engine:
         self.lock, self.asked, self.closed, self.job = threading.RLock(), [], False, 0
         self.files, self.other, self.running = [None, None], {}, None
         self.pins, self.neighbours, self.versions = {}, [], {}
-        self.known = {mod: {"latest": version, "built_for": built} for mod, (version, built) in VERSIONS.items()}
+        self.known = {}  # mod id -> what WARHOST has found out about it, which is nothing until a start or check_mods
+        self.leaves = self.restarts = False
         self.more = {}  # fields of the state that a test wants to be something else
         self.port = page_port or 11400 + number
         self.store(SETUPS[number % len(SETUPS)])
@@ -104,14 +105,21 @@ class Engine:
         with self.lock:
             self.more = more
             self.job += 1
-            self.state, self.since, self.step, self.leaves = state, int(time.time()), "", False
+            self.state, self.since, self.step, self.leaves, self.restarts = state, int(time.time()), "", False, False
             self.players = players
             self.problem, self.code = ("The game server ended by itself.", "ended") if state == "failed" else ("", "")
             if state in ("stopped", "failed"):
                 self.running = None
             elif state != "stopping":
                 self.running = self.saved
+                self.learn(self.running["mods"])
                 self.versions = {mod: self.pins.get(mod) or self.known.get(mod, {}).get("latest") for mod in self.running["mods"]}
+
+    def learn(self, mods):
+        """What Steam says of these mods, without anything a test has said of them."""
+        for mod in mods:
+            if mod in VERSIONS:
+                self.known[mod] = {"latest": VERSIONS[mod][0], "built_for": VERSIONS[mod][1], "checked": int(time.time()), **self.known.get(mod, {})}
 
     def later(self, *steps):
         """Goes through (state, step) pairs, one after every `step_seconds`, until something else happens."""
@@ -148,15 +156,16 @@ class Engine:
             found.append({"id": mod, "name": listed.name if listed else "", "author": listed.author if listed else "", "kind": listed.kind if listed else "mod",
                           "on": mod in saved["mods"], "mode": "pin" if mod in self.pins else "follow", "pinned": self.pins.get(mod), "running": runs.get(mod),
                           "latest": None, "built_for": None, "pending": bool(runs.get(mod) and mod not in self.pins and runs[mod] != about.get("latest")),
-                          "checked": int(time.time()) // 600 * 600, "note": "", **about})
+                          "checked": None, "note": "", **about})
         up = self.state in ("lobby", "match")
         counts_ai = bool(up and running["setup"] == "pve")
         return {"ok": True, "state": self.state, "since": self.since, "step": self.step, "restarting": False,
-                "problem": self.problem, "problem_code": self.code, "starts_again_at": None,
-                "stops_when_empty": self.leaves, "restarts_when_empty": up and not counts_ai and not self.leaves and any(mod["pending"] for mod in found),
+                "problem": self.problem, "problem_code": self.code, "problem_mod": "", "starts_again_at": None,
+                "stops_when_empty": self.leaves, "restarts_when_empty": up and not counts_ai and not self.leaves and (self.restarts or any(mod["pending"] for mod in found)),
+                "restart_asked": self.restarts,
                 "players": running["ai"] if counts_ai else self.players, "players_known": up and not counts_ai, "counts_ai": counts_ai,
                 "matchmaking": "connected" if up else "unknown", "running": running, "saved": saved,
-                "revision": self.revision(), "unsaved_note": lobbies.kept_unseen(*self.files), "mods": found, "last_mod_check": int(time.time()) // 600 * 600,
+                "revision": self.revision(), "unsaved_note": lobbies.kept_unseen(*self.files), "mods": found, "last_mod_check": max((mod["checked"] for mod in found if mod["checked"]), default=None),
                 "versions": {"warhost": "1.30", "game": 217301, "game_name": "Nemesis #9"},
                 "ports": {"game": self.port - 1000, "page": self.port}, "address": "192.0.2.50", "host": "unraid",
                 "container": f"WARHOST-{self.port - 11399}" if self.port >= 11400 else "WARHOST", **self.more}
@@ -172,17 +181,21 @@ class Engine:
                     self.store(message["lobby"])
                 except Refused as problem:
                     return {"ok": False, "error": str(problem)}
-            if command in ("start", "restart"):
+            if command == "restart" and message.get("when") == "empty" and self.players:
+                self.leaves, self.restarts = False, True
+            elif command in ("start", "restart"):
                 self.begin()
             elif command == "stop" and message.get("when") == "empty" and self.players:
-                self.leaves = True
+                self.leaves, self.restarts = True, False
             elif command == "stop" and self.state in ("failed", "stopped"):
                 self.set("stopped")
             elif command == "stop":
                 self.set("stopping")
                 self.later(("stopped", ""))
             elif command == "keep_running":
-                self.leaves = False
+                self.leaves = self.restarts = False
+            elif command == "check_mods":
+                self.learn(CATALOG.mods)
             elif command == "mod":
                 if message.get("mode") == "pin":
                     self.pins[message.get("id")] = message.get("version")
@@ -332,6 +345,8 @@ class Machine:
             self.change(wish["server"], wish.get("page"), wish.get("state"), wish.get("players", 0))
         elif "players" in wish:
             engine.players = wish["players"]
+            if not engine.players and engine.restarts:
+                engine.begin()
         engine.more.update(wish.get("more", {}))
 
 

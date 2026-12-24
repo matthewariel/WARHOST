@@ -557,6 +557,9 @@ class TheEngine(Case):
         engine.players = 2
         self.assertTrue(call(self.first, own + "stop", {"when": "empty"}).data["stops_when_empty"])
         self.assertFalse(call(self.first, own + "keep_running", {}).data["stops_when_empty"])
+        self.assertTrue(call(self.first, own + "restart", {"when": "empty"}).data["restart_asked"])
+        self.assertFalse(call(self.first, own + "keep_running", {}).data["restart_asked"])
+        self.assertEqual({mod["latest"] is None for mod in call(self.first, own + "check_mods", {}).data["mods"]}, {False})
         self.assertEqual(call(self.first, own + "mod", {"id": "3811913066", "mode": "pin", "version": 26}).data["mods"][0]["mode"], "pin")
         self.assertEqual(call(self.first, own + "stop", {"when": "now"}).data["state"], "stopping")
         wait_until(lambda: call(self.first, own + "state").data["state"] == "stopped")
@@ -585,6 +588,17 @@ class TheEngine(Case):
         self.assertEqual(call(self.first, "/").status, 200)
         self.engine(state="stopped")
         self.assertEqual(self.tiles()[0]["state"], "stopped")
+
+    def test_a_silent_engine_does_not_hold_up_the_other_tiles(self):
+        """After six seconds without an answer the browser takes the whole page for gone."""
+        self.engine().mood = "silent"
+        self.engine(1)
+        self.page(0)
+        self.page(1)
+        self.wait_for_tile(1, "lobby")
+        begin = time.monotonic()
+        self.assertEqual({number: tile["state"] for number, tile in self.tiles().items()}, {0: "no_answer", 1: "lobby"})
+        self.assertLess(time.monotonic() - begin, 4)
 
     def test_the_log_stays_short_and_keeps_secrets(self):
         self.engine().mood = "nonsense"

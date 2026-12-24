@@ -5,15 +5,15 @@ import sys
 
 
 class Refused(Exception):
-    """Something cannot be done. The message is a sentence for the owner, `code` one word for the page.
+    """Something cannot be done. The message is a sentence for the owner, `code` one word for the page, `mod` the id of the mod at fault.
 
     `fatal` marks what no page can repair, so the container ends. `over` is for what can pass by itself: a function that
     tells whether it has, so that WARHOST can go on without anybody.
     """
 
-    def __init__(self, message, code="settings", fatal=False, over=None):
+    def __init__(self, message, code="settings", fatal=False, over=None, mod=""):
         super().__init__(message)
-        self.code, self.fatal, self.over = code, fatal, over
+        self.code, self.fatal, self.over, self.mod = code, fatal, over, mod
 
 
 def place_of(problem):

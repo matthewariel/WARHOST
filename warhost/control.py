@@ -29,8 +29,9 @@ COMMANDS = {
     "start": (),
     "stop": ("when",),
     "keep_running": (),
-    "restart": ("lobby", "revision"),
+    "restart": ("lobby", "revision", "when"),
     "mod": ("id", "mode", "version"),
+    "check_mods": (),
     "neighbours": ("servers",),
 }
 
@@ -52,8 +53,8 @@ def check(message):
             raise Senseless("The settings to save are missing.")
         if not isinstance(given.get("revision"), str) or len(given["revision"]) > 200:
             raise Senseless("The settings came without the revision they are based on. Load the page again.")
-    if command == "stop" and given.get("when") not in ("now", "empty"):
-        raise Senseless('Stop needs "now" or "empty".')
+    if (command == "stop" or command == "restart" and "when" in given) and given.get("when") not in ("now", "empty"):
+        raise Senseless(f'The command {command} takes "now" or "empty".')
     if command == "neighbours" and "servers" in given:
         servers = given["servers"]
         if not isinstance(servers, list) or len(servers) > MOST_NEIGHBOURS or not all(is_neighbour(entry) for entry in servers):
