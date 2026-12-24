@@ -1,5 +1,5 @@
 # The test lab (docs/TESTING.md): the real game server, offline, through everything a server owner does.
-# Called by rebuild-image.yml with the image that is about to be published. On pull requests and work branches it builds
+# Called by rebuild-image.yml with the image that is about to be published. On work branches and pull requests from forks it builds
 # the image itself. Nothing is published here, and no Eugen login exists here: the server gets the placeholders.
 name: Test lab
 
@@ -28,6 +28,8 @@ jobs:
   # In four parts beside each other. All of them have to pass.
   lab:
     name: lab ${{ matrix.part }}
+    # A pull request from a branch of this repository has had its lab run with the push already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     concurrency:

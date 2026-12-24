@@ -119,13 +119,15 @@ jobs:
       image: ${{ needs.build.outputs.tested }}
       commit: ${{ needs.plan.outputs.lab_commit }}
 
-  # The tests changed and the image did not.
+  # The tests changed and the image did not, so the new tests run on the image that is out.
   lab-only:
     needs: plan
     if: needs.plan.outputs.lab_only == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/lab.yml
+    with:
+      image: ${{ needs.plan.outputs.image }}:dev
 
   # :dev, or :latest with the same number on a new image of Eugen.
   publish:
@@ -203,17 +205,18 @@ jobs:
         with:
           persist-credentials: false
       - name: The reports of the test lab
-        if: needs.lab.result == 'failure'
+        if: needs.build.result == 'success' && needs.lab.result != 'success'
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: lab-*
           path: reports
       - name: Open the issue, or bring it up to date
-        if: needs.build.result == 'failure' || needs.lab.result == 'failure'
+        # Not "== 'failure'": a job that ran out of time counts as cancelled.
+        if: needs.plan.outputs.build == 'true' && needs.lab.result != 'success'
         env:
           VERSION: ${{ needs.plan.outputs.version }}
-          STAGE: ${{ needs.build.result == 'failure' && 'build' || 'tests' }}
+          STAGE: ${{ needs.build.result == 'success' && 'tests' || 'build' }}
           UPSTREAM: ${{ needs.plan.outputs.upstream }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |

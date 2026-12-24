@@ -22,7 +22,7 @@ It needs Docker 26 or newer, Python 3, and Node 20 or newer. The first run insta
 - Exit code 0 is a pass, 1 means that a check failed, 2 means that the lab itself could not work. A check that did not run is never a pass.
 - `LAB_PATIENCE=3` triples every time limit on a very busy machine.
 - `--part 2/4` runs one of four shares that take about as long as each other. Every check is in exactly one (`tests/lab/parts.py`).
-- `.github/workflows/lab.yml` runs `release` in four parts on pull requests, on work branches, and on every image before it becomes `:dev` or `:latest`. A failed check stops the publish. See [RELEASING.md](RELEASING.md).
+- `.github/workflows/lab.yml` runs `release` in four parts on work branches, on pull requests from forks, and on every image before it becomes `:dev` or `:latest`. A failed check stops the publish. See [RELEASING.md](RELEASING.md).
 
 The lab touches only containers, volumes, and networks with the label `scope=warhost-lab`, limits their CPU and memory, and removes them at the end. Its network is internal: no check can reach the internet, Eugen, Steam, or the home network. Steam is a pair of fake programs, and the login is the placeholder.
 

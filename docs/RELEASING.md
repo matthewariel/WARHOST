@@ -30,7 +30,7 @@ Each line but the last two is a test in `tests/pipeline_test.py`.
 | --- | --- | --- |
 | Push to `dev`, the image changes | yes | `:dev` moves |
 | Push to `dev`, only docs | no | nothing |
-| Push to `dev`, only tests, the pipeline, or workflows | the lab runs on an image of its own | `:dev` stays |
+| Push to `dev`, only tests, the pipeline, or workflows | the lab runs on the `:dev` that is out | `:dev` stays |
 | Push to `dev` while an older one is still running | yes, one after the other | those in between are left out, the newest gets `:dev` |
 | Push to `main`, product change | yes | draft, `:1.30-20261224`, `:1.30`, git tag and public release, `:latest`, in this order. Then the demo |
 | Push to `main`, only the Unraid form, `VERSION`, or the license | yes | the same. The release needs an image with its number |
@@ -41,16 +41,17 @@ Each line but the last two is a test in `tests/pipeline_test.py`.
 | Daily run, new image of Eugen | yes | `:latest`, `:1.30` and a new fixed name. No new release. The same for `:dev` |
 | Daily run, new image of Eugen, red | yes, again every day | nothing moves. One issue says what broke. It is brought up to date every day and closed when it passes |
 | Daily run while a release is red on `main` | yes, the code of the last release | as above. The red release waits for its repair |
+| Daily run while `:latest` is still 1.22 | no, its tests do not fit this lab | nothing, until 1.30 is out |
 | The registry is away | three tries | the run fails, nothing moves |
 | The registry or GitHub goes away in the middle of a release | done already | `:latest` stays. **Re-run failed jobs** finishes the rest with the same image |
-| An old run is started again | no, or its image is refused | an older commit or an older build never replaces a newer one |
+| An old run is started again | no, or its image is refused | an older commit never replaces a newer one, nor an older build of the same commit |
 | **Run workflow** by hand | when something is new, or `force` is on | as after a push, otherwise as the daily run |
 | Two runs on one branch at once | one after the other | GitHub's `queue: max` keeps every waiting run |
-| A pull request or a work branch | the lab and the checks | nothing is published |
+| A work branch, or a pull request from a fork | the lab on an image of its own, without any secret | nothing is published |
 
 ## What it may do
 
-Each job has only the rights it needs, and the test lab has none but reading. The lab pulls the image without signing in, as a server does. The release is published with the `RELEASE_TOKEN` secret, which has to belong to `matthewariel`; without the secret it is published as `github-actions`. Only GitHub's own actions are used, each pinned to a commit.
+Each job has only the rights it needs, and the test lab has none but reading. The lab pulls the image without signing in, as a server does. The release is published with the `RELEASE_TOKEN` secret, which has to belong to `matthewariel`; without the secret it is published as `github-actions`. Without it GitHub may also refuse to publish a draft when the workflow files on `main` have changed since its commit. Then publish the draft by hand on the Releases page and press **Re-run failed jobs**. Only GitHub's own actions are used, each pinned to a commit.
 
 GitHub turns a schedule off in a public repository after [60 days without activity](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). The daily run turns itself on again each day, which starts that count anew. This is how [keepalive tools](https://github.com/PhrozenByte/gh-workflow-immortality) do it; GitHub's documentation does not promise it.
 
