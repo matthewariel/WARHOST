@@ -21,6 +21,7 @@ from warhost.log import Refused, complain, say
 from warhost.memory import Memory
 from warhost.signals import Signals
 from warhost.steam import Steam
+from warhost.updates import EMPTY_FOR, EVERY, Updates
 
 RUN = "/run/warhost"
 # Files of v1.22 that nothing reads any more.
@@ -35,7 +36,7 @@ def given_environment():
 
 
 def seconds(text, default):
-    """A test seam that makes no sense must not stop the server."""
+    """The test seams WARHOST_STATUS_POLL, WARHOST_STATUS_HEARTBEAT, WARHOST_MOD_CHECK and WARHOST_EMPTY_FOR. One that makes no sense must not stop the server."""
     return int(text) if unraid.is_number(text) and int(text) >= 1 else default
 
 
@@ -152,7 +153,9 @@ class Supervisor:
         parts = Parts(form, arguments, environment, self.clock, self.memory, lists, place, self.put)
         parts.url = self.page.url() if self.page else ""
         self.game = Game(form, for_game, self.lock, lambda *said: self.put("said", said))
-        self.engine = Engine(self.clock, self.memory, self.game, parts, self.page is not None, seconds(environment.get("WARHOST_STATUS_POLL", ""), 5))
+        self.engine = Engine(self.clock, self.memory, self.game, parts, self.page is not None, seconds(environment.get("WARHOST_STATUS_POLL", ""), 5),
+                             Updates(self.clock, self.memory, seconds(environment.get("WARHOST_MOD_CHECK", ""), EVERY),
+                                     seconds(environment.get("WARHOST_EMPTY_FOR", ""), EMPTY_FOR)))
         self.desk = Desk(form, self.engine, self.memory, self.clock, lists, self.page, version.running(),
                          folder.read_text(f"{os.path.dirname(os.path.abspath(__file__))}/sample_decks.json") or "")
 

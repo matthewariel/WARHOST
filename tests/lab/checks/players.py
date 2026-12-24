@@ -16,7 +16,7 @@ def stub_matches_real(rig):
 
     def enough():
         for server in pair:
-            text = server.read(".warhost-status") or ""
+            text = server.status_text()
             stamp = re.search(r"^Timestamp=(\d+)$", text, re.M)
             if stamp:
                 seen[server.name][int(stamp[1])] = re.sub(r"\d+$", "N", text, flags=re.M)
@@ -69,9 +69,13 @@ def players_vs_ai(rig):
     expect(reply.ok, f"the page refused the lobby: {reply.error}")
     server.ready()
     expect(server.loaded().get("ServerName") == "From the page", "the restart did not load the save")
-    with rig.known_broken("the page asks for decks on one side only and Eugen's server wants both, docs/EVIDENCE.md 2026-12-23"):
-        count = int(server.loaded().get("NbPlayersAndIA", 0))
-        expect(count > 0, f"the server opened with {count} computer players")
+    loaded = server.loaded()
+    expect((loaded.get("NbPlayersAndIA"), loaded.get("CoopVsAI")), f"the server opened as {loaded}")
+    count = int(loaded.get("NbPlayersAndIA", 0))
+    expect(count == 4, f"the server opened with {count} computer players, not 4")
+    # The page was told that people play the first side. The server says for every computer player which side he is on.
+    sides = set(re.findall(r'^Client \d+ variable PlayerAlliance set to "(\d)"', server.logs().rsplit("Overriding Server Properties", 1)[-1], re.M))
+    expect(sides == {"1"}, f"the computer plays on side {sides}, not on side 1")
 
 
 @check("idle-cost", "What one idle server costs, as numbers. It fails only on an absurd amount", BOTH)

@@ -159,7 +159,7 @@ print(" ".join(out))
                 (folder / f"{server.name}.log").write_text(server.old_logs + server.logs())
                 if failed:
                     files = self.sh(f"cd /lab/{server.key}/settings 2>/dev/null && ls -la && for f in variables.ini params_for_ai.json"
-                                    " .warhost-status .warhost-webui.log; do echo; echo \"== $f\"; tail -n 200 \"$f\"; done; true")
+                                    " warhost.json .warhost-status.log; do echo; echo \"== $f\"; tail -n 200 \"$f\"; done; true")
                     (folder / f"{server.name}-settings.txt").write_text(files)
         # Docker takes seconds to remove a container, so that goes on beside the next check. Names, ports and
         # folders are never used twice, and close() waits for it.
@@ -351,7 +351,42 @@ class Server:
 
     def status(self):
         """The status file the game server keeps, or {} before its first write."""
-        return dict(line.split("=", 1) for line in (self.read(".warhost-status") or "").splitlines() if "=" in line)
+        return dict(line.split("=", 1) for line in self.status_text().splitlines() if "=" in line)
+
+    def status_text(self):
+        """Since 1.30 the status file is in the container, so that the owner's disks can sleep."""
+        if self.image != self.rig.image:
+            return self.read(".warhost-status") or ""
+        return self.exec("sh", "-c", "cat /run/warhost/status 2>/dev/null; true")
+
+    # PID 1's control socket
+
+    def ask(self, command, **fields):
+        """One question to PID 1, asked as the page's user and in the page's way."""
+        text = self.exec("python3", "-I", "-", "--json", json.dumps({"command": command, **fields}), user="warhost-web",
+                         stdin=(REPO / "tests/control_client.py").read_bytes())
+        try:
+            return json.loads(text)
+        except ValueError:
+            raise Failed(f"{command} got no answer: {text.strip()[-300:]}") from None
+
+    def told(self, command, **fields):
+        """ask() for something that has to work."""
+        answer = self.ask(command, **fields)
+        expect(answer["ok"], f"{command} was refused: {answer.get('error')}")
+        return answer
+
+    def becomes(self, state, seconds=START):
+        """Waits for a state in the page's words, and returns the whole answer."""
+        def there():
+            answer = self.ask("state")
+            return answer if answer["state"] == state else not self.still_up()
+        return wait_for(there, seconds, f"the state {state}", every=0.5)
+
+    def save(self, **changes):
+        """Saves these fields of the lobby over the socket."""
+        now = self.told("state")
+        return self.told("save", lobby={**now["saved"], **changes}, revision=now["revision"])
 
     def play(self, players, state=0, frozen=False):
         """Tells the stub game server what to report."""
@@ -373,9 +408,8 @@ class Steam:
 
     def publish(self, mod, version, updated):
         """The author's current Version, and when Steam says it was updated."""
-        details = {"response": {"result": 1, "resultcount": 1, "publishedfiledetails": [{
-            "publishedfileid": str(mod), "result": 1, "consumer_app_id": 1611600,
-            "description": 'Patch notes "time_updated":5', "time_created": 1790955484, "time_updated": updated, "visibility": 0}]}}
+        details = {"publishedfileid": str(mod), "result": 1, "consumer_app_id": 1611600, "title": f"Fixture {mod}",
+                   "description": 'Patch notes "time_updated":5', "time_created": 1790955484, "time_updated": updated, "visibility": 0}
         config = (f"[Properties]\nName = Fixture\nID = {mod} ; Mod Steam ID, do not modify\nVersion = {version} ; Value to increment\n"
                   "DeckFormatVersion = 0 ; At least 1 for Gameplay mods\nModGenVersion = 201602 ; ModGen revision, do not modify\n")
         self._do(f"cat > {mod}.json", json.dumps(details, separators=(",", ":")).encode())

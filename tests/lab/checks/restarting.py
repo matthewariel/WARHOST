@@ -4,7 +4,7 @@ import re
 import time
 
 from checks import BOTH, check
-from common import Failed, expect, wait_for
+from common import expect, wait_for
 
 
 def leftovers(server):
@@ -142,24 +142,33 @@ def stop_while_steam_hangs(rig):
     rig.number("stop while Steam hangs", seconds, "s")
 
 
-@check("game-dies", "A game process that is killed never stays unnoticed: the container ends with an error and a line that says so, or runs a new one")
+@check("game-dies", "A game process that dies is named in the log and comes back by itself. After the third time in ten minutes it stays off, "
+       "with the page up and a sentence why, until somebody presses Start", BOTH)
 def game_dies(rig):
     server = rig.server().start().ready()
-    old = server.game()["pid"]
-    server.python(f"import os; os.kill({old}, 9)")
+    for turn, pause in ((1, 5), (2, 20), (3, None)):
+        old = server.game()["pid"]
+        server.python(f"import os; os.kill({old}, 9)")
+        state = server.becomes("failed", 10)
+        expect(state["problem_code"] == "ended" and "ended by itself on signal 9" in state["problem"], f"the problem is {state['problem']}")
+        expect(re.search("server ended by itself", server.logs()), "the log says nothing about it")
+        expect(server.page.answers(), "the page went away with the game server")
+        if pause:
+            begin = time.monotonic()
+            server.ready()
+            expect(time.monotonic() - begin > pause - 4, f"end {turn}: the new one came too early for a pause of {pause} s")
+            one_of_each(server, f"end {turn}: ")
+    time.sleep(8)
+    expect(server.game() is None and "3 times within 10 minutes" in server.told("state")["problem"], "it was started again after the third end")
+    server.told("start")
+    server.ready()
+    one_of_each(server, "after Start: ")
 
-    def noticed():
-        state = server.state()
-        if not state["Running"]:
-            return ["ended", state["ExitCode"]]
-        try:
-            now = server.game()
-        except Failed:
-            # It can end between the two looks.
-            return None
-        return ["replaced", now["pid"]] if now and now["pid"] != old else None
-    how, value = wait_for(noticed, 30, "any reaction to the dead game process")
-    expect(how == "replaced" or value != 0, "the container ended with code 0, which looks like a normal stop")
+
+@check("game-dies-no-page", "Without a page a game process that dies ends the container, with its error code and a line that says so")
+def game_dies_no_page(rig):
+    server = rig.server(env={"WEB_UI": "false"}).start().ready()
+    server.python(f"import os; os.kill({server.game()['pid']}, 9)")
+    code = server.ended()
     last = [line for line in server.logs().splitlines() if line.strip()][-1]
-    expect(how == "replaced" or re.search("server.*(ended|died|stopped|crashed)", last, re.I), f"the log ends without a word about it: {last}")
-    rig.note(f"the container {'ended with code' if how == 'ended' else 'started a new game process, pid'} {value}")
+    expect(code == 137 and "ended by itself" in last, f"exit code {code}, and the log ends with: {last}")

@@ -29,5 +29,5 @@ def check(name, what, suites=("release",), limit=180, needs_old=False):
 
 BOTH = ("quick", "release")
 
-for module in ("starting", "restarting", "mods", "upgrading", "serving", "players", "several", "browser", "long_runs"):
+for module in ("starting", "restarting", "switching", "mods", "upgrading", "serving", "players", "several", "browser", "long_runs"):
     importlib.import_module(f"checks.{module}")

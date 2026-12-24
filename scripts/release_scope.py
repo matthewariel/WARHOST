@@ -173,7 +173,7 @@ def self_test():
         (["--names", "VERSION"], "release"),
         (["--names", "LICENSE"], "release"),
         (["--names", "README.md", "entrypoint-unraid.sh"], "release"),
-        (["--names", "scripts/release_notes.py", "webui/lobby.py"], "release"),
+        (["--names", "scripts/release_notes.py", "warhost/lobby.py"], "release"),
     )
     for argv, expected in cases:
         code, output, err = capture(argv)

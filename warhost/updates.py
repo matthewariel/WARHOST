@@ -40,13 +40,13 @@ class Empty:
 
 
 class Updates:
-    def __init__(self, clock, memory):
-        self.clock, self.memory = clock, memory
+    def __init__(self, clock, memory, every=EVERY, empty_for=EMPTY_FOR):
+        self.clock, self.memory, self.every, self.empty_for = clock, memory, every, empty_for
         self.next_check, self.not_before = None, 0
 
     def looked(self):
         """Steam was asked just now, by a check or by a start."""
-        self.next_check = self.clock.steady() + self.clock.spread(EVERY, SPREAD)
+        self.next_check = self.clock.steady() + self.clock.spread(self.every, min(SPREAD, self.every / 6))
 
     def check_is_due(self):
         return self.next_check is not None and self.clock.steady() >= self.next_check
@@ -75,13 +75,13 @@ class Updates:
 
     def due(self, running, empty):
         """What to restart for right now, or {}."""
-        if empty.seconds() < EMPTY_FOR or self.clock.steady() < self.not_before:
+        if empty.seconds() < self.empty_for or self.clock.steady() < self.not_before:
             return {}
         return self.allowed(running)
 
     def put_off(self):
         """The restart could not be prepared, so it is not tried again before the next check."""
-        self.not_before = self.clock.steady() + EVERY
+        self.not_before = self.clock.steady() + self.every
 
     def restarted(self, reasons):
         now = self.clock.now()

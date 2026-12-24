@@ -7,19 +7,13 @@ ENTRY="${ROOT}/entrypoint-unraid.sh"
 WORKDIR=$(mktemp -d)
 EMPTY_PORT_TABLE="${WORKDIR}/empty-ports"
 mkdir -p "$EMPTY_PORT_TABLE"
+# A folder nobody can make, as in a container with a read-only root. The status file then goes into the
+# settings folder. tests/start_code_test.py runs with a folder of its own, the way the image does.
+NO_RUN_DIR=/dev/null/none
 holder=
 stage_pid=
 restart_pid=
-stop_webui() {
-  find "$WORKDIR" -name '.warhost-webui.pid' -type f 2>/dev/null |
-    while IFS= read -r pidfile; do
-      pid=$(cat "$pidfile" 2>/dev/null || true)
-      if [ -n "${pid:-}" ]; then
-        kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
-      fi
-    done
-}
-trap 'stop_webui; if [ -n "${stage_pid:-}" ]; then kill "$stage_pid" 2>/dev/null || true; wait "$stage_pid" 2>/dev/null || true; fi; if [ -n "${holder:-}" ]; then kill "$holder" 2>/dev/null || true; wait "$holder" 2>/dev/null || true; fi; if [ -n "${restart_pid:-}" ]; then kill "$restart_pid" 2>/dev/null || true; wait "$restart_pid" 2>/dev/null || true; fi; rm -rf "$WORKDIR"' EXIT
+trap 'if [ -n "${stage_pid:-}" ]; then kill "$stage_pid" 2>/dev/null || true; wait "$stage_pid" 2>/dev/null || true; fi; if [ -n "${holder:-}" ]; then kill "$holder" 2>/dev/null || true; wait "$holder" 2>/dev/null || true; fi; if [ -n "${restart_pid:-}" ]; then kill "$restart_pid" 2>/dev/null || true; wait "$restart_pid" 2>/dev/null || true; fi; rm -rf "$WORKDIR"' EXIT
 
 SERVER_COUNT=0
 
@@ -122,7 +116,7 @@ run_entry() {
   # shellcheck disable=SC2086
   # A later WARHOST_PORT_TABLE= in "$@" overrides the empty fixture.
   # shellcheck disable=SC2086
-  if env -i PATH="$PATH" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" "$@" sh "$ENTRY" $ENTRY_ARGS >"${WORKDIR}/stdout.txt" 2>"${WORKDIR}/stderr.txt"; then
+  if env -i PATH="$PATH" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" WARHOST_RUN_DIR="$NO_RUN_DIR" HOST_OS=Unraid "$@" sh "$ENTRY" $ENTRY_ARGS >"${WORKDIR}/stdout.txt" 2>"${WORKDIR}/stderr.txt"; then
     return 0
   fi
   return 1
@@ -171,44 +165,6 @@ held_state() {
   }
   rest=${rest##*) }
   printf '%s' "${rest%% *}"
-}
-
-wait_held_exit() {
-  label=$1
-  i=0
-  while [ "$i" -lt 50 ]; do
-    state=$(held_state)
-    if [ "$state" = "gone" ] || [ "$state" = "Z" ]; then
-      return 0
-    fi
-    i=$((i + 1))
-    sleep 0.05
-  done
-  kill -KILL "$stage_pid" 2>/dev/null || true
-  wait "$stage_pid" 2>/dev/null || true
-  stage_pid=
-  fail "$label"
-}
-
-start_held() {
-  hold_file=$1
-  shift
-  : > "$hold_file"
-  : > "${WORKDIR}/held-stdout.txt"
-  : > "${WORKDIR}/held-stderr.txt"
-  env -i WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" WARHOST_STAGING_HOLD="$hold_file" "$@" sh "$ENTRY" >"${WORKDIR}/held-stdout.txt" 2>"${WORKDIR}/held-stderr.txt" &
-  stage_pid=$!
-}
-
-release_held() {
-  rm -f "$1"
-  wait_held_exit "held wrapper did not finish"
-  if wait "$stage_pid"; then
-    stage_pid=
-    return 0
-  fi
-  stage_pid=
-  fail "held wrapper failed"
 }
 
 python3 - "$ROOT" << 'PY' || fail "base-game map list does not match the README"
@@ -520,22 +476,23 @@ mkdir -p "${FAKE_STEAM}/bin"
 cat > "${FAKE_STEAM}/bin/wget" << 'EOF'
 #!/bin/sh
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-id=
 for arg in "$@"; do
-  case $arg in
-    *publishedfileids%5B0%5D=*) id=${arg##*=} ;;
-  esac
+  case $arg in itemcount=*) ids=$(printf '%s\n' "$arg" | tr '&' '\n' | sed -n 's/^publishedfileids.*=//p') ;; esac
 done
-printf '%s\n' "$id" >> "${root}/wget.calls"
-if [ -n "$id" ] && [ -f "${root}/details/${id}.json" ]; then
-  cat "${root}/details/${id}.json"
-  exit 0
-fi
-# Steam answers for an item it does not show, unless it cannot be reached.
+# One line for each question, with every id in it.
+echo $ids >> "${root}/wget.calls"
 if [ -e "${root}/no-answer" ]; then
   exit 4
 fi
-printf '{"response":{"result":1,"resultcount":1,"publishedfiledetails":[{"publishedfileid":"%s","result":9}]}}' "$id"
+printf '{"response":{"result":1,"publishedfiledetails":['
+comma=
+for id in $ids; do
+  printf '%s' "$comma"
+  # Steam answers for an item it does not show.
+  if [ -f "${root}/details/${id}.json" ]; then cat "${root}/details/${id}.json"; else printf '{"publishedfileid":"%s","result":9}' "$id"; fi
+  comma=,
+done
+printf ']}}'
 EOF
 cat > "${FAKE_STEAM}/bin/DepotDownloader" << 'EOF'
 #!/bin/sh
@@ -590,7 +547,7 @@ reset_fake_steam() {
 
 # The description holds an escaped decoy, as a changelog quoted in JSON would.
 steam_details() {
-  printf '{"response":{"result":1,"resultcount":1,"publishedfiledetails":[{"publishedfileid":"%s","result":1,"consumer_app_id":1611600,"description":"Patch notes \\"time_updated\\":5","time_created":1790955484,"time_updated":%s,"visibility":0}]}}' "$1" "$2" > "${FAKE_STEAM}/details/$1.json"
+  printf '{"publishedfileid":"%s","result":1,"consumer_app_id":1611600,"description":"Patch notes \\"time_updated\\":5","time_created":1790955484,"time_updated":%s,"visibility":0}' "$1" "$2" > "${FAKE_STEAM}/details/$1.json"
 }
 
 steam_item() {
@@ -1008,7 +965,7 @@ expect_ok "writes a pinned id/version as typed and resolves only the bare id" \
   EXPOSEDPORT=10400
 grep -qx 'ModList = 3811913066/27-3474588989/14' "${server}/settings/variables.ini" || fail "a mixed list was not written as id/version"
 printf '3811913066\n' | cmp -s - "${FAKE_STEAM}/downloader.calls" || fail "a pinned id was downloaded"
-printf '3811913066\n3474588989\n' | cmp -s - "${FAKE_STEAM}/wget.calls" || fail "each id was not checked on Steam once"
+printf '3811913066 3474588989\n' | cmp -s - "${FAKE_STEAM}/wget.calls" || fail "the ids were not checked on Steam in one question"
 
 reset_fake_steam
 make_server
@@ -1348,102 +1305,6 @@ fi
 assert_no_stage_dirs "${server}/settings"
 
 make_server
-hold="${WORKDIR}/stage-hold"
-start_held "$hold" \
-  PATH="$PATH" \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=10400 \
-  MAP=TestScenario_2v2
-staged=
-i=0
-while [ "$i" -lt 50 ]; do
-  for dir in "${server}/settings/.warhost-stage."*; do
-    if [ -f "$dir/login.ini" ]; then
-      staged=$dir
-      break
-    fi
-  done
-  [ -n "$staged" ] && break
-  i=$((i + 1))
-  sleep 0.05
-done
-[ -n "$staged" ] || fail "staging directory did not appear"
-[ ! -L "$staged" ] || fail "staging directory was a symlink"
-stage_mode=$(stat -c '%a' "$staged")
-[ "$stage_mode" = "700" ] || fail "staging directory mode was ${stage_mode}"
-login_mode=$(stat -c '%a' "${staged}/login.ini")
-[ "$login_mode" = "600" ] || fail "staged login.ini mode was ${login_mode}"
-if [ -f "${server}/settings/login.ini" ]; then
-  fail "login.ini was published while staging was held"
-fi
-kill -TERM "$stage_pid" 2>/dev/null || true
-wait_held_exit "staging wrapper did not exit on TERM"
-wait "$stage_pid" 2>/dev/null || true
-stage_pid=
-assert_no_stage_dirs "${server}/settings"
-if [ -f "${server}/settings/login.ini" ]; then
-  fail "TERM during staging still published login.ini"
-fi
-if grep -R -F 'host-key-value' "${server}/settings" >/dev/null 2>&1; then
-  fail "TERM during staging left the dedicated key in the settings folder"
-fi
-if grep -F 'host-key-value' "${WORKDIR}/held-stdout.txt" "${WORKDIR}/held-stderr.txt" >/dev/null; then
-  fail "TERM during staging printed the dedicated key"
-fi
-printf 'ok removes the staging directory on TERM\n'
-
-make_server
-mkdir -p "${server}/settings/.warhost-stage.stale"
-printf 'stale-canary\n' > "${server}/settings/.warhost-stage.stale/canary"
-chmod 700 "${server}/settings/.warhost-stage.stale"
-outside_dir="${WORKDIR}/outside-stage"
-mkdir -p "$outside_dir"
-printf 'keep-me\n' > "${outside_dir}/marker"
-ln -s "$outside_dir" "${server}/settings/.warhost-stage.linked"
-hold="${WORKDIR}/stale-hold"
-start_held "$hold" \
-  PATH="$PATH" \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=10400 \
-  MAP=TestScenario_2v2
-stale_gone=0
-i=0
-while [ "$i" -lt 50 ]; do
-  if [ ! -d "${server}/settings/.warhost-stage.stale" ]; then
-    for dir in "${server}/settings/.warhost-stage."*; do
-      if [ -f "$dir/login.ini" ] && [ "$dir" != "${server}/settings/.warhost-stage.stale" ]; then
-        stale_gone=1
-        break
-      fi
-    done
-  fi
-  [ "$stale_gone" -eq 1 ] && break
-  i=$((i + 1))
-  sleep 0.05
-done
-[ "$stale_gone" -eq 1 ] || fail "stale staging directory was still present when the new files were written"
-if [ -f "${server}/settings/login.ini" ]; then
-  fail "settings were published before the stale directory was gone"
-fi
-[ -L "${server}/settings/.warhost-stage.linked" ] || fail "staging sweep removed a symlink"
-grep -qx 'keep-me' "${outside_dir}/marker" || fail "staging sweep followed a symlink"
-release_held "$hold"
-grep -qx 'dedicated_key="host-key-value"' "${server}/settings/login.ini" || fail "stale secret replaced the new login.ini"
-if grep -R -F 'stale-canary' "${server}/settings" >/dev/null 2>&1; then
-  fail "stale staging canary remained in the settings folder"
-fi
-[ -L "${server}/settings/.warhost-stage.linked" ] || fail "staging symlink disappeared after publish"
-grep -qx 'keep-me' "${outside_dir}/marker" || fail "staging symlink target changed after publish"
-assert_no_stage_dirs "${server}/settings"
-printf 'ok removes a stale staging directory before publishing\n'
-
-make_server
 mkdir -p "${server}/settings"
 printf 'preserved-login\n' > "${server}/settings/login.ini"
 printf 'preserved-variables\n' > "${server}/settings/variables.ini"
@@ -1465,39 +1326,6 @@ params_mode=$(stat -c '%a' "${server}/settings/params_for_ai.json")
 [ "$params_mode" = "644" ] || fail "manual params_for_ai.json mode changed to ${params_mode}"
 grep -qx 'reached-upstream' "${WORKDIR}/stdout.txt" || fail "manual mode did not reach the upstream entrypoint"
 
-mkdir -p "${WORKDIR}/fake-bin"
-cat > "${WORKDIR}/fake-bin/mktemp" << 'EOF'
-#!/bin/sh
-exit 1
-EOF
-chmod 755 "${WORKDIR}/fake-bin/mktemp"
-make_server
-hold="${WORKDIR}/fallback-hold"
-start_held "$hold" \
-  PATH="${WORKDIR}/fake-bin:${PATH}" \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=10400 \
-  MAP=TestScenario_2v2
-fallback="${server}/settings/.warhost-stage.${stage_pid}.0"
-i=0
-while [ "$i" -lt 50 ]; do
-  if [ -f "${fallback}/login.ini" ]; then
-    break
-  fi
-  i=$((i + 1))
-  sleep 0.05
-done
-[ -f "${fallback}/login.ini" ] || fail "mkdir fallback did not stage under the shell pid"
-fallback_mode=$(stat -c '%a' "$fallback")
-[ "$fallback_mode" = "700" ] || fail "mkdir fallback directory mode was ${fallback_mode}"
-release_held "$hold"
-grep -qx 'dedicated_key="host-key-value"' "${server}/settings/login.ini" || fail "mkdir fallback did not publish login.ini"
-assert_no_stage_dirs "${server}/settings"
-printf 'ok stages with mkdir when mktemp fails\n'
-
 make_server
 expect_ok "lobby page off rewrites variables.ini" \
   WEB_UI=false \
@@ -1509,9 +1337,6 @@ expect_ok "lobby page off rewrites variables.ini" \
   MAP=_2x2_Hesse_2vs2_CONQ
 grep -qx 'Map = _2x2_Hesse_2vs2_CONQ' "${server}/settings/variables.ini" || fail "lobby page off did not write the map"
 grep -qx 'WebUI is off. Nothing is listening on port 22400.' "${WORKDIR}/stdout.txt" || fail "lobby page off did not name the closed port"
-if [ -f "${server}/settings/.warhost-webui.pid" ]; then
-  fail "lobby page off started a listener"
-fi
 
 make_server
 web_taken="${WORKDIR}/web-taken"
@@ -1530,60 +1355,6 @@ expect_ok "lobby page off names a taken page port" \
   EXPOSEDPORT=21400 \
   MAP=_2x2_Hesse_2vs2_CONQ
 grep -qx 'WebUI is off. Port 22400 is already in use.' "${WORKDIR}/stdout.txt" || fail "lobby page off did not name the taken page port"
-
-make_server
-expect_ok "WebUI Port names the page when it is set" \
-  WEB_UI=true \
-  WEB_PORT=24111 \
-  WARHOST_WEB_IP=10.0.1.50 \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=22111 \
-  MAP=_2x2_Hesse_2vs2_CONQ
-grep -qx 'WebUI listening on http://10.0.1.50:24111/.' "${WORKDIR}/stdout.txt" || fail "WebUI Port did not choose the listening port"
-grep -Fqx 'If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:24111]/.' "${WORKDIR}/stdout.txt" || fail "WebUI Port did not name the Docker button"
-if grep -q '23111' "${WORKDIR}/stdout.txt"; then
-  fail "WebUI Port fell back to the game port plus 1000"
-fi
-grep -Fqx 'Next container on this host: Game Port 22112, WebUI Port 24112, settings folder /mnt/user/appdata/warno/22112/settings, and a different server name in the WebUI. In Advanced View, set WebUI to http://[IP]:[PORT:24112]/ so the Docker button opens that page.' "${WORKDIR}/stdout.txt" || fail "WebUI Port did not name the next page port"
-stop_webui
-
-make_server
-expect_ok "an invalid WebUI address falls back to the port" \
-  WEB_UI=true \
-  WEB_PORT=24121 \
-  WARHOST_WEB_IP=not-an-ip \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=22121 \
-  MAP=_2x2_Hesse_2vs2_CONQ
-grep -qx 'WebUI listening on port 24121.' "${WORKDIR}/stdout.txt" || fail "invalid WebUI address did not keep the port line"
-if grep -q 'WebUI listening on http://' "${WORKDIR}/stdout.txt"; then
-  fail "invalid WebUI address used a route address"
-fi
-grep -Fqx 'If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:24121]/.' "${WORKDIR}/stdout.txt" || fail "invalid WebUI address did not name the Docker button"
-stop_webui
-
-make_server
-expect_ok "the first server address has no Docker button line" \
-  WEB_UI=true \
-  WEB_PORT=11400 \
-  WARHOST_WEB_IP=10.0.1.50 \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=10400 \
-  MAP=_2x2_Hesse_2vs2_CONQ
-grep -qx 'WebUI listening on http://10.0.1.50:11400/.' "${WORKDIR}/stdout.txt" || fail "first server did not name its address"
-if grep -q 'If the Docker button opens another server' "${WORKDIR}/stdout.txt"; then
-  fail "first server named the Docker button"
-fi
-stop_webui
 
 make_server
 expect_ok "WebUI Port equal to the game port does not start the page" \
@@ -1630,106 +1401,6 @@ expect_ok "WebUI off names the WebUI Port" \
 grep -qx 'WebUI is off. Nothing is listening on port 23113.' "${WORKDIR}/stdout.txt" || fail "WebUI off did not name WebUI Port"
 
 make_server
-web_default="${WORKDIR}/web-default-11400"
-mkdir -p "$web_default"
-printf '%s\n' \
-  '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode' \
-  '   0: 00000000:2C88 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 1 1 0000000000000000 100 0 0 10 0' \
-  > "${web_default}/tcp"
-expect_ok "default WebUI Port on a later game port warns and skips the taken page" \
-  WEB_UI=true \
-  WEB_PORT=11400 \
-  WARHOST_PORT_TABLE="$web_default" \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=10401 \
-  MAP=_2x2_Hesse_2vs2_CONQ
-grep -qx 'reached-upstream' "${WORKDIR}/stdout.txt" || fail "default WebUI Port did not reach the upstream entrypoint"
-grep -Fqx 'warning: WebUI Port is still 11400 while Game Port is 10401. Set WebUI Port to 11401. In Advanced View, set WebUI to http://[IP]:[PORT:11401]/ so the Docker button opens this page.' "${WORKDIR}/stdout.txt" || fail "default WebUI Port did not warn"
-grep -q 'WebUI port 11400 is already in use' "${WORKDIR}/stdout.txt" "${WORKDIR}/stderr.txt" || fail "default WebUI Port did not name the taken page"
-if grep -q 'WebUI listening' "${WORKDIR}/stdout.txt"; then
-  fail "default WebUI Port still said it was listening"
-fi
-
-make_server
-expect_ok "lobby page seeds variables.ini and starts beside the server" \
-  WEB_UI=true \
-  WARHOST_WEB_IP=10.0.1.50 \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=21400 \
-  SERVER_NAME="WARHOST - Hesse 2v2" \
-  MAP=_2x2_Hesse_2vs2_CONQ
-grep -qx 'reached-upstream' "${WORKDIR}/stdout.txt" || fail "lobby page seed did not reach the upstream entrypoint"
-grep -qx 'WebUI listening on http://10.0.1.50:22400/.' "${WORKDIR}/stdout.txt" || fail "lobby page did not say it was listening"
-grep -Fqx 'If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:22400]/.' "${WORKDIR}/stdout.txt" || fail "lobby page did not name the Docker button"
-grep -qx 'Map = _2x2_Hesse_2vs2_CONQ' "${server}/settings/variables.ini" || fail "lobby page seed did not write the map"
-[ -f "${server}/settings/.warhost-webui.ready" ] || fail "lobby page did not become ready"
-python3 - << 'PY' || fail "lobby page was not accepting on 0.0.0.0:22400"
-import pathlib, urllib.request
-body = urllib.request.urlopen("http://127.0.0.1:22400/", timeout=2).read()
-if b"Scenic view" not in body:
-    raise SystemExit("page body missing")
-found = False
-for line in pathlib.Path("/proc/net/tcp").read_text().splitlines()[1:]:
-    parts = line.split()
-    if len(parts) < 4:
-        continue
-    local = parts[1].upper()
-    if local == "00000000:5780" and parts[3].upper() == "0A":
-        found = True
-if not found:
-    raise SystemExit("not listening on 0.0.0.0:22400")
-PY
-page_pid=$(cat "${server}/settings/.warhost-webui.pid")
-kill -0 "$page_pid" || fail "lobby page process was not running after the game entrypoint returned"
-page_sid=$(ps -o sid= -p "$page_pid" | tr -d ' ')
-test_sid=$(ps -o sid= -p $$ | tr -d ' ')
-[ "$page_sid" != "$test_sid" ] || fail "lobby page stayed in the server session"
-if grep -F 'host-key-value' "${server}/settings/.warhost-webui.log" >/dev/null; then
-  fail "lobby page log contains the dedicated key"
-fi
-printf 'ServerName = from-the-page\nMap = _2x2_Hesse_2vs2_CONQ\n' > "${server}/settings/variables.ini"
-printf 'login="stale"\n' > "${server}/settings/login.ini"
-expect_ok "lobby page keeps variables.ini and still refreshes login.ini" \
-  WEB_UI=true \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=21400 \
-  SERVER_NAME="WARHOST - Hesse 2v2" \
-  MAP=_2x2_Hesse_2vs2_CONQ
-grep -qx 'ServerName = from-the-page' "${server}/settings/variables.ini" || fail "second start rewrote the lobby page file"
-grep -qx 'login="host-login"' "${server}/settings/login.ini" || fail "lobby page start did not refresh login.ini"
-grep -q 'Kept variables.ini for from-the-page on port 21400. Map _2x2_Hesse_2vs2_CONQ.' "${WORKDIR}/stdout.txt" || fail "second start did not say it kept variables.ini"
-grep -q 'WebUI port 22400 is already in use' "${WORKDIR}/stdout.txt" "${WORKDIR}/stderr.txt" || fail "taken lobby port did not warn"
-if grep -q 'WebUI listening' "${WORKDIR}/stdout.txt"; then
-  fail "taken lobby port still said it was listening"
-fi
-stop_webui
-
-make_server
-expect_ok "a failed lobby page still starts the server" \
-  WEB_UI=true \
-  WARHOST_WEBUI_FAIL=1 \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=21402 \
-  MAP=_2x2_Hesse_2vs2_CONQ
-grep -qx 'reached-upstream' "${WORKDIR}/stdout.txt" || fail "failed lobby page did not reach the upstream entrypoint"
-grep -q 'WebUI did not start' "${WORKDIR}/stdout.txt" || fail "failed lobby page did not warn"
-if [ -f "${server}/settings/.warhost-webui.pid" ]; then
-  fail "failed lobby page left a listener"
-fi
-
-make_server
 mkdir -p "${server}/settings"
 printf 'old\n' > "${server}/settings/variables.ini"
 expect_fail "lobby page flag must be true or false" \
@@ -1741,177 +1412,6 @@ expect_fail "lobby page flag must be true or false" \
   EXPOSEDPORT=21403 \
   MAP=_2x2_Hesse_2vs2_CONQ
 grep -qx 'old' "${server}/settings/variables.ini" || fail "bad lobby page flag rewrote variables.ini"
-
-make_server
-hold="${WORKDIR}/hold-upstream"
-count="${WORKDIR}/upstream-count"
-: > "$hold"
-: > "$count"
-cat > "${server}/entrypoint2.sh" << EOF
-#!/bin/sh
-printf '%s\n' reached-upstream >> "$count"
-while [ -f "$hold" ]; do
-  sleep 0.05
-done
-exit 0
-EOF
-chmod 755 "${server}/entrypoint2.sh"
-: > "${WORKDIR}/restart-out.txt"
-: > "${WORKDIR}/restart-err.txt"
-env -i PATH="$PATH" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=21620 \
-  WEB_UI=false \
-  sh "$ENTRY" >"${WORKDIR}/restart-out.txt" 2>"${WORKDIR}/restart-err.txt" &
-restart_pid=$!
-i=0
-while [ "$i" -lt 50 ]; do
-  if [ -f "${server}/settings/.warhost-supervisor.pid" ] && [ "$(wc -l < "$count" | tr -d ' ')" -ge 1 ]; then
-    break
-  fi
-  i=$((i + 1))
-  sleep 0.05
-done
-[ -f "${server}/settings/.warhost-supervisor.pid" ] || fail "restart supervisor did not record its pid"
-[ "$(wc -l < "$count" | tr -d ' ')" -ge 1 ] || fail "restart supervisor did not start the dedicated server"
-kill -USR1 "$restart_pid" || fail "could not signal the supervisor"
-i=0
-while [ "$i" -lt 80 ]; do
-  if [ "$(wc -l < "$count" | tr -d ' ')" -ge 2 ]; then
-    break
-  fi
-  i=$((i + 1))
-  sleep 0.05
-done
-[ "$(wc -l < "$count" | tr -d ' ')" -eq 2 ] || fail "restart did not run the dedicated server again"
-grep -q 'Restarting the dedicated server to load variables.ini.' "${WORKDIR}/restart-out.txt" || fail "restart did not say it was restarting"
-if ! kill -0 "$restart_pid" 2>/dev/null; then
-  fail "restart signal stopped the wrapper"
-fi
-kill -TERM "$restart_pid" || fail "could not stop the supervisor"
-i=0
-while [ "$i" -lt 50 ]; do
-  if ! kill -0 "$restart_pid" 2>/dev/null; then
-    break
-  fi
-  i=$((i + 1))
-  sleep 0.05
-done
-if kill -0 "$restart_pid" 2>/dev/null; then
-  fail "stop signal left the wrapper running"
-fi
-wait "$restart_pid" 2>/dev/null || true
-restart_pid=
-if [ "$(wc -l < "$count" | tr -d ' ')" -ne 2 ]; then
-  fail "stop signal started the dedicated server again"
-fi
-rm -f "$hold"
-printf 'ok webui restart runs the dedicated server again\n'
-
-make_server
-mkdir -p "${server}/settings" "${WORKDIR}/no-wget"
-cat > "${server}/settings/variables.ini" << 'EOF'
-ServerName = TEST SERVER WILL SHUTDOWN
-NbMaxPlayer = 4
-NbMinPlayer = 2
-MaxTeamSize = 2
-GameType = 2
-CombatRule = 2
-Map = RDPort_JungleLaw_2v2_CONQ
-ModList = 3811913066/27
-ModTagList = Maps-Scenarios
-InitMoney = 3000
-TimeLimit = 0
-ScoreLimit = 4000
-Upkeep = 7
-EOF
-printf '{ "0": [], "1": [] }\n' > "${server}/settings/params_for_ai.json"
-printf '3811913066 1791628993 27\n' > "${server}/settings/warhost-workshop-versions.txt"
-chmod 644 "${server}/settings/variables.ini" "${server}/settings/params_for_ai.json"
-cat > "${WORKDIR}/no-wget/wget" << 'EOF'
-#!/bin/sh
-exit 1
-EOF
-chmod 755 "${WORKDIR}/no-wget/wget"
-hold="${WORKDIR}/keep-hold"
-: > "$hold"
-cat > "${server}/entrypoint2.sh" << EOF
-#!/bin/sh
-printf '%s\n' reached-upstream
-while [ -f "$hold" ]; do
-  sleep 0.05
-done
-exit 0
-EOF
-chmod 755 "${server}/entrypoint2.sh"
-: > "${WORKDIR}/keep-out.txt"
-: > "${WORKDIR}/keep-err.txt"
-env -i PATH="${WORKDIR}/no-wget:${PATH}" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" \
-  UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
-  EUGEN_LOGIN=host-login \
-  EUGEN_DEDICATED_KEY=host-key-value \
-  EXPOSEDIP=203.0.113.10 \
-  EXPOSEDPORT=21640 \
-  WEB_UI=true \
-  WARHOST_WEB_IP=10.0.1.50 \
-  sh "$ENTRY" >"${WORKDIR}/keep-out.txt" 2>"${WORKDIR}/keep-err.txt" &
-restart_pid=$!
-i=0
-while [ "$i" -lt 80 ]; do
-  if grep -q 'WebUI listening on http://10.0.1.50:22640/.' "${WORKDIR}/keep-out.txt"; then
-    break
-  fi
-  i=$((i + 1))
-  sleep 0.05
-done
-grep -q 'WebUI listening on http://10.0.1.50:22640/.' "${WORKDIR}/keep-out.txt" || fail "kept page did not start"
-python3 - "${server}/settings/variables.ini" << 'PY'
-import pathlib, sys
-path = pathlib.Path(sys.argv[1])
-text = path.read_text().replace("ModList = 3811913066/27", "ModList = 3811913066", 1)
-path.write_text(text)
-PY
-chmod 644 "${server}/settings/variables.ini"
-kill -USR1 "$restart_pid" || fail "could not signal the kept page restart"
-i=0
-while [ "$i" -lt 80 ]; do
-  if grep -q 'WebUI still listening on http://10.0.1.50:22640/.' "${WORKDIR}/keep-out.txt"; then
-    break
-  fi
-  i=$((i + 1))
-  sleep 0.05
-done
-grep -q 'WebUI still listening on http://10.0.1.50:22640/.' "${WORKDIR}/keep-out.txt" || fail "workshop restart did not keep the page"
-grep -q 'ModList = 3811913066/27' "${server}/settings/variables.ini" || fail "workshop restart did not pin the version"
-kept_mode=$(stat -c '%a' "${server}/settings/variables.ini")
-[ "$kept_mode" = "644" ] || fail "workshop restart left variables.ini mode ${kept_mode}"
-login_mode=$(stat -c '%a' "${server}/settings/login.ini")
-[ "$login_mode" = "600" ] || fail "workshop restart left login.ini mode ${login_mode}"
-python3 - << 'PY' || fail "kept page could not read the lobby after the version pin"
-import json, urllib.request
-body = json.load(urllib.request.urlopen("http://127.0.0.1:22640/api/lobby", timeout=2))
-if body.get("serverName") != "TEST SERVER WILL SHUTDOWN":
-    raise SystemExit(body.get("serverName"))
-if body.get("map") != "RDPort_JungleLaw_2v2_CONQ":
-    raise SystemExit(body.get("map"))
-PY
-rm -f "$hold"
-kill -TERM "$restart_pid" 2>/dev/null || true
-i=0
-while [ "$i" -lt 50 ]; do
-  if ! kill -0 "$restart_pid" 2>/dev/null; then
-    break
-  fi
-  i=$((i + 1))
-  sleep 0.05
-done
-wait "$restart_pid" 2>/dev/null || true
-restart_pid=
-stop_webui
-printf 'ok workshop restart keeps the lobby readable\n'
 
 wait_for_text() {
   needle=$1
@@ -1957,7 +1457,7 @@ EOF
 chmod 755 "${server}/entrypoint2.sh"
 : > "${WORKDIR}/status-out.txt"
 : > "${WORKDIR}/status-err.txt"
-env -i PATH="$PATH" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" \
+env -i PATH="$PATH" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" WARHOST_RUN_DIR="$NO_RUN_DIR" HOST_OS=Unraid \
   WARHOST_STATUS_POLL=1 \
   WARHOST_STATUS_HEARTBEAT=300 \
   UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
@@ -2063,7 +1563,7 @@ chmod 755 "${server}/entrypoint2.sh"
 write_status_snapshot "${server}/settings/.warhost-status" "$(date +%s)" 0 9
 : > "${WORKDIR}/leftover-out.txt"
 : > "${WORKDIR}/leftover-err.txt"
-env -i PATH="$PATH" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" \
+env -i PATH="$PATH" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" WARHOST_RUN_DIR="$NO_RUN_DIR" HOST_OS=Unraid \
   WARHOST_STATUS_POLL=1 \
   WARHOST_STATUS_HEARTBEAT=300 \
   UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
@@ -2147,7 +1647,7 @@ EOF
 chmod 755 "${server}/entrypoint2.sh"
 : > "${WORKDIR}/custom-out.txt"
 : > "${WORKDIR}/custom-err.txt"
-env -i PATH="$PATH" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" \
+env -i PATH="$PATH" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" WARHOST_RUN_DIR="$NO_RUN_DIR" HOST_OS=Unraid \
   WARHOST_STATUS_POLL=1 \
   WARHOST_STATUS_HEARTBEAT=300 \
   UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
@@ -2206,7 +1706,7 @@ EOF
 chmod 755 "${server}/entrypoint2.sh"
 : > "${WORKDIR}/fork-out.txt"
 : > "${WORKDIR}/fork-err.txt"
-env -i PATH="${fork_bin}:${PATH}" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" \
+env -i PATH="${fork_bin}:${PATH}" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" WARHOST_RUN_DIR="$NO_RUN_DIR" HOST_OS=Unraid \
   WARHOST_STATUS_POLL=1 \
   WARHOST_STATUS_HEARTBEAT=300 \
   UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
@@ -2247,7 +1747,7 @@ chmod 755 "${server}/entrypoint2.sh"
 : > "${WORKDIR}/fork-exit-out.txt"
 : > "${WORKDIR}/fork-exit-err.txt"
 fork_exit=0
-env -i PATH="${fork_bin}:${PATH}" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" \
+env -i PATH="${fork_bin}:${PATH}" WARHOST_PORT_TABLE="$EMPTY_PORT_TABLE" WARHOST_RUN_DIR="$NO_RUN_DIR" HOST_OS=Unraid \
   UPSTREAM_ENTRYPOINT="${server}/entrypoint2.sh" \
   EUGEN_LOGIN=host-login \
   EUGEN_DEDICATED_KEY=host-key-value \

@@ -104,7 +104,7 @@ class Steam:
         folder.write_new(f"{stage}/filelist.txt", "Config.ini\n")
         # An environment of its own, so that it writes nothing outside its folder.
         environment = {"PATH": self.path, "HOME": stage, "TMPDIR": stage, "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1", "DOTNET_EnableDiagnostics": "0"}
-        silence = max(1, self.left)
+        silence, begin = max(1, self.left), time.monotonic()
         status, text = self._run(["DepotDownloader", "-app", APP, "-pubfile", mod, "-filelist", f"{stage}/filelist.txt", "-dir", f"{stage}/item"],
                                  silence, max(DOWNLOAD, silence) if waits else silence, item(mod), waits,
                                  executable=program, env=environment, cwd=stage, umask=0o077, folder=stage)
@@ -117,7 +117,7 @@ class Steam:
             if version:
                 return Config(version, built_for)
         if status is None:
-            why = "DepotDownloader got no answer from Steam in time."
+            why = f"DepotDownloader did not finish within {time.monotonic() - begin:.0f} seconds."
         elif status:
             why = f"DepotDownloader exited with status {status}."
         elif not os.path.isfile(f"{stage}/item/Config.ini"):

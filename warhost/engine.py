@@ -40,12 +40,12 @@ def nobody(_):
 
 
 class Engine:
-    def __init__(self, clock, memory, game, parts, has_page, look_every=5):
+    def __init__(self, clock, memory, game, parts, has_page, look_every=5, updates=None):
         self.clock, self.memory, self.game, self.parts = clock, memory, game, parts
         # Without a page nobody could press Start, so the server always runs and a failure ends the container.
         self.has_page, self.look_every = has_page, look_every
         self.exit_code = None
-        self.updates, self.empty = Updates(clock, memory), Empty(clock)
+        self.updates, self.empty = updates or Updates(clock, memory), Empty(clock)
         self.job = self.check = None
         self.purpose, self.answer, self.reasons = START, nobody, {}
         self.then, self.ends, self.tries, self.retry_at = REST, [], 0, None

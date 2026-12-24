@@ -58,7 +58,8 @@ def user():
 def address(environment):
     """This host's address in the home network, or "". WARHOST_WEB_IP is a test seam, not a form field."""
     if "WARHOST_WEB_IP" in environment:
-        return environment["WARHOST_WEB_IP"].strip()
+        given = environment["WARHOST_WEB_IP"].strip()
+        return given if given.replace(".", "").isdigit() else ""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             # Nothing is sent. The system only picks the way it would take.

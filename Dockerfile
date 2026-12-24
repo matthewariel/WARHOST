@@ -23,11 +23,21 @@ RUN apt-get update \
  && ln -s /opt/depotdownloader/DepotDownloader /usr/local/bin/DepotDownloader \
  && rm /tmp/depotdownloader.zip
 
+# Eugen's image lets everybody replace the program that root runs next. Nothing below /server is anybody else's to change.
+RUN useradd --system --user-group --no-create-home --shell /usr/sbin/nologin warhost-web \
+ && chmod go-w /server/warno-server
+
 COPY entrypoint-unraid.sh /server/entrypoint-unraid.sh
 COPY warhost /server/warhost
 COPY webui /server/webui
-RUN chmod 755 /server/entrypoint-unraid.sh /server/webui/launch.sh \
- && useradd --system --user-group --no-create-home --shell /usr/sbin/nologin warhost-web
+# The release number, for the log and the page. A build by hand has none.
+ARG WARHOST_VERSION=
+# Eugen's own sample decks. An owner's settings folder hides the file they come in. Without them a lobby against
+# AI needs a deck of the owner's on both sides, so an image of his without that file must not stop the build.
+RUN printf '%s\n' "$WARHOST_VERSION" > /server/warhost/version.txt \
+ && { cp /server/settings/params_for_ai.json /server/warhost/sample_decks.json || echo 'No sample decks in this image.'; } \
+ && chmod -R go-w,a+rX /server/warhost /server/webui /server/entrypoint-unraid.sh \
+ && chmod 755 /server/entrypoint-unraid.sh
 
 WORKDIR /server
 ENTRYPOINT ["/server/entrypoint-unraid.sh"]

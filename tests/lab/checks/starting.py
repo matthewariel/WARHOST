@@ -1,6 +1,6 @@
 """First start, form fields, ports, names."""
 from checks import BOTH, check
-from common import Failed, expect, wait_for
+from common import expect, wait_for
 from rig import KEY, LOGIN
 
 SEED = {"ServerName": "WARHOST - Default Server Name", "Map": "_2x2_Hesse_2vs2_CONQ", "NbMaxPlayer": "4", "NbMinPlayer": "2",
@@ -57,7 +57,8 @@ def wrong_login(rig):
     cases = (("no-login", {"EUGEN_LOGIN": ""}, "login"), ("no-key", {"EUGEN_DEDICATED_KEY": ""}, "key"),
              ("space", {"EUGEN_LOGIN": "SPACED OUT"}, "login"), ("quote", {"EUGEN_DEDICATED_KEY": 'QUO"TED'}, "key"),
              ("short", {"EUGEN_DEDICATED_KEY": "XQZ"}, "key"), ("two-lines", {"EUGEN_DEDICATED_KEY": "FIRST\nSECOND"}, "key"),
-             ("no-ip", {"EXPOSEDIP": ""}, "ip"), ("bad-port", {"EXPOSEDPORT": "ten"}, "port"))
+             ("no-ip", {"EXPOSEDIP": ""}, "ip"), ("bad-port", {"EXPOSEDPORT": "ten"}, "port"),
+             ("name-as-ip", {"EXPOSEDIP": "my.name.example"}, "ip"), ("high-port", {"EXPOSEDPORT": "40000"}, "port"))
     servers = [(rig.server(name, env=env).start(), env, word) for name, env, word in cases]
     for server, env, word in servers:
         code = server.ended()
@@ -69,14 +70,18 @@ def wrong_login(rig):
         expect(server.read("login.ini") is None, f"{server.name}: login.ini was written from a rejected form")
 
 
-@check("taken-game-port", "A game port that something else holds stops the start with a sentence that names the port")
+@check("taken-game-port", "A game port that something else holds stops the start with a sentence that names the port, in the log and on the page")
 def taken_game_port(rig):
     for kind in ("STREAM", "DGRAM"):
         server = rig.server(kind.lower())
         hold(rig, kind, server.game_port)
-        code = server.start().ended()
-        expect(code != 0 and f"{server.game_port}" in server.logs() and "in use" in server.logs(),
-               f"{kind}: exit code {code}, log: {server.last_words()}")
+        state = server.start().becomes("failed")
+        for said in (server.logs(), state["problem"]):
+            expect(f"{server.game_port}" in said and "in use" in said, f"{kind}: {said[-300:]}")
+        expect(state["problem_code"] == "port" and server.page.answers() and not server.game(), f"{kind}: {state}")
+        alone = rig.server(f"{kind.lower()}-no-page", env={"WEB_UI": "false"}, game_port=server.game_port)
+        code = alone.start().ended()
+        expect(code != 0 and "in use" in alone.logs(), f"{kind}, no page: exit code {code}, log: {alone.last_words()}")
 
 
 @check("taken-page-port", "A page port that something else holds does not stop the game server, and the log says so")
@@ -132,14 +137,17 @@ def stuck_name(rig):
     expect(server.page.lobby()["name"] == "[EU] Friday Night", "the page shows another name")
 
 
-@check("unreadable-settings", "A settings file nobody can read leaves the page up with an error, and a save from the page is refused")
+@check("unreadable-settings", "A line in the settings file that stops Eugen's server is named to the owner, and the next save makes it harmless and loses nothing")
 def unreadable_settings(rig):
     server = rig.server().start().ready()
-    server.write("variables.ini", "this is not a setting\n")
-    try:
-        lobby = server.page.lobby()
-    except Failed:
-        lobby = None
-    expect(server.page.answers() and lobby is None, f"the page shows a lobby that is not in the file: {lobby}")
-    reply = server.page.post_raw(b'{"action": "save"}')
-    expect(reply.status and not reply.ok and server.read() == "this is not a setting\n", f"a save over it was answered with {reply.status}")
+    server.write("variables.ini", server.read() + "this is not a setting\n")
+    note = server.told("state")["unsaved_note"]
+    expect("line 21 cannot be read" in note, f"the owner is told: {note}")
+    server.told("restart")
+    state = server.becomes("failed")
+    expect("ended by itself" in state["problem"] and "Line 21" in state["problem"], f"the problem is: {state['problem']}")
+    server.save(serverName="Mended")
+    expect("; this is not a setting\n" in server.read(), "the line is gone")
+    server.told("start")
+    server.becomes("lobby")
+    expect(server.loaded().get("ServerName") == "Mended", f"the game server loaded {server.loaded()}")

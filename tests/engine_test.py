@@ -12,7 +12,7 @@ import unittest
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from warhost import catalog, control, desk, engine as machine, form as unraid, log, mods, settings, supervisor  # noqa: E402
+from warhost import catalog, control, desk, engine as machine, form as unraid, log, memory as memory_module, mods, settings, supervisor  # noqa: E402
 from warhost.log import Refused  # noqa: E402
 from warhost.memory import Memory  # noqa: E402
 from warhost.status import Report  # noqa: E402
@@ -156,7 +156,7 @@ class Test(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="warhost-engine-")
         self.addCleanup(folder.cleanup)
         self.folder, self.clock, self.game, self.said = pathlib.Path(folder.name), Clock(), Game(), []
-        for module in (machine, settings, mods, desk, supervisor.advice, supervisor.unraid):
+        for module in (machine, settings, mods, desk, memory_module, supervisor.advice, supervisor.unraid):
             for name in ("say", "complain"):
                 if hasattr(module, name):
                     self.patch(module, name, self.said.append)
@@ -786,6 +786,57 @@ class ModUpdates(Test):
             self.go(600, report=EMPTY)
         self.assertEqual((self.engine.state, self.game.runs), ("running", 1))
         self.assertLessEqual(self.log().count("The restart for a newer mod was not made"), 2)
+
+
+class Files(Test):
+    def test_all_files_are_staged_out_of_sight_before_the_first_one_is_replaced(self):
+        self.lobby()
+        seen, publish = [], settings.folder.publish
+
+        def watched(staged, final):
+            stage = pathlib.Path(staged).parent
+            seen.append((oct(stage.stat().st_mode & 0o777), oct((stage / "login.ini").stat().st_mode & 0o777) if not seen else "", sorted(path.name for path in stage.iterdir())))
+            publish(staged, final)
+        self.patch(settings.folder, "publish", watched)
+        self.engine.boot()
+        self.work()
+        self.assertEqual(seen[0], ("0o700", "0o600", ["login.ini", "params_for_ai.json"]))
+        self.nothing_staged()
+
+    def test_a_disk_that_fills_up_half_way_leaves_the_old_files_whole(self):
+        self.boot()
+        before = {path.name: path.read_bytes() for path in (self.folder / "settings").iterdir()}
+        write_new, count = settings.folder.write_new, []
+
+        def full(path, text, mode=0o600):
+            count.append(path)
+            if len(count) > 1:
+                raise OSError(28, "No space left on device")
+            write_new(path, text, mode)
+        self.patch(settings.folder, "write_new", full)
+        state = self.answer("state")
+        answer = self.answer("save", lobby={**state["saved"], "serverName": "New", "decks": {"0": [{"name": "x", "deckContent": "y", "iaLevel": 1}], "1": []}},
+                             revision=state["revision"])
+        self.assertIn("No space left on device", answer["error"])
+        self.assertEqual({path.name: path.read_bytes() for path in (self.folder / "settings").iterdir()}, before)
+
+    def test_a_save_keeps_a_copy_of_what_was_there(self):
+        self.boot()
+        before, state = self.file.read_text(), self.answer("state")
+        self.answer("save", lobby={"serverName": "New"}, revision=state["revision"])
+        self.assertEqual((self.folder / "settings/variables.ini.bak").read_text(), before)
+        self.nothing_staged()
+
+    def test_a_warhost_json_nobody_can_read(self):
+        path = self.folder / "settings/warhost.json"
+        for text in ("", "{", "[]", '{"wanted": 5, "mods": {"x": 1, "5": {"pin": "a", "checked": "b"}}, "restarts": [1, {"time": "x"}], "other_setup": []}', "[" * 5000):
+            path.write_text(text)
+            self.new_container()
+            self.assertEqual((self.memory.wanted, self.memory.pins(), self.memory.restarts), ("running", {}, []))
+        self.assertIn("cannot be read, so WARHOST starts as if it were new", self.log())
+
+    def nothing_staged(self):
+        self.assertEqual([path.name for path in (self.folder / "settings").iterdir() if "stage" in path.name], [])
 
 
 class Sleeping(Test):
