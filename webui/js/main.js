@@ -2,7 +2,7 @@
 // where something is different, so an idle page costs next to nothing.
 import { byId, calmMotion, h, phone, say } from "./dom.js";
 import { file, get } from "./api.js";
-import { mapLine, onGround, readCatalog, readSheets } from "./catalog.js";
+import { mapLine, mapOf, onGround, readCatalog, readSheets } from "./catalog.js";
 import { endQuestion, onChange, openServer, press, stopNow, unhush, wantRestart } from "./actions.js";
 import { buildAddress, readAddress, trackLayers, writeAddress } from "./address.js";
 import { buildAppearance, closePanel, isPanelOpen } from "./appearance.js";
@@ -13,7 +13,7 @@ import { buildPlate, redrawPlate, renderPlate } from "./plate.js";
 import { renderQuestion } from "./question.js";
 import { buildRules, renderRules } from "./rules.js";
 import { buildSaveBar, renderSaveBar } from "./savebar.js";
-import { begin, changesOf, keepDrafts, lookAt, nameOf, onNews, page, servers, signOut } from "./servers.js";
+import { begin, changesOf, keepDrafts, lookAt, nameOf, onNews, page, saved, servers, signOut } from "./servers.js";
 import { pickMap } from "./settings.js";
 import { buildGate, rememberHost, showGate } from "./signin.js";
 import { buildStrip, renderStrip } from "./strip.js";
@@ -25,12 +25,13 @@ const TABS = { maps: "Maps", mods: "Mods", rules: "Match rules" };
 
 // ---------- drawing ----------
 
+let listsAreRead = false;
 function render() {
   if (page.signedOut) {
     showGate();
     return;
   }
-  if (!servers.length) {
+  if (!servers.length || !listsAreRead) {
     showWaiting();
     return;
   }
@@ -41,7 +42,16 @@ function render() {
     lookAt(page.current);
   }
   byId("waiting").hidden = true;
-  byId("room").hidden = byId("head").hidden = false;
+  if (byId("head").hidden) {
+    // The servers and their buttons first, everything else one frame later. On a phone that is a good part of a second.
+    byId("head").hidden = false;
+    document.body.classList.add("unread");
+    renderTiles();
+    renderStrip();
+    requestAnimationFrame(() => setTimeout(render));
+    return;
+  }
+  byId("room").hidden = false;
   byId("signout").hidden = !page.password;
   document.body.classList.toggle("waking", page.waking);
   document.body.classList.toggle("unread", !page.current.base); // its settings are still on their way
@@ -56,6 +66,7 @@ function render() {
   renderSaveBar();
   renderQuestion();
   announce();
+  hangWall();
   trackLayers();
   writeAddress();
   keepDrafts();
@@ -195,18 +206,24 @@ async function hello() {
   }
 }
 
-// The lists come with the page, so this works even when nothing else does. Without maps/ every map is a sketch.
+// The wall is the largest part, so the servers and their buttons are painted first.
+let wallHangs = false;
+function hangWall() {
+  if (wallHangs) return;
+  wallHangs = true;
+  const { map, combatRule } = saved(page.current);
+  requestAnimationFrame(() => setTimeout(() => buildWall(pick, mapOf(map, combatRule).size)));
+}
+
+// The servers are asked for while the lists are on their way. Without maps/ every map is a sketch.
+build();
+hello();
+begin();
 Promise.all([file("/scenarios.json"), file("/maps/index.json").catch(() => null)]).then(([catalog, sheets]) => {
   readCatalog(catalog);
   readSheets(sheets);
-  build();
-  hello();
-  begin();
-  // The wall is the largest part, so the servers and their buttons are painted first.
-  requestAnimationFrame(() => setTimeout(() => {
-    buildWall(pick);
-    if (page.current && !page.signedOut) render();
-  }));
+  listsAreRead = true;
+  render();
 }).catch(() => {
   byId("waiting").hidden = false;
 });

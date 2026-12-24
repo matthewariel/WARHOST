@@ -40,6 +40,7 @@ async function open(host, screen = "desk", { look, device = "dark", hash = "", m
   if (!sheets) await page.route("**/maps/**", (route) => route.abort());
   await page.goto(host.base + hash);
   if (ready) await page.waitForSelector(ready);
+  if (!/gate/.test(ready)) await page.waitForSelector("#wall[data-complete]", { state: "attached" });
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -766,7 +767,7 @@ groups.wall = async () => {
   await close(page);
 
   const bare = await open(host, "desk", { sheets: false });
-  await bare.waitForSelector("#wall [data-id]");
+  await bare.waitForSelector("#wall[data-complete]");
   ok("without maps/ every map is a sketch, without zones or sides, and the page says so", await bare.locator(".how").count() === 0 && await bare.locator(".zones, .sn, .sp").count() === 0 && /drawn from each map's name\. No zones yet/.test(await text(bare, "#wall-key")));
   await bare.click("#enlarge");
   ok("and the large view works", /A sketch drawn from the map's name/.test(await text(bare, "#large")) && await bare.locator("#large .map path").count() > 3);

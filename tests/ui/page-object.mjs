@@ -17,7 +17,7 @@ export class ServerPage {
     await this.page.goto(this.base + "/");
     await this.page.reload(); // the address of the open tab stays the same, so goto alone would not load anything again
     await this.page.waitForSelector("body:not(.unread) #strip, #gate:not([hidden])");
-    if (!await this.asksForPassword()) await this.page.waitForSelector("#wall [data-id]", { state: "attached" });
+    if (!await this.asksForPassword()) await this.page.waitForSelector("#wall[data-complete]", { state: "attached" });
   }
 
   async asksForPassword() { return this.page.locator("#gate").isVisible(); }
@@ -25,7 +25,7 @@ export class ServerPage {
     await this.page.locator("#pw").fill(password);
     await this.page.keyboard.press("Enter");
     await this.page.waitForSelector("body:not(.unread) #strip");
-    await this.page.waitForSelector("#wall [data-id]", { state: "attached" });
+    await this.page.waitForSelector("#wall[data-complete]", { state: "attached" });
   }
 
   async tab(name) { await this.page.locator("#tab-" + name).click(); }

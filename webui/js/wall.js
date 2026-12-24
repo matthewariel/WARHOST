@@ -5,6 +5,7 @@ import { mapCaption } from "./strip.js";
 import { draft, isResting, page, saved, stateOf } from "./servers.js";
 import { blankSheet, drawMap, isComplete, zoneCount } from "./sheet.js";
 
+let key = ""; // what the marks on the wall were drawn from, see renderWall
 const cards = new Map(); // map id -> { map, button, sheet, box, item, stamp, drawn, mates }
 const bays = new Map(); // size -> { section, count, same }
 const filter = { q: "", size: "all", rule: "all", src: "all" };
@@ -99,14 +100,13 @@ function addCard(list, map, pick) {
   list.append(item);
 }
 
-export function buildWall(pick) {
+// The headings and filters come at once and the sheets size by size, beginning with `first`, so that a phone is never busy for long.
+export function buildWall(pick, first) {
   for (const size of SIZES) {
     const list = h("ul", { class: "wall", "aria-label": size + " maps" }), count = h("span"), same = h("span", { class: "same", hidden: true }, "Same size as now");
     const section = h("section", { class: "bay", id: "bay-" + size }, h("h3", {}, size, count, same), list);
-    const here = MAPS.filter((map) => map.size === size); // real ground first, it says the most; inside each part by name
-    for (const map of [...here.filter(sheetOf), ...here.filter((one) => !sheetOf(one))]) if (!cards.has(map.id)) addCard(list, map, pick);
     byId("wall").append(section);
-    bays.set(size, { section, count, same });
+    bays.set(size, { section, list, count, same });
   }
   const starts = [["nato", "NATO starts"], ["pact", "PACT starts"]].map(([side, text]) => h("span", {}, h("span", { class: "chip on-sheet" }, sideMark(side)), text));
   const anySketch = MAPS.some((map) => !sheetOf(map));
@@ -117,7 +117,16 @@ export function buildWall(pick) {
     if (button) rove(button);
   });
   buildFilters();
-  applyFilter();
+  const sizes = [...SIZES].sort((a, b) => (b === first) - (a === first)), next = () => {
+    const size = sizes.shift(), here = MAPS.filter((map) => map.size === size); // real ground first, it says the most; inside each part by name
+    for (const map of [...here.filter(sheetOf), ...here.filter((one) => !sheetOf(one))]) if (!cards.has(map.id)) addCard(bays.get(size).list, map, pick);
+    applyFilter();
+    key = "";
+    renderWall();
+    if (sizes.length) setTimeout(next, 30);
+    else byId("wall").dataset.complete = "true";
+  };
+  next();
 }
 
 // ---------- keyboard ----------
@@ -168,13 +177,11 @@ function fits(map, words) {
 
 function applyFilter() {
   const words = filter.q.toLowerCase().split(/\s+/).filter(Boolean), perSize = {}, on = isFiltered();
-  let count = 0;
+  const found = new Set(MAPS.filter((map) => fits(map, words))), count = found.size;
+  for (const map of found) perSize[map.size] = (perSize[map.size] || 0) + 1;
   for (const card of cards.values()) {
-    card.fits = fits(card.map, words);
+    card.fits = found.has(card.map);
     if (card.mates.length > 1) card.button.hidden = !card.fits;
-    if (!card.fits) continue;
-    count++;
-    perSize[card.map.size] = (perSize[card.map.size] || 0) + 1;
   }
   for (const card of cards.values()) card.item.hidden = !card.mates.some((mate) => mate.fits);
   for (const [size, bay] of bays) {
@@ -250,7 +257,7 @@ function buildFilters() {
 
 // ---------- which sheets are marked ----------
 
-let firstSize = "", key = "";
+let firstSize = "";
 
 // The size this server has now comes first, because people mostly swap like for like.
 function putFirst(size) {
@@ -263,7 +270,7 @@ function putFirst(size) {
 }
 
 export function renderWall() {
-  if (!cards.size) return;
+  if (!cards.size || !page.current) return;
   const server = page.current, old = saved(server), wanted = draft(server).map, running = server.full && !isResting(server) && server.full.running;
   const now = running ? running.map : old.map, picked = wanted !== old.map ? wanted : null, caption = stateOf(server) === "stopping" ? "Was playing" : mapCaption(server).replace("Map now", "Now");
   const state = [server.port, now, old.map, wanted, caption].join();
