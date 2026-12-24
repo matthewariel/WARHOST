@@ -295,11 +295,11 @@ export function check(server) {
   return !Object.keys(server.mistakes).length;
 }
 
-// Saves first and pins then, because only a save tells whether somebody else was faster. `then` is null, "start" or "restart".
-export async function save(server, then) {
+// Saves first and pins then, because only a save tells whether somebody else was faster.
+export async function save(server, andStart) {
   const wanted = copyOf(server.draft), before = server.base;
-  if (then === "start") server.startedAt = Date.now();
-  const well = await doing(server, then === "start" ? "start" : "save", async () => {
+  if (andStart) server.startedAt = Date.now();
+  return doing(server, andStart ? "start" : "save", async () => {
     if (!sameLobby(before, wanted)) {
       settle(server, await send(server, "save", { lobby: lobbyFrom(wanted), revision: server.revision }), { ...copyOf(wanted), pins: before.pins });
     }
@@ -311,9 +311,8 @@ export async function save(server, then) {
       else delete stored.pins[id];
       settle(server, await send(server, "mod", pin ? { id, mode: "pin", version: pin } : { id, mode: "follow" }), stored);
     }
-    if (then === "start") took(server, await send(server, "start"));
+    if (andStart) took(server, await send(server, "start"));
   });
-  return well && then === "restart" ? restart(server) : well;
 }
 
 // `stored` is what this step wrote. The answer is the new base, and whatever else is in the draft stays a change:

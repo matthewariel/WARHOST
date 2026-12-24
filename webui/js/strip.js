@@ -33,7 +33,8 @@ function seats(server, settings, map) {
   if (isUp(server)) {
     const inside = playersIn(server), most = settings.players;
     if (inside === null) {
-      return [h("small", {}, server.now.counts_ai ? "The AI is counted too" : "Not counted yet"), h("strong", {}, server.now.counts_ai ? server.now.players + " in, AI included" : "Up to " + most + " players")];
+      return [h("small", {}, server.now.counts_ai ? "The AI is counted too" : "Not counted yet"), h("strong", {}, !server.now.counts_ai ? "Up to " + most + " players"
+        : server.now.players ? server.now.players + " in, AI included" : "Up to " + most + " with AI")];
     }
     return [h("span", { class: "n" }, inside + " of " + most + " players"), h("div", { class: "scale-box", "aria-hidden": "true" },
       h("span", { class: "end" }, "0"),
@@ -95,7 +96,7 @@ export function renderStrip() {
 
 // Where to go when no button here can help.
 function wayOut(state) {
-  const text = { away: "Start it on " + dockerPage() + ".", older: "Update it on " + dockerPage() + ".", locked: "Sign in on its own page.",
+  const text = { away: "Start it " + dockerPage() + ".", older: "Update it " + dockerPage() + ".", locked: "Sign in on its own page.",
     no_answer: "Nothing can be started or stopped until it answers.", no_contact: "Nothing works here until WARHOST answers." }[state];
   return text ? h("p", { class: "away-word" }, text) : null;
 }

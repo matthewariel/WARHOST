@@ -40,9 +40,9 @@ h1:focus-visible, h2:focus-visible { outline: 0; } /* headings only take the foc
   font-weight: 600; font-size: var(--t-s); line-height: 1.2; text-align: center;
 }
 .btn:hover { background: var(--tint); }
-.btn:disabled { background: transparent; border-color: var(--line); color: var(--ink-2); }
 .btn.solid { background: var(--key); border-color: var(--key); color: var(--on-key); }
 .btn.solid:hover { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--key); }
+.btn:disabled, .btn.solid:disabled { background: transparent; border-color: var(--line); color: var(--ink-2); box-shadow: none; }
 .link { font-weight: 600; font-size: var(--t-s); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; min-height: 32px; }
 .link:hover { text-decoration-thickness: 2px; }
 .glyph { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
@@ -423,9 +423,10 @@ select.text { padding-right: 8px; }
 .dock .words p { font-size: var(--t-s); }
 .dock .acts { display: flex; gap: 8px; }
 .dock .btn { background: transparent; color: var(--on-rev); border-color: var(--on-rev); min-height: 44px; }
-.dock .btn:hover { background: rgb(255 255 255 / .14); } .dock .btn:disabled { color: var(--on-rev); border-style: dashed; background: transparent; }
+.dock .btn:hover { background: rgb(255 255 255 / .14); }
 .dock .btn.solid { background: var(--on-rev); color: var(--rev-bar); }
 .dock .btn.solid:hover { background: rgb(255 255 255 / .88); box-shadow: none; }
+.dock .btn:disabled, .dock .btn.solid:disabled { color: var(--on-rev); border-style: dashed; background: transparent; }
 .dock .link { min-height: 26px; }
 .dock .tickbox { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; font-size: var(--t-s); font-weight: 600; cursor: pointer; } .dock .tickbox input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--on-rev); }
 .dock p.fit { display: flex; align-items: center; gap: 7px; font-weight: 700; }

@@ -9,7 +9,7 @@ export const CALM = 2500;
 
 // In Unraid a server is found on the Docker page. Elsewhere there is only Docker itself.
 export const place = () => page.host === "docker" ? "Docker" : "Unraid";
-export const dockerPage = () => page.host === "docker" ? "Docker" : "Unraid's Docker page";
+export const dockerPage = () => page.host === "docker" ? "in Docker" : "on Unraid's Docker page";
 
 export const timeOf = (seconds) => new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 export const matchMinutes = (server) => Math.max(0, Math.floor((serverTime() / 1000 - server.now.since) / 60));

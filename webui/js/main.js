@@ -25,7 +25,7 @@ const TABS = { maps: "Maps", mods: "Mods", rules: "Match rules" };
 
 // ---------- drawing ----------
 
-let listsAreRead = false;
+let listsAreRead = false, listsFailed = false;
 function render() {
   if (page.signedOut) {
     showGate();
@@ -75,7 +75,7 @@ function render() {
 
 // Before the very first answer. Said only when it takes long enough to wonder.
 function showWaiting() {
-  byId("waiting").hidden = !page.lost;
+  byId("waiting").hidden = !page.lost && !listsFailed;
 }
 
 function renderTabs() {
@@ -215,15 +215,27 @@ function hangWall() {
   requestAnimationFrame(() => setTimeout(() => buildWall(pick, mapOf(map, combatRule).size)));
 }
 
-// The servers are asked for while the lists are on their way. Without maps/ every map is a sketch.
+// Without maps/ every map is a sketch. A list that got lost on the way is asked for again, because nothing can be shown without it.
+async function readLists() {
+  const none = (trouble) => {
+    if (trouble.code !== "not_found") throw trouble;
+    return null;
+  };
+  try {
+    const [catalog, sheets] = await Promise.all([file("/scenarios.json"), file("/maps/index.json").catch(none)]);
+    readCatalog(catalog);
+    readSheets(sheets);
+    listsAreRead = true;
+  } catch (e) {
+    listsFailed = true;
+    setTimeout(readLists, 2000);
+  }
+  render();
+}
+
+// The servers are asked for while the lists are on their way.
 build();
 hello();
 begin();
-Promise.all([file("/scenarios.json"), file("/maps/index.json").catch(() => null)]).then(([catalog, sheets]) => {
-  readCatalog(catalog);
-  readSheets(sheets);
-  listsAreRead = true;
-  render();
-}).catch(() => {
-  byId("waiting").hidden = false;
-});
+readLists();
+

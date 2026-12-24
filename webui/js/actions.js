@@ -119,10 +119,11 @@ export async function saveAnd(server, then) {
   if (name) draft.serverName = name;
   draft.serverName = draft.serverName.trim();
   Object.assign(server, { modSaid: null, showAll: false, wrongName: moved || server.wrongName });
-  const done = servers.save(server, then);
+  const done = servers.save(server, then === "start");
   focusStrip();
   const well = await done;
   hush(); // the bar goes away only now, with the server's answer
+  if (well && then === "restart") servers.restart(server);
   if (well && !then) say(servers.isUp(server) ? "Saved. Used at the next start." : "Saved.");
 }
 

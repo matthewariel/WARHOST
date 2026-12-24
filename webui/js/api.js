@@ -45,7 +45,7 @@ export const post = (address, body = {}, seconds = 35) =>
 
 // The page's own files.
 export async function file(address) {
-  const reply = await fetch(address);
-  if (!reply.ok) throw new Trouble(address + " is not there.", "not_found", reply.status);
+  const reply = await fetch(address, { signal: AbortSignal.timeout(20000) });
+  if (!reply.ok) throw new Trouble(address + " is not there.", reply.status === 404 ? "not_found" : "nonsense", reply.status);
   return reply.json();
 }

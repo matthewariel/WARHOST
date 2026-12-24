@@ -135,13 +135,13 @@ function renderShut(server) {
   const state = stateOf(server), box = byId("shut"), container = server.container || "its container", where = place();
   const title = (text) => h("h2", { id: "shut-title" }, text), steps = (...all) => h("ol", {}, all.map((text) => h("li", {}, h("span", {}, text))));
   const own = h("p", { class: "shut-link" }, h("a", { class: "btn", href: addressOf(server) }, "Open its own page"));
-  const open = page.host === "docker" ? "Open Docker on that machine." : "In Unraid, open the Docker page.", click = page.host === "docker" ? "Choose " : "Click ";
+  const inDocker = page.host === "docker", open = inDocker ? "Open Docker on that machine." : "In Unraid, open the Docker page.";
   const parts = {
     away: () => [title("This server is switched off in " + where), h("p", {}, "Every server is its own app in " + where + ". While this one is off, this page cannot start or change it. The setup is safe."),
-      steps(open, click + container + " and choose Start.", "Come back here. The Start button returns by itself."),
+      steps(open, inDocker ? "Start " + container + "." : "Click " + container + " and choose Start.", "Come back here. The Start button returns by itself."),
       h("p", { class: "shut-link calm" }, "Is it gone for good? ", h("button", { class: "link", type: "button", id: "forget", on: { click() { forget(server); } } }, "Take it off this page"))],
     older: () => [title("This server has an older WARHOST"), h("p", {}, "It runs on as always, but this page cannot talk to it. Update it once and it joins the others here."),
-      steps(open, click + container + " and update it.", "Come back here."), own],
+      steps(open, inDocker ? "Update " + container + "." : "Click " + container + " and update it.", "Come back here."), own],
     locked: () => [title("This server has a password of its own"), h("p", {}, "This page cannot open it with your sign-in. Give all your servers the same WebUI password, and one sign-in is good for all of them."), own],
     no_answer: () => [title("This server does not answer"), h("p", {}, "This page shows its settings as soon as it does.")],
     no_contact: () => [title("Nothing to show yet"), h("p", {}, "This page shows the server as soon as WARHOST answers.")],

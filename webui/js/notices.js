@@ -41,7 +41,7 @@ function cannotBeFound(server) {
 
 function silent(server) {
   return { key: "silent", bad: true, title: "The WARHOST of this server does not answer.",
-    body: () => h("p", {}, "Its game server may well be running. If this stays for more than a minute, restart " + (server.container || "its container") + " on " + dockerPage() + ".") };
+    body: () => h("p", {}, "Its game server may well be running. If this stays for more than a minute, restart " + (server.container || "its container") + " " + dockerPage() + ".") };
 }
 
 // One notice and one button for everything that waits for a restart.
