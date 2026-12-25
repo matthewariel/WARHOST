@@ -60,6 +60,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-24 One page for all servers, drawn by us: up to five servers, our own map drawings, five looks, and nothing saved over somebody else's changes.
 - 2026-12-24 What can wait for the last player does, and every mod is looked up when somebody looks: a restart can wait for an empty server; the lists carry the game build of each mod.
 - 2026-12-24 Icon and banner: our own drawings, a Hind over a sunset with server drawers, and an Apache for the NATO look.
+- 2026-12-24 The page works in the browsers of the last three years: tested in Chromium, Firefox, and WebKit; an older one gets a sentence.
 
 ## 2026-10-09 — Wrap Eugen's image
 
@@ -391,3 +392,9 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** The icon is a Mi-24 in front of a sunset whose lower half is a stack of servers: `icon.png` for Unraid and `webui/icons/default.svg` for the page. The page's Chart look has the same picture with an AH-64 (`webui/icons/chart.svg`). The README has a banner, `docs/images/banner.png`. All are WARHOST's own drawings, made from code. Nothing in them comes from the game.
 
 **Reason:** The maintainer picked them from several rounds of drafts. Unraid shows an icon at about 48 pixels, so the helicopters are simple shapes with a few strong details.
+
+## 2026-12-24 — The page works in the browsers of the last three years
+
+**Decision:** The page needs Safari 16.2, Firefox 121, Chrome 111, Edge 111, or a newer one. An older browser gets a sentence at the top of the page and no other help. Every push runs the page test in Chromium, Firefox, and WebKit, over plain http and not on `127.0.0.1` ([TESTING.md](TESTING.md#firefox-safari-and-newer-or-older-browsers)).
+
+**Reason:** `color-mix()` and `:has()` set these versions, and rewriting the stylesheet without them would help almost nobody. Most phones that open the page are iPhones or Android, and until now only Chromium was tested, on an address where a browser allows more than in a home network.

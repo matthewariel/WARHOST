@@ -24,7 +24,7 @@ body {
 h1, h2, h3, h4, p, ul, ol, dl, dd, dt, fieldset, legend { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
 button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
-button, a, label, summary, select, input { touch-action: manipulation; } /* two quick taps on "+" are two steps, and never a zoom */
+button, a, label, summary, select, input:not([type="range"]) { touch-action: manipulation; } /* two quick taps on "+" are two steps, and never a zoom */
 button { cursor: pointer; background: none; border: 0; padding: 0; text-align: inherit; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

@@ -1548,7 +1548,7 @@ groups.engines = async ({ own, machine, ok }) => {
   // What a browser older than the ones in docs/TESTING.md says about itself.
   for (const [who, missing] of [["Firefox 120", ":has("], ["Safari 16.1", "color-mix("]]) {
     const old = await open(host, "phone", { ...gate, before: (lacks) => { const ask = CSS.supports.bind(CSS); CSS.supports = (...words) => !words.join().includes(lacks) && ask(...words); }, with: missing });
-    ok(`${who}: a sentence says that it is too old, and which one to get`, /too old for this page[\s\S]*Safari 16.2, Firefox 121, Chrome 111/.test(await text(old, "#too-old")));
+    ok(`${who}: a sentence says that it is too old, and which one to get`, await old.locator("#too-old").isVisible() && /too old for this page[\s\S]*Safari 16.2, Firefox 121, Chrome 111/.test(await text(old, "#too-old")));
     await close(old);
   }
 
@@ -1576,12 +1576,17 @@ groups.engines = async ({ own, machine, ok }) => {
   await click(page, "#tab-rules");
   await click(page, "[name=r-setup][value=pve]");
   await click(page, "#add-deck");
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.evaluate(() => { for (const kind of ["click", "mousedown", "mouseup"]) addEventListener(kind, (e) => { if (!e.target.closest("button, a, label, input, select")) e.stopImmediatePropagation(); }, true); }); // as on an iPhone
+  await page.click("#look-open");
+  await tap(page, "phone", await middle(page, "#wh-count"));
+  ok("a tap beside the Appearance panel closes it, also on an iPhone, which sends no click from there", await page.locator("#look").waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false));
   const fields = await page.evaluate(() => [...document.querySelectorAll("input:not([type=radio]):not([type=checkbox]):not([type=range]), select, textarea")].map((el) => [el.id || el.className || el.tagName, parseFloat(getComputedStyle(el).fontSize)]));
   ok("no field has letters below 16 px, because an iPhone zooms into those", fields.length > 9 && fields.every(([, size]) => size >= 16), JSON.stringify(fields));
   const zooms = [];
   for (const tab of ["maps", "mods", "rules"]) {
     await click(page, "#tab-" + tab);
-    zooms.push(...await page.evaluate(() => [...document.querySelectorAll("button, a, label, summary, select, input")].filter((el) => getComputedStyle(el).touchAction !== "manipulation").map((el) => el.id || el.className || el.tagName)));
+    zooms.push(...await page.evaluate(() => [...document.querySelectorAll("button, a, label, summary, select, input:not([type=range])")].filter((el) => getComputedStyle(el).touchAction !== "manipulation").map((el) => el.id || el.className || el.tagName)));
   }
   ok("two quick taps on a control never zoom the page", !zooms.length, [...new Set(zooms)].join());
   await close(page);

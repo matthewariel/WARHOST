@@ -7,7 +7,7 @@
 #
 #   PAGE_BROWSER=firefox                  or webkit, the engine of Safari. chromium when it is not set
 #   PAGE_NEWEST=1                         the newest Playwright and its browsers instead of the pinned ones
-#   PAGE_VERSION=1.41.0                   any other Playwright, to look for a fault in an older browser
+#   PAGE_VERSION=1.41.0                   another Playwright from 1.41 on, to look for a fault in an older browser
 #
 # Playwright's WebKit runs only on Debian, Ubuntu, and macOS. Elsewhere it runs in Playwright's own container, and so does every
 # browser of PAGE_VERSION. That needs Docker.
@@ -15,7 +15,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-WHAT=${1:-flows}
+[ $# -gt 0 ] || set -- flows
 BROWSER=${PAGE_BROWSER:-chromium}
 VERSION=${PAGE_VERSION:-}
 TESTS="${ROOT}/tests/ui"
@@ -45,15 +45,16 @@ runs_here() {
 }
 
 if runs_here; then
-  set -- "$BROWSER"
-  if [ "$BROWSER" = chromium ]; then set -- --only-shell "$@"; fi
-  if [ "${GITHUB_ACTIONS:-}" = true ]; then set -- --with-deps "$@"; fi # the system's libraries, which needs sudo
+  options=
+  if [ "$BROWSER" = chromium ]; then options=--only-shell; fi
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then options="$options --with-deps"; fi # the system's libraries, which needs sudo
   # Does nothing when the browser is there already.
-  if ! said=$("${FOLDER}/node_modules/.bin/playwright" install "$@" 2>&1); then
+  # shellcheck disable=SC2086
+  if ! said=$("${FOLDER}/node_modules/.bin/playwright" install $options "$BROWSER" 2>&1); then
     printf '%s\n' "$said" >&2
     exit 2
   fi
-  exec node "${TESTS}/page_test.mjs" "$WHAT"
+  exec node "${TESTS}/page_test.mjs" "$@"
 fi
 
 # The browser in the container, the checks and the made-up servers out here.
@@ -67,4 +68,4 @@ serve() {
     node /tests/node_modules/playwright/cli.js run-server --host 127.0.0.1 --port "$port" > /dev/null
 }
 serve -noble || serve "" || exit 2 # the old ones are not built on Ubuntu 24.04
-PAGE_SERVER="ws://127.0.0.1:${port}/" node "${TESTS}/page_test.mjs" "$WHAT"
+PAGE_SERVER="ws://127.0.0.1:${port}/" node "${TESTS}/page_test.mjs" "$@"

@@ -13,6 +13,7 @@ if (!["chromium", "firefox", "webkit"].includes(name)) throw new Error(`PAGE_BRO
 
 export const isChromium = name === "chromium";
 const isWebkit = name === "webkit";
+const isOld = Boolean(process.env.PAGE_VERSION); // an old Playwright cannot wait for anything where a page forbids eval()
 
 export async function launch() {
   const where = process.env.PAGE_SERVER, kind = playwright[name];
@@ -27,7 +28,7 @@ export async function launch() {
   }
 }
 
-const IPHONE = playwright.devices["iPhone 14"], IPAD = playwright.devices["iPad (gen 7)"];
+const IPHONE = playwright.devices["iPhone 13"], IPAD = playwright.devices["iPad (gen 7)"];
 // Safari leaves less room for a page on an iPhone than the screen has, and shows three pixels for one. Everybody else gets the sizes of an Android phone.
 export const SCREENS = { desk: [1440, 900], laptop: [1366, 768], tablet: [1024, 768], upright: [820, 1180],
   phone: isWebkit ? [IPHONE.viewport.width, IPHONE.viewport.height] : [390, 844] };
@@ -37,7 +38,7 @@ export const isTouch = (screen) => ["phone", "upright"].includes(screen);
 export function deviceFor(screen) {
   const [width, height] = SCREENS[screen], viewport = { width, height };
   // Without this a browser in a container tells the time of the container.
-  const here = { viewport, timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  const here = { viewport, timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone, bypassCSP: isOld };
   if (!isTouch(screen)) return here;
   if (isWebkit) {
     const { userAgent, deviceScaleFactor } = screen === "phone" ? IPHONE : IPAD;

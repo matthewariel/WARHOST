@@ -54,7 +54,8 @@ export function buildAppearance(listener) {
   byId("look-pal").append(...LOOKS.map(([id, name, text]) => h("label", { class: "pal" },
     h("input", { type: "radio", name: "look-pal", value: id, on: { change() { apply({ palette: id }); } } }), swatch(id), h("span", {}, h("b", {}, name), h("small", {}, text)), glyph("g-tick"))));
   byId("look-open").addEventListener("click", () => toggle(!isPanelOpen()));
-  document.addEventListener("click", (e) => { if (isPanelOpen() && !e.target.closest("#look, #look-open")) toggle(false); });
+  // An iPhone sends no click from a place where nothing can be pressed.
+  document.addEventListener("pointerdown", (e) => { if (isPanelOpen() && !e.target.closest("#look, #look-open")) toggle(false); });
   byId("look").addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     e.stopPropagation();

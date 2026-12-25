@@ -78,8 +78,8 @@ PAGE_BROWSER=webkit PAGE_NEWEST=1 sh scripts/check_page.sh   # what people use i
 PAGE_BROWSER=firefox PAGE_VERSION=1.41.0 sh scripts/check_page.sh   # an old one
 ```
 
-- WebKit is the engine of Safari and of every browser on an iPhone. Here it pretends to be an iPhone 14 and an iPad. Playwright's WebKit runs on Debian, Ubuntu, and macOS. On any other Linux the script runs it in Playwright's own container with 4 CPUs and the host's network, and removes the container afterwards.
-- `PAGE_NEWEST=1` takes the newest Playwright and its browsers, `PAGE_VERSION` any other, whose browser always runs in the container. Both go into `build/`. The pinned version stays as it is.
+- WebKit is the engine of Safari and of every browser on an iPhone. Here it pretends to be an iPhone 13 and an iPad. Playwright's WebKit runs on Debian, Ubuntu, and macOS. On any other Linux the script runs it in Playwright's own container with 4 CPUs and the host's network, and removes the container afterwards.
+- `PAGE_NEWEST=1` takes the newest Playwright and its browsers, `PAGE_VERSION` any other from 1.41 on, whose browser always runs in the container. Both go into `build/`. The pinned version stays as it is.
 - GitHub runs all three, each in a job of its own, and only Chromium with the ten looks.
 - Only Chromium can swipe, measure the CPU time of scrolling, and pretend to have a camera in its screen, so these three are not checked in the others. `tests/ui/browsers.mjs` holds what else differs.
 - The tests open the page at this machine's own address and not at `127.0.0.1`. Over plain http in a home network a browser keeps some functions from a page, such as the clipboard, and on `127.0.0.1` it does not.
