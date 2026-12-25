@@ -215,7 +215,9 @@ class Visitor {
   async prepare(scene) {
     if (scene.prepare) await scene.prepare(this.page, this.host);
     await this.page.evaluate(async (top) => {
-      (await import(location.origin + "/js/actions.js")).unhush(); // what a script pressed is no double tap
+      // What came before is no double tap: neither a press of a script, nor one on the control before this.
+      (await import(location.origin + "/js/actions.js")).unhush();
+      for (const server of (await import(location.origin + "/js/servers.js")).servers) server.pressedAt = 0;
       scrollTo({ top, behavior: "instant" });
       await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
     }, scene.down || 0);
