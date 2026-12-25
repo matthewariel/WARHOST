@@ -1,9 +1,11 @@
 #!/bin/sh
-# Drives the page in a real browser against made-up servers. No game server, about five minutes.
+# Drives the page in a real browser against made-up servers. No game server, about six minutes.
 #
-#   sh scripts/check_page.sh              everything but the ten looks
+#   sh scripts/check_page.sh              everything but the ten looks, and in Chromium the comparison with the approved pictures
 #   sh scripts/check_page.sh all          the ten looks too
 #   sh scripts/check_page.sh save,rules   some groups, see tests/ui/page_test.mjs
+#   sh scripts/check_page.sh pictures     only the pictures, see tests/ui/pictures.mjs. Always in the pinned Chromium
+#   sh scripts/check_page.sh pictures --approve    the page is meant to look as it does now
 #   sh scripts/check_page.sh walker --minutes 20   the clumsy visitor alone, with new walks for that long. Always in Chromium
 #
 #   PAGE_BROWSER=firefox                  or webkit, the engine of Safari. chromium when it is not set
@@ -27,7 +29,10 @@ VERSION=${PAGE_VERSION:-}
 TESTS="${ROOT}/tests/ui"
 FOLDER=$TESTS
 
-if [ ! -d "${TESTS}/node_modules/playwright" ]; then
+# These two only know Chromium.
+case "$1 ${2:-}" in pictures* | walker\ --*) BROWSER=chromium ;; esac
+
+if [ ! -d "${TESTS}/node_modules/playwright" ] || [ ! -d "${TESTS}/node_modules/pngjs" ]; then
   npm ci --prefix "$TESTS" --ignore-scripts --no-audit --no-fund || exit 2
 fi
 if [ "${PAGE_NEWEST:-}" = 1 ]; then
@@ -60,7 +65,17 @@ if runs_here; then
     printf '%s\n' "$said" >&2
     exit 2
   fi
-  exec node "${TESTS}/page_test.mjs" "$@"
+  case "$1 ${2:-}" in
+    pictures*) shift; exec node "${TESTS}/pictures.mjs" "$@" ;;
+    walker\ --*) shift; exec node "${TESTS}/walker.mjs" "$@" ;;
+  esac
+  failed=0
+  node "${TESTS}/page_test.mjs" "$@" || failed=1
+  # Another browser, or another version of this one, draws letters a little differently.
+  if [ "$BROWSER" = chromium ] && [ "$FOLDER" = "$TESTS" ]; then
+    case "$1" in all | flows) node "${TESTS}/pictures.mjs" || failed=1 ;; esac
+  fi
+  exit "$failed"
 fi
 
 # The browser in the container, the checks and the made-up servers out here.

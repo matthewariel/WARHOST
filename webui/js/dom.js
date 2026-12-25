@@ -69,5 +69,5 @@ export async function copyText(text) {
   return done;
 }
 
-export const phone = matchMedia("(max-width: 860px)");
+export const phone = matchMedia("(max-width: 53.75em)");
 export const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");

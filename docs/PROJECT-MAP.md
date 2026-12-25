@@ -48,6 +48,7 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `tests/control_client.py` | Asks PID 1 what the page asks, for the tests and by hand |
 | `scripts/check_page.sh`, `tests/ui/page_test.mjs` | The page in a real browser against made-up servers, with `browsers.mjs` (Chromium, Firefox, or WebKit), `machine.mjs` (those servers) and `measure.mjs` (contrast and size) |
 | `tests/ui/controls.mjs`, `tests/ui/walker.mjs` | Every control in every state, and a clumsy visitor who clicks around at random. `promises.mjs` says what each control does, `press.mjs` finds and uses them |
+| `tests/ui/pictures.mjs`, `tests/ui/approved/` | What the page looks like, against approved pictures. `views.mjs` has the views, `raster.mjs` compares |
 | `scripts/lab.sh`, `tests/lab/` | The test lab. `run.py` picks and reports, `rig.py` has the containers, `checks/` the checks, `page.py` the page's addresses, `parts.py` the four shares, `prove.py` the planted bugs, `fakes/` Steam and the game server |
 | `tests/ui/flows.mjs`, `page-object.mjs`, `hands.mjs` | The lab's browser flows, the page's elements, and the wheel, finger, and Tab key |
 | `demo/old/`, `demo/new/`, `scripts/build_demo.py` | The page without a server, for GitHub Pages: the page of v1.22, and example servers that answer today's page. The script puts them and `webui/` into one folder. Not in the image |
