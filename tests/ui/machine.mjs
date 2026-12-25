@@ -5,7 +5,7 @@ import readline from "node:readline";
 
 const engine = path.join(import.meta.dirname, "..", "fake_engine.py");
 
-// { base, port, tell(wish), end() }. `wish` is one line for the fake engine, see its head.
+// { base, port, tell(wish), state(number), end() }. `wish` is one line for the fake engine, see its head.
 export async function machine({ port = 21400, states = ["lobby"], players = 2, password = "", step = 0.35 } = {}) {
   const args = ["-B", engine, "--port", port, "--servers", states.length, "--states", states.join(), "--players", players, "--step", step, ...(password ? ["--password", password] : [])];
   const isUp = () => fetch(`http://127.0.0.1:${port}/api/hello`).then((reply) => reply.ok, () => false);
@@ -30,6 +30,11 @@ export async function machine({ port = 21400, states = ["lobby"], players = 2, p
         const said = await line();
         if (said !== "done") throw new Error(`the fake engine says ${said} to ${JSON.stringify(wish)}`);
       }
+    },
+    // The whole state of one server, whatever its page says.
+    async state(number) {
+      child.stdin.write(JSON.stringify({ server: number, show: true }) + "\n");
+      return JSON.parse(await line());
     },
     async end() {
       if (child.exitCode !== null || child.signalCode) return;

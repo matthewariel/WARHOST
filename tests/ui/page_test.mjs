@@ -14,6 +14,8 @@ import { byFinger, byWheel, handTo, tabTo } from "./hands.mjs";
 import { machine as madeUp } from "./machine.mjs";
 import { ServerPage } from "./page-object.mjs";
 import { contrast, cutOff, tooSmall, tooWide } from "./measure.mjs";
+import { controls, parts as controlParts } from "./controls.mjs";
+import { SEEDS, walker } from "./walker.mjs";
 
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const asked = process.argv[2] || "all";
@@ -1477,10 +1479,15 @@ groups.later = async ({ own, machine, ok, part: screen }) => {
   await host.end();
 };
 
+// ---------- every control, in every state ----------
+
+groups.controls = (tools) => controls({ ...tools, open });
+groups.walker = (tools) => walker({ ...tools, browser });
+
 // ---------- run ----------
 
 // Groups that say everything once per screen, theme, or number of servers. Each of these runs on its own.
-const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"], later: ["desk", "phone"] };
+const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"], later: ["desk", "phone"], controls: controlParts, walker: SEEDS };
 const names = asked === "all" ? Object.keys(groups) : asked === "flows" ? Object.keys(groups).filter((name) => name !== "looks") : asked.split(",");
 for (const name of names) if (!groups[name]) throw new Error(`there is no group ${name}, only ${Object.keys(groups).join(", ")}`);
 const jobs = names.flatMap((name) => (PARTS[name] || [""]).map((part) => ({ name, part })));

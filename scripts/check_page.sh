@@ -1,5 +1,5 @@
 #!/bin/sh
-# Drives the page in a real browser against made-up servers. No Docker, no game server, about two minutes.
+# Drives the page in a real browser against made-up servers. No Docker, no game server, about five minutes.
 #
 #   sh scripts/check_page.sh              everything but the ten looks
 #   sh scripts/check_page.sh all          the ten looks too
