@@ -47,7 +47,7 @@ const close = (page) => page.context().close();
 const text = async (page, selector) => (await page.locator(selector).innerText()).replace(/\s+/g, " ").trim();
 const until = (page, selector, pattern, timeout = 12000) => page.waitForFunction(([where, source]) => {
   const el = document.querySelector(where);
-  return el && new RegExp(source).test(el.innerText.replace(/\s+/g, " "));
+  return el && new RegExp(source).test(el.innerText.replace(/\s+/g, " ").trim());
 }, [selector, pattern.source], { timeout }).then(() => true, () => false);
 // Waits only until it is there, not until it is in view. The tile of a second server comes a moment after the page.
 const click = (page, selector) => page.locator(selector).first().evaluate((el) => el.click());
@@ -290,14 +290,19 @@ groups.start = async ({ own, machine, ok, part: screen }) => {
   const host = await machine({ states: ["lobby", "stopped", "stopped", "stopped", "ai"], step: 2.5 }), page = await open(host, screen), named = (what) => `${screen}: ${what}`;
   const foot = (n) => text(page, `#ts-${own + n}`), go = (n) => text(page, `#go-${own + n}`);
   ok(named("a stopped server says so and offers Start"), /^Stopped/.test(await foot(1)) && await go(1) === "Start");
+  // The page itself writes down what its tile says, because nobody out here looks often enough on a busy machine.
+  await page.evaluate((id) => {
+    const tile = document.getElementById(id), note = () => {
+      const now = tile.innerText.replace(/\s+/g, " ").trim();
+      if (now !== window.steps.at(-1)) window.steps.push(now);
+    };
+    window.steps = [];
+    new MutationObserver(note).observe(tile, { childList: true, subtree: true, characterData: true });
+  }, `ts-${own + 1}`);
   await page.click(`#go-${own + 1}`, { clickCount: 2, delay: 20 });
   ok(named("Start works without opening the server first, asks nothing, and a double tap does not stop it"), /^Starting/.test(await foot(1)) && await text(page, "#srv-name") === "Quick 2v2 | Jungle Law" && await page.locator("#ask").isHidden());
-  const steps = [];
-  for (const began = Date.now(); Date.now() - began < 16000 && !/^In lobby/.test(steps.at(-1));) {
-    const now = await foot(1);
-    if (now !== steps.at(-1)) steps.push(now);
-    await wait(80);
-  }
+  await until(page, `#ts-${own + 1}`, /^In lobby/, 30000);
+  const steps = await page.evaluate(() => window.steps);
   ok(named("the steps are said in words, and then it is in the lobby"), steps.some((step) => /Checking mods/.test(step)) && steps.some((step) => /Opening the lobby/.test(step)) && /In lobby.*0 of 4/.test(steps.at(-1)), steps.join(" > "));
   await calm(page);
   await wait(600);
