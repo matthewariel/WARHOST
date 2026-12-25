@@ -21,7 +21,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 
 # What an owner would suffer, [browser and] group, [(file, old text, new text)]
 FAULTS = [
-    ("Stop on a tile stops the server on show, not the one of the tile", "start",
+    ("Stop on a tile stops the server on show, not the one of the tile", "controls",
      [("webui/js/servers.js", 'const send = (server, name, body) => post("/api/s/" + server.port', 'const send = (server, name, body) => post("/api/s/" + (name === "stop" ? page.current : server).port')]),
     ("the button for the large map does nothing", "controls",
      [("webui/js/plate.js", '  byId("enlarge").addEventListener("click", openLarge);\n', '')]),
@@ -37,8 +37,10 @@ FAULTS = [
      [("webui/index.html", '<span id="wh-version">', '<button type="button" id="brand-new">New</button><span id="wh-version">')]),
     ("the right arrow jumps over a map", "keyboard",
      [("webui/js/wall.js", 'ArrowRight: () => at + 1', 'ArrowRight: () => at + 2')]),
-    ("a server that is busy takes a second command", "walker",
-     [("webui/js/servers.js", 'if (server.doing && !(server.doing === "restart" && what === "stop")) return false;', '')]),
+    ("the question takes an answer while a save is on its way, and nothing happens", "trouble",
+     [("webui/js/question.js", 'disabled: Boolean(off), ', '')]),
+    ("Undo takes the changes of the other servers too", "walker",
+     [("webui/js/servers.js", 'export function undo(server) {\n', 'export function undo(server) {\n  for (const one of servers) if (one.base) one.draft = copyOf(one.base);\n')]),
     ("a slow WARHOST is called silent", "early",
      [("webui/js/servers.js", ' || tile.state === "no_answer")) return;', ')) return;')]),
     ("zones have the colour of the other side", "wall",

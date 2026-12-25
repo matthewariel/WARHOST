@@ -61,8 +61,9 @@ const typed = (control) => control.type === "search" ? "jungle" : control.type =
   : /^code-/.test(control.id) ? "FBKxYRAHgqTQxNpEXicHUE" : "Typed by a person";
 
 // Uses the control once. `how` is mouse, finger, or keys. Throws when a person could not reach it: hidden, covered, or gone.
-// Returns what was typed or chosen, if anything.
-export async function use(page, control, how, { odd, timeout = 5000, twice = false } = {}) {
+// Returns what was typed or chosen, if anything. The limit is long because WebKit without a graphics card draws the page for up to three
+// seconds after a jump to the top, and on a busy machine for longer.
+export async function use(page, control, how, { odd, timeout = 20000, twice = false } = {}) {
   const el = (await page.evaluateHandle((key) => window.watched.find(key), control.key)).asElement();
   if (!el) throw new Error("it is not there any more");
   const aim = (await el.evaluateHandle((one) => window.watched.aimOf(one))).asElement();

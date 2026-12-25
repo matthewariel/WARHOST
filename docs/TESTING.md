@@ -98,7 +98,7 @@ The group `controls` brings the page into every state it can be in, with a mouse
 
 ### Would they notice?
 
-`python3 tests/ui/prove.py` breaks a copy of the page in 46 ways that happen in ordinary changes, one after the other, and expects red. `--only "save bar"` takes those with these words in their name. Run it after a rewrite of the page or of its tests.
+`python3 tests/ui/prove.py` breaks a copy of the page in 47 ways that happen in ordinary changes, one after the other, and expects red. `--only "save bar"` takes those with these words in their name. Run it after a rewrite of the page or of its tests.
 
 ### A clumsy visitor
 

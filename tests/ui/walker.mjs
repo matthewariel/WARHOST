@@ -17,7 +17,7 @@ const SCREENS = { desk: [1440, 900], laptop: [1366, 768], tablet: [1024, 768], n
 const STATES = ["lobby", "match", "stopped", "failed", "crashed", "ai", "eugen", "starting"];
 const ODD = ["", "   ", "x".repeat(70), "[EU] 3v3 | \"Friday\" & <b>co</b>", "🙂🙂🙂", "шестеро друзей", "مرحبا بالعالم", "0", "-5", "1e9", "20", "3.7", "jungle", "zzzz", "AAAAAAAAAAAA", "Airport 10v10"];
 const KEYS = ["Escape", "Escape", "Enter", "Tab", "Tab", "ArrowDown", "ArrowRight", "ArrowLeft", "End", "Space"];
-const RECOVERS_WITHIN = 25000; // the page itself waits up to nine seconds for an answer, and looks again every two
+const RECOVERS_WITHIN = 45000; // a save whose answer never comes is given up after 30 seconds, see SECONDS in webui/control.py
 
 // The same numbers for the same seed.
 function numbers(seed) {
@@ -103,7 +103,7 @@ const COMMANDS = /^(go-\d+|go-big|restart|restart-plain|stop-now|stop-now-s|stop
 // What a seed decides before the first step.
 function kindOf(seed) {
   const random = numbers(seed * 7919), touch = random() < 0.5;
-  return { touch, screen: touch ? "phone" : "desk", password: random() < 0.34 ? "secret" : "", states: ["lobby", ...Array.from({ length: Math.floor(random() * 3) + 1 }, () => STATES[Math.floor(random() * 4)])] };
+  return { touch, screen: touch ? "phone" : "desk", password: random() < 0.34 ? "secret" : "", states: ["lobby", ...Array.from({ length: Math.floor(random() * 3) + 1 }, () => STATES[Math.floor(random() * 4)])], opening: random() < 0.5 ? ["a map", "#srv-@1", "a map"] : [] };
 }
 
 class Walk {
@@ -142,12 +142,16 @@ class Walk {
   async decide() {
     const [kind, which, more, last] = [this.random(), this.random(), this.random(), this.random()], among = (all, number = which) => all[Math.floor(number * all.length)];
     const server = Math.floor(which * this.kind.states.length), pause = more < 0.6 ? 0 : Math.round(more * 500);
+    // With unsaved changes on two servers a page mixes things up most easily, and chance alone hardly ever gets there.
+    const first = this.kind.opening[this.steps.length];
+    if (first === "a map") return ["press", among((await this.page.evaluate(() => window.watched.list("#wall"))).filter(({ map, off }) => map && !off).map(({ key }) => key))];
+    if (first) return ["press", first];
     if (this.isTroubled && last < 0.3) return ["calm"];
     if (kind < 0.52) {
       const controls = (await this.page.evaluate(() => window.watched.list()).catch(() => [])).filter((control) => !control.off);
       if (!controls.length) return ["wait", 300];
       // Most presses go to the few buttons that matter, or the 230 maps would get nearly all of them.
-      const main = controls.filter(({ map, inside, name }) => !map && !/^(rule|mod)$/.test(inside) && !/^(f-|look-)/.test(name)), orders = controls.filter(({ id }) => COMMANDS.test(id));
+      const main = controls.filter(({ map, inside, name }) => !map && !/^(rule|mod)$/.test(inside) && !/^(f-|look-)/.test(name)), orders = controls.filter(({ id }) => COMMANDS.test(id) || id === "dock-undo");
       const control = among([orders, main, controls].find((some, i) => some.length && more < [this.isTroubled ? 0.6 : 0.35, 0.75, 1][i])), key = this.unport(control.key);
       if (/^(text|search|password|number)$/.test(control.type)) return ["type", key, control.type === "password" && last < 0.6 ? "secret" : among(ODD, last)];
       if (control.tag === "select") return ["choose", key, last];
@@ -179,6 +183,8 @@ class Walk {
         if (!el) return null;
         const aim = window.watched.aimOf(el);
         aim.scrollIntoView({ block: "nearest", behavior: "instant" });
+        // The servers stick above the top edge once he is far down, and no scrolling to them brings them back. So he goes up first.
+        if (aim.getBoundingClientRect().bottom <= 0) scrollTo({ top: 0, behavior: "instant" });
         if (isKey) el.focus();
         const box = aim.getBoundingClientRect(), bottom = Math.min(box.bottom, innerHeight), top = Math.max(box.top, 0);
         return el.localName === "dialog" ? [3, 3] : [box.x + box.width / 2, (top + bottom) / 2];
