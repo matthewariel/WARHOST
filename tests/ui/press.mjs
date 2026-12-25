@@ -45,10 +45,16 @@ export function watchFromTheStart() {
       max: el.max || "", readOnly: Boolean(el.readOnly), group: group ? group.getAttribute("aria-label") || "" : "", tile: +(el.closest(".tile")?.querySelector(".t-open").id.slice(4) || 0), inside: field ? field.className.split(" ")[0] : "", mod: el.closest(".mod")?.querySelector("[role=switch]").id.slice(4) || "",
       pane: el.closest("[role=tabpanel]")?.id || "", born: born.get(el) || [] };
   };
-  window.watched = { list: () => all().map(([key, el]) => about(key, el)), find: (key) => all().find(([one]) => one === key)?.[1] || null, aimOf };
+  // Everything a screen reader was told, because one sentence can follow another at once.
+  const heard = [];
+  addEventListener("DOMContentLoaded", () => {
+    const live = document.getElementById("live");
+    if (live) new MutationObserver(() => { if (live.textContent) heard.push(live.textContent); }).observe(live, { childList: true });
+  });
+  window.watched = { heard, list: (within) => all().filter(([, el]) => !within || el.closest(within)).map(([key, el]) => about(key, el)), find: (key) => all().find(([one]) => one === key)?.[1] || null, aimOf };
 }
 
-export const list = (page) => page.evaluate(() => window.watched.list());
+export const list = (page, within = "") => page.evaluate((where) => window.watched.list(where), within);
 
 // What gets typed where. `odd` replaces it.
 const typed = (control) => control.type === "search" ? "jungle" : control.type === "password" ? "secret" : control.type === "number" ? String(+control.value === 3 ? 2 : 3)

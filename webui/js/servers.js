@@ -101,9 +101,10 @@ function takeTile(server, tile, askedAt) {
   if (tile.game_port != null) server.gamePort = tile.game_port;
   if (tile.container) server.container = tile.container;
   if (askedAt < server.changedAt) return;
-  // Only the open server is asked for its full state, and that counts for more than a tile, which can be some seconds old.
+  // Only the open server is asked for its full state, and that counts for more than a tile, which can be some seconds old. A tile also
+  // gives up sooner: a WARHOST that takes three seconds is slow, and not silent.
   if (server !== page.current) server.silentSince = 0;
-  else if (server.stateAskedAt && askedAt - server.stateAskedAt < 3 * EVERY && isPlain(tile.state)) return;
+  else if (server.stateAskedAt && askedAt - server.stateAskedAt < 3 * EVERY && (isPlain(tile.state) || tile.state === "no_answer")) return;
   server.now = Object.fromEntries(LIVE.map((name) => [name, tile[name]]));
   if (tile.lobby && tile.lobby.map) server.shown = settingsFrom(tile.lobby);
 }

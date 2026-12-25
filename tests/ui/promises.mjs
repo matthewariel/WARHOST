@@ -15,7 +15,7 @@ export function look() {
     heading: words(by("srv-name")), states: Object.fromEntries([...document.querySelectorAll(".tile")].map((tile) => [tile.querySelector(".t-open").id.slice(4), words(tile.querySelector(".t-state"))])),
     state: words(by("srv-state")) + " " + words(by("srv-state-sub")), names: Object.fromEntries([...document.querySelectorAll(".tile")].map((tile) => [tile.querySelector(".t-open").id.slice(4), tile.querySelector(".t-name b").textContent])),
     ask: words(by("ask")), askKind: words(by("ask-now")), panel: seen(by("look")), large: by("large")?.open ? words(by("large")) : "", dock: words(by("dock")), list: Boolean(document.querySelector("#dock .all")),
-    conflict: Boolean(by("dock-mine")), slips: words(by("slips")), memos: words(by("plate-memos")), said: by("live")?.textContent, gate: seen(by("gate")), wrong: words(by("pw-err")),
+    conflict: Boolean(by("dock-mine")), slips: words(by("slips")), memos: words(by("plate-memos")), said: window.watched.heard.join(" "), gate: seen(by("gate")), wrong: words(by("pw-err")),
     sheet: words(by("plate-name")) + ", " + words(by("plate-meta")), zones: document.querySelectorAll("#plate-map .z-line").length, largeZones: document.querySelectorAll("#large .z-line").length,
     facts: seen(by("facts")), top: Math.round(scrollY), notice: Boolean(by("slips")?.firstElementChild) && inView(by("slips").firstElementChild), focus: focused === document.body ? "" : focused.id || focused.dataset.id || focused.getAttribute("aria-label") || focused.localName,
     look: { palette: root.dataset.palette, light: root.dataset.light || "device", theme: root.dataset.theme },
@@ -109,7 +109,7 @@ export const PROMISES = {
   pw: () => only((now, used) => now.fields.pw === used),
 
   // Tiles and strip
-  srv: (control, scene, before) => only((now) => now.open === control.port && now.heading === before.names[control.port] && /^Showing /.test(now.said)),
+  srv: (control, scene, before) => only((now) => now.open === control.port && now.heading === before.names[control.port] && /Showing /.test(now.said)),
   go: byWords, "go-big": byWords, restart: byWords, "stop-now": byWords, "stop-now-s": byWords, "stop-trying": byWords, "restart-plain": byWords,
   "link on a tile": (control, scene) => only((now) => now.at.startsWith(scene.addressOf(control.port))),
   "link to its own page": (control, scene, before) => only((now) => now.at.startsWith(scene.addressOf(before.open)) && !now.heading),

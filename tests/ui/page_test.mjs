@@ -194,6 +194,32 @@ groups.sizes = async ({ own, machine, ok, part: count }) => {
   await host.end();
 };
 
+// ---------- answers that are not there yet ----------
+
+groups.early = async ({ machine, ok }) => {
+  const host = await machine(), page = await open(host, "phone", { ready: "body:not(:has(#gate:not([hidden])))" }), wrong = [];
+  page.on("pageerror", (error) => wrong.push(error.message));
+  await page.route("**/api/servers", (route) => route.abort());
+  await page.reload();
+  for (const isOpen of [true, false, true, false]) {
+    await page.click("#look-open");
+    await page.waitForSelector("#look", { state: isOpen ? "visible" : "hidden" });
+  }
+  await page.unroute("**/api/servers");
+  await isRead(page);
+  ok("Appearance opens and closes before any server has answered, and the page goes on", !wrong.length && new URL(page.url()).hash === `#${host.port}/maps`, wrong.join("; ") || page.url());
+  await page.route("**/api/servers", async (route) => {
+    const reply = await route.fetch(), answer = await reply.json();
+    answer.servers[0].state = "no_answer";
+    await route.fulfill({ response: reply, json: answer });
+  });
+  await click(page, "#go-big");
+  for (let look = 0; look < 2; look += 1) await page.waitForResponse("**/api/servers");
+  await page.waitForTimeout(100);
+  ok("a WARHOST that answers slowly is not called silent, and an open question stays", await page.locator("#ask-no").isVisible() && /In lobby/.test(await text(page, "#srv-state")), await text(page, "#strip"));
+  await close(page);
+};
+
 // ---------- what has to fit on the first screen ----------
 
 groups.layout = async ({ own, machine, ok }) => {

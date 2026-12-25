@@ -7,14 +7,15 @@ import { list, use, watchFromTheStart } from "./press.mjs";
 import { LEFT_ALONE, PROMISES, look, nameOf } from "./promises.mjs";
 
 const webui = path.join(import.meta.dirname, "..", "..", "webui");
-const HESSE = "_2x2_Hesse_2vs2_CONQ", AIRPORT = "_3x3_Airport_3vs3_CONQ", PADDY = "RDPort_PaddyField_2v2_CONQ", RAMSTEIN = "_2x2_Ramstein_Conquest";
+const HESSE = "_2x2_Hesse_2vs2_CONQ", AIRPORT = "_3x3_Airport_3vs3_CONQ", PADDY = "RDPort_PaddyField_2v2_CONQ";
 const RED_DRAGON = "3811913066", RAMSTEIN_MOD = "3705706772", UNKNOWN = "3999999999";
 const TABS = ["maps", "mods", "rules"];
 
 // ---------- the scenes ----------
 // tell: what the made-up servers are told, on top of REST. `server` is 0 when it is left out.
-// open: the server on show. down: how far down the page is. how: with a mouse, a finger or keys, all by default without the keys. prepare: what somebody did before, by script.
-// tabs: all three by default. all: every single control, not one of each kind. within: only these. wants: what a save has to carry.
+// open: the server on show. down: how far down the page is. prepare: what somebody did before, by script. wants: what a save has to carry.
+// how: mouse and finger by default. tabs: all three by default. all: every single control, not one of each kind. within: only these.
+// anew: load the page before each control. lost: the page has no contact.
 
 const REST = [{ server: 0, state: "lobby", players: 2 }, { server: 1, state: "match", players: 4 }, { server: 2, state: "stopped" }, { server: 3, state: "failed" }, { server: 4, state: "stopped" }];
 const click = async (page, selector) => {
@@ -242,7 +243,6 @@ class Visitor {
       if (page.current.port !== port) actions.openServer(servers.find((server) => server.port === port));
       by("tab-" + to).click();
       actions.unhush();
-      by("live").textContent = "";
       const began = performance.now();
       while (history.state && history.state.layer && performance.now() - began < 500) await new Promise((resolve) => { setTimeout(resolve, 5); });
     }, [tab, this.open]);
@@ -253,7 +253,7 @@ class Visitor {
       return;
     }
     const other = now.filter((part, i) => part !== this.start[i]);
-    if (other.length) throw new Error("not the same: " + other.join().slice(0, 200) + " | before: " + this.start.filter((part, i) => part !== now[i]).join().slice(0, 200));
+    if (other.length || now.length !== this.start.length) throw new Error("not the same: " + other.join().slice(0, 200) + " | before: " + this.start.filter((part, i) => part !== now[i]).join().slice(0, 200));
   }
 
   // Uses the control. Returns what is wrong with it, or "".
@@ -261,7 +261,7 @@ class Visitor {
     const { page } = this, name = nameOf(control), promise = PROMISES[name];
     if (!promise) return `nobody has said what "${name}" should do, see promises.mjs`;
     await page.evaluate((isLow) => {
-      document.getElementById("live").textContent = "";
+      window.watched.heard.length = 0;
       if (isLow) scrollTo({ top: 1500, behavior: "instant" }); // it leads up to the notices
     }, name === "to-slips");
     this.asked.length = this.trouble.length = 0;
@@ -289,7 +289,7 @@ class Visitor {
     const kind = this.how + asks.map(([, what, body]) => what + JSON.stringify(body)).join();
     if (asks.some(([port]) => port) && !agreed.has(kind)) {
       agreed.add(kind);
-      const [[port]] = asks, words = { lobby: /^In lobby/, match: /^In a match/, stopped: /^Stopped/ };
+      const [[port]] = asks, words = { lobby: /^(In lobby|Stops when)/, match: /^(In a match|Stops when)/, stopped: /^Stopped/ };
       const agrees = async () => {
         const { state } = await this.host.state(port - this.host.port);
         now = await this.look();
@@ -350,7 +350,7 @@ async function pickEvery() {
   return buttons.length < 100 ? ["the wall has only " + buttons.length + " maps"] : wrong;
 }
 
-async function play(visitor, scene, tabs, faults) {
+async function play(visitor, scene, tabs, faults, note) {
   const { page } = visitor, LAST = ["forget"]; // after this one the scene cannot come again
   let count = 0;
   const again = async (tab, isStale) => {
@@ -369,8 +369,14 @@ async function play(visitor, scene, tabs, faults) {
     isUntouched = true;
     isStale = false;
     const within = scene.within || (tab === tabs[0] ? "body" : "#table");
-    const inside = await page.evaluate((where) => window.watched.list().filter(({ key }) => window.watched.find(key).closest(where)).map(({ key }) => key), within);
-    const controls = choose((await list(page)).filter(({ key }) => inside.includes(key)), scene).sort((a, b) => LAST.includes(a.id) - LAST.includes(b.id));
+    const find = async () => choose(await list(page, within), scene).sort((a, b) => LAST.includes(a.id) - LAST.includes(b.id));
+    let controls = await find();
+    if (!controls.length && scene.within) { // on a busy machine the server can seem silent, and then a question goes away
+      const { state, slips } = await visitor.look();
+      note(`${scene.name}, ${tab}: prepared twice, because the page said ${state} ${slips}`);
+      await visitor.begin(scene, tab);
+      controls = await find();
+    }
     for (const control of controls) {
       if (!isUntouched) await again(tab, isStale);
       const wrong = await visitor.try(control, scene).catch((error) => error.message);
@@ -434,7 +440,8 @@ export async function controls({ machine, open, ok, note, part }) {
     const visitor = new Visitor(page, host, how);
     for (const one of mine) {
       const scene = { ...one, turn: all.indexOf(one), first: host.port, servers: options.states.length, stays: Boolean(setUp), password: options.password, packs: PACK_NAMES, addressOf: (port) => host.base.replace(/:\d+\/$/, `:${port}/`) }, began = Date.now(), before = [count, visitor.loads || 0];
-      count += await play(visitor, scene, scene.tabs || TABS, faults);
+      // On a phone the first scene has every setting of the three tabs. The others look only at what depends on the state.
+      count += await play(visitor, scene, scene.tabs || (how === "finger" && !scene.all ? ["maps"] : TABS), faults, note);
       scenes += 1;
       if (ONLY || process.env.CONTROLS_WHY) note(`${scene.name}: ${((Date.now() - began) / 1000).toFixed(1)} s, ${count - before[0]} controls, ${visitor.loads - before[1]} loads`);
     }

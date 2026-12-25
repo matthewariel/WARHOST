@@ -32,6 +32,14 @@ function numbers(seed) {
 
 // ---------- in the page ----------
 
+// Settings as { key of a change: its value as text }, for the page's own and for those a server has. A mod that is off is not in it.
+function valuesOf(settings) {
+  const plain = (value) => typeof value === "string" ? value.trim() : value, decks = [0, 1].map((side) => (settings.decks[side] || []).filter((deck) => deck.deckContent.trim())
+    .map(({ name, deckContent, iaLevel }) => [(name || "").trim(), deckContent.trim(), iaLevel]));
+  const values = { ...settings, decks, ...Object.fromEntries(settings.mods.map((id) => ["mod-" + id, [true, settings.pins[id] || null]])) };
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, JSON.stringify(plain(value))]));
+}
+
 // Keeps a diary of what was used and what was asked, in the order in which it happened, and with the server that was on show.
 function keepDiary() {
   let knows = null;
@@ -53,24 +61,16 @@ function keepDiary() {
   }
 }
 
-// What the page knows and shows. `had` has every setting a server ever had since the last look: [{ saved, pins }] by port.
-async function readPage(had) {
+// What the page knows and shows.
+async function readPage() {
   const [{ page, servers }, settings, { kept }] = await Promise.all([import("/js/servers.js"), import("/js/settings.js"), import("/js/drafts.js")]), by = (id) => document.getElementById(id);
-  const valueOf = (from, key) => JSON.stringify(key.startsWith("mod-") ? [from.mods.includes(key.slice(4)), from.mods.includes(key.slice(4)) && from.pins[key.slice(4)] || null]
-    : key === "decks" ? [0, 1].map((side) => from.decks[side].filter((deck) => deck.deckContent.trim()).map(({ name, deckContent, iaLevel }) => [(name || "").trim(), deckContent.trim(), iaLevel]))
-      : typeof from[key] === "string" ? from[key].trim() : from[key]);
-  const changes = {}, stored = {}, put = (port, base, draft) => {
+  const changes = {}, put = (port, base, draft) => {
     if (!base || !draft) return;
-    changes[port] = Object.fromEntries(settings.differences(base, draft).filter(({ key }) => key !== "modOrder").map(({ key }) => [key, valueOf(draft, key)]));
+    const values = window.valuesOf(draft);
+    changes[port] = Object.fromEntries(settings.differences(base, draft).filter(({ key }) => key !== "modOrder").map(({ key }) => [key, key in values ? values[key] : "[false,null]"]));
   };
   for (const [port, old] of Object.entries(kept())) put(port, old.base, old.draft);
   for (const server of servers) if (server.base) put(server.port, server.base, server.draft);
-  for (const [port, all] of Object.entries(had)) {
-    stored[port] = all.map(({ saved, pins }) => {
-      const read = { ...settings.settingsFrom(saved), pins };
-      return Object.fromEntries(["map", "combatRule", "serverName", "setup", ...Object.keys(settings.RULES), "initMoney", "players", "team", "minPlayers", "humanSide", "decks", ...new Set([...read.mods, ...Object.keys(changes[port] || {}).filter((key) => key.startsWith("mod-")).map((key) => key.slice(4))].map((id) => "mod-" + id))].map((key) => [key, valueOf(read, key)]));
-    });
-  }
   const seen = (el) => Boolean(el) && el.checkVisibility(), way = (id) => {
     const el = by(id);
     if (!seen(el) || el.disabled) return `${id} is not there`;
@@ -85,7 +85,7 @@ async function readPage(had) {
   }
   const main = by("go-big"), gate = seen(by("gate"));
   return {
-    changes, stored, gate, ready: Boolean(page.current), stuck: stuck.filter(Boolean),
+    changes, gate, ready: Boolean(page.current), stuck: stuck.filter(Boolean),
     // Whether the page works: contact, no command on its way, and a button or a word that leads on.
     works: gate || Boolean(page.current && !page.lost && !page.waking && servers.every((server) => !server.uncertain && !(server.doing && server.doing !== "restart") && !["asking", "no_answer"].includes(server.now.state) && !server.silentSince)
       && (page.current.base || seen(by("shut"))) && (seen(main) && !main.disabled || seen(by("dock-mine")) || seen(document.querySelector(".away-word")))),
@@ -107,7 +107,7 @@ function kindOf(seed) {
 }
 
 class Walk {
-  constructor(browser, port, seed) { Object.assign(this, { browser, port, seed, random: numbers(seed), kind: kindOf(seed), errors: [], steps: [], allowed: null, chain: {}, before: null, isTroubled: false }); }
+  constructor(browser, port, seed) { Object.assign(this, { browser, port, seed, random: numbers(seed), kind: kindOf(seed), errors: [], steps: [], allowed: null, chain: {}, stored: {}, isTroubled: false }); }
 
   async begin() {
     const { touch, screen, password, states } = this.kind, [width, height] = SCREENS[screen];
@@ -120,6 +120,7 @@ class Walk {
     this.page.on("dialog", (dialog) => dialog.accept());
     await this.page.addInitScript(watchFromTheStart);
     await this.page.addInitScript(keepDiary);
+    await this.page.addInitScript({ content: `window.valuesOf = ${valuesOf}` });
     await this.page.goto(this.host.base);
     if (password) await this.signIn(this.page);
     await this.page.waitForSelector("#wall[data-complete]", { state: "attached" });
@@ -145,8 +146,9 @@ class Walk {
     if (kind < 0.52) {
       const controls = (await this.page.evaluate(() => window.watched.list()).catch(() => [])).filter((control) => !control.off);
       if (!controls.length) return ["wait", 300];
-      // Half of the presses go to the few buttons that matter, or the 120 maps would get nearly all of them.
-      const main = controls.filter(({ map, inside, name }) => !map && !/^(rule|mod)$/.test(inside) && !/^(f-|look-)/.test(name)), control = among(more < 0.65 && main.length ? main : controls), key = this.unport(control.key);
+      // Most presses go to the few buttons that matter, or the 230 maps would get nearly all of them.
+      const main = controls.filter(({ map, inside, name }) => !map && !/^(rule|mod)$/.test(inside) && !/^(f-|look-)/.test(name)), orders = controls.filter(({ id }) => COMMANDS.test(id));
+      const control = among([orders, main, controls].find((some, i) => some.length && more < [this.isTroubled ? 0.6 : 0.35, 0.75, 1][i])), key = this.unport(control.key);
       if (/^(text|search|password|number)$/.test(control.type)) return ["type", key, control.type === "password" && last < 0.6 ? "secret" : among(ODD, last)];
       if (control.tag === "select") return ["choose", key, last];
       return [last < 0.2 ? "twice" : last < 0.3 ? "enter" : "press", key];
@@ -159,8 +161,8 @@ class Walk {
     if (kind < 0.75) return ["size", among(Object.keys(SCREENS))];
     if (kind < 0.79) return ["wheel", Math.round((which - 0.4) * 3000)];
     if (kind < 0.85) return ["other window", server, among(["Theirs", "Their 2v2", "Somebody else's night"], more)];
-    if (kind < 0.93) return ["server", { server, state: among(STATES, more), players: Math.floor(last * 5) }];
-    if (kind < 0.95) return ["server", { server, mod: { id: "3705706772", latest: 15 + Math.floor(more * 9) } }];
+    if (kind < 0.90) return ["server", { server, state: among(STATES, more), players: Math.floor(last * 5) }];
+    if (kind < 0.92) return ["server", { server, mod: { id: "3705706772", latest: 15 + Math.floor(more * 9) } }];
     if (kind < 0.98 && !this.isTroubled) return ["server", { server, mood: among(["slow", "stuck", "refuse", "cut", "nonsense", "other"], more) }];
     return ["wait", 100 + pause];
   }
@@ -200,8 +202,8 @@ class Walk {
       }
     }
     if (what === "key") await page.keyboard.press(first);
-    if (what === "back") await page.goBack({ waitUntil: "commit" });
-    if (what === "forward") await page.goForward({ waitUntil: "commit" });
+    if (what === "back") await this.travel("goBack");
+    if (what === "forward") await this.travel("goForward");
     if (what === "reload") await page.reload();
     if (what === "size") await page.setViewportSize({ width: SCREENS[first][0], height: SCREENS[first][1] });
     if (what === "wheel") await page.mouse.wheel(0, first);
@@ -215,8 +217,14 @@ class Walk {
       this.isTroubled = false;
     }
     if (what === "other window") await this.saveInAnotherWindow(first, second);
-    if (page.url() === "about:blank") await page.goForward(); // he went back once too often, and comes again
+    if (page.url() === "about:blank") await this.travel("goForward"); // he went back once too often, and comes again
+    if (page.url() === "about:blank") await page.goto(this.host.base);
     await page.waitForFunction(() => document.readyState === "complete" && window.diary, null, { timeout: 15000 });
+  }
+
+  // The browser itself refuses a step while the one before is still on its way. A person would not notice.
+  async travel(way) {
+    await this.page[way]({ waitUntil: "commit" }).catch((error) => { if (!/Protocol error|interrupted|ERR_ABORTED/.test(error.message)) throw error; });
   }
 
   // As somebody does it on another device. While the servers are in trouble he has no luck.
@@ -246,10 +254,15 @@ class Walk {
 
   // ---------- looking ----------
 
+  // The page first and the servers then, so that whatever the page has heard of is there. An answer can be some steps late, so the last
+  // six settings of each server are kept.
   async look() {
-    const had = {};
-    for (let i = 0; i < this.kind.states.length; i += 1) had[this.port + i] = (await this.host.state(i)).had;
-    return this.page.evaluate(readPage, had);
+    const now = await this.page.evaluate(readPage);
+    for (let i = 0; i < this.kind.states.length; i += 1) {
+      const { had } = await this.host.state(i), port = this.port + i;
+      this.stored[port] = [...this.stored[port] || [], ...had.map(({ saved, pins }) => valuesOf({ ...saved, pins }))].slice(-6);
+    }
+    return now;
   }
   // After trouble, and at the beginning and the end: the page has to work again within seconds.
   async settle() {
@@ -267,7 +280,6 @@ class Walk {
   // What was asked and changed between two looks counts for the step in between.
   keep(now) {
     this.diary = [...this.diary || [], ...now.diary];
-    if (this.now) for (const [port, all] of Object.entries(this.now.stored)) now.stored[port] = [...all, ...now.stored[port] || []].slice(-20);
     this.now = now;
   }
 
@@ -323,7 +335,7 @@ class Walk {
     for (const [port, changes] of Object.entries(before.changes)) {
       if (what === "choose" || diary.some((one) => one.pane === "edit" && one.open === +port)) continue;
       for (const [key, value] of Object.entries(changes)) {
-        if (now.changes[port]?.[key] === value || (now.stored[port] || []).some((all) => all[key] === value)) continue;
+        if (now.changes[port]?.[key] === value || (this.stored[port] || []).some((all) => (all[key] ?? "[false,null]") === value)) continue;
         return `a change that was not saved is gone from ${this.unport(port)}: ${key} was ${value}, and now ${now.changes[port]?.[key] ?? "nothing is changed"}`;
       }
     }
