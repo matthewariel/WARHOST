@@ -3,7 +3,7 @@
 | Command | What it uses | Time |
 | --- | --- | --- |
 | `sh scripts/check_repo.sh` | the files, PID 1, the page's backend, the pipeline, and the weekly look against fakes. No Docker, no browser | 1.5 minutes, about 3 on a busy machine |
-| `sh scripts/check_page.sh` | the page in a real browser against made-up servers. No Docker, except for WebKit on some machines | 2 to 4 minutes, with `all` about 7 more |
+| `sh scripts/check_page.sh` | the page in a real browser against made-up servers. No Docker, except for WebKit on some machines | 5 minutes, with `all` about 7 more |
 | `node tests/demo_page_test.mjs` | the demo for GitHub Pages, in a real browser | 3 minutes |
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
 
@@ -87,7 +87,27 @@ PAGE_BROWSER=firefox PAGE_VERSION=1.41.0 sh scripts/check_page.sh   # an old one
 
 The page needs Safari 16.2 (iOS 16.2), Firefox 121, Chrome 111, Edge 111, or a newer one, for `color-mix()` and `:has()` in its stylesheet. `webui/look.js` asks for these two, and an older browser gets a sentence at the top of the page. On 2026-12-24 the tests passed in Chrome 111, Firefox 121, and WebKit 16.4, except for the few that use something from younger browsers themselves. Nobody tried 16.2. Whoever adds something younger to the page changes the check, the sentence in `index.html`, this line, and the one in [INSTALL-UNRAID.md](INSTALL-UNRAID.md#the-page-does-not-open).
 
-To look at the page yourself: `python3 tests/fake_engine.py --servers 5 --password secret --states lobby,match,failed`. Its head lists the states, and it takes changes on its standard input.
+### Every control works
+
+The group `controls` brings the page into every state it can be in, with a mouse, with a finger on a phone, and with the keyboard. There it uses each control and looks whether that does what it says: the right request to the right server, a change on the page, words for a screen reader. A control that is covered, that does nothing, or that asks something else fails.
+
+- `tests/ui/promises.mjs` says what each control does, and the scenes in `tests/ui/controls.mjs` are the states. The words on a button count: whatever says `Stop now` has to stop that server now.
+- A new button turns the group red until it has a promise and a scene in which it is on the page. This also holds for one without an id.
+- `CONTROLS_ONLY="a match" sh scripts/check_page.sh controls` plays only the scenes with these words, and says how long each took. The settings on the three tabs take turns, so not every scene has all of them.
+
+### A clumsy visitor
+
+The group `walker` clicks around at random: double taps, odd words, Back, reloads, other window sizes, a second window that saves in between, servers that change, and answers that come late, wrong, or not at all. After every step nothing may be lost, stuck, too wide, or sent to a server without a press that is meant for it. The normal run has a few fixed walks. New ones, for as long as you like:
+
+```sh
+node tests/ui/walker.mjs --minutes 20
+```
+
+A walk that fails prints its seed and the steps, as few as still fail, and the command that does them again. A step has ports as `@0`, `@1`, and so on. When the same steps go well the second time, the fault depends on the moment: read the message, it has the place in the script.
+
+### Look at it yourself
+
+`python3 tests/fake_engine.py --servers 5 --password secret --states lobby,match,failed`. Its head lists the states, and it takes changes on its standard input.
 
 ## Compare with v1.22
 

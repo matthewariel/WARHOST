@@ -1,9 +1,10 @@
 #!/bin/sh
-# Drives the page in a real browser against made-up servers. No game server, about two minutes.
+# Drives the page in a real browser against made-up servers. No game server, about five minutes.
 #
 #   sh scripts/check_page.sh              everything but the ten looks
 #   sh scripts/check_page.sh all          the ten looks too
 #   sh scripts/check_page.sh save,rules   some groups, see tests/ui/page_test.mjs
+#   sh scripts/check_page.sh walker --minutes 20   the clumsy visitor alone, with new walks for that long. Always in Chromium
 #
 #   PAGE_BROWSER=firefox                  or webkit, the engine of Safari. chromium when it is not set
 #   PAGE_NEWEST=1                         the newest Playwright and its browsers instead of the pinned ones

@@ -342,7 +342,7 @@ select.text { padding-right: 8px; }
 .sheet .stamp { display: none; margin-top: 4px; font-size: var(--t-xs); font-weight: 700; line-height: 1.2; }
 .sheet.live .stamp, .sheet.picked .stamp { display: block; }
 .sheet.picked .stamp { color: var(--rev); }
-.none { margin-top: 20px; padding: 24px; background: var(--paper); box-shadow: var(--lift); display: grid; gap: 12px; justify-items: start; max-width: 520px; }
+.none { margin-top: 20px; padding: 24px; background: var(--paper); box-shadow: var(--lift); display: grid; gap: 12px; justify-items: start; max-width: 520px; } .none p { min-width: 0; overflow-wrap: anywhere; }
 
 /* container off: nothing here can work, so say what does */
 .shut { background: var(--paper); box-shadow: var(--lift); padding: 26px 28px 30px; max-width: 640px; }
@@ -546,7 +546,7 @@ select.text { padding-right: 8px; }
   .tile.away .t-open { padding-right: var(--gut-r); } /* no button beside it */
   .tile.away .t-line2 { grid-column: 1 / -1; margin-right: var(--gut-r); }
   .t-short { display: block; flex: 1 0 56px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-xs); font-stretch: 80%; color: var(--ink-2); }
-  .t-state { flex: none; gap: 5px; font-size: var(--t-xs); font-stretch: 84%; white-space: nowrap; min-height: 20px; }
+  .t-state { flex: none; max-width: 100%; gap: 5px; font-size: var(--t-xs); font-stretch: 84%; white-space: nowrap; min-height: 20px; } .t-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .t-state small { display: inline; font-size: inherit; } .t-state small:not(.on)::before { content: ": "; } .t-state .glyph { width: 13px; height: 13px; }
   .go { grid-column: 2; grid-row: 1; align-self: center; margin: 0 var(--gut-r) 0 8px; min-width: 82px; max-width: 96px; min-height: 46px; font-size: var(--t-m); } .go.long { font-size: var(--t-s); gap: 5px; padding-inline: 6px; }
   .go .glyph { width: 13px; height: 13px; }

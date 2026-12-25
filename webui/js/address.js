@@ -37,6 +37,7 @@ export function trackLayers() {
 }
 
 export function writeAddress() {
+  if (!page.current) return; // before the first answer there is no server to name
   const want = "#" + page.current.port + "/" + page.tab;
   if (!goingBack && location.hash !== want) history.replaceState(history.state, "", want);
 }

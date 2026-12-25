@@ -12,6 +12,8 @@ While it runs it takes one JSON object per line on its standard input. tests/ui/
 
     {"server": 0, "state": "match", "players": 4}       {"server": 0, "mood": "slow"}        {"server": 1, "page": "off"}
     {"server": 0, "save": {"serverName": "Theirs"}}     {"server": 0, "mod": {"id": "3705706772", "latest": 14, "pending": true}}
+    {"server": 0, "fresh": true, "state": "lobby"}      {"server": 0, "show": true}, which prints the whole state instead of "done"
+    {"server": 0, "do": {"command": "stop", "when": "empty"}}, which PID 1 does without the page
 """
 import argparse
 import contextlib
@@ -56,18 +58,17 @@ VERSIONS = {"3811913066": [27, 201602], "3363584349": [1043, 217301], "347458898
 
 
 class Engine:
-    """Answers like PID 1, or badly: `mood` is good, slow, silent, cut, nonsense, other, huge, or refuse."""
+    """Answers like PID 1, or badly: `mood` is good, slow, silent, stuck, cut, nonsense, other, huge, refuse, or no_mod. Stuck is silent until the mood changes."""
 
     def __init__(self, path, number=0, state="lobby", step_seconds=0.05, page_port=None):
         self.path, self.mood, self.step_seconds = str(path), "good", step_seconds
         self.lock, self.asked, self.closed, self.job = threading.RLock(), [], False, 0
-        self.files, self.other, self.running = [None, None], {}, None
-        self.pins, self.neighbours, self.versions = {}, [], {}
-        self.known = {}  # mod id -> what WARHOST has found out about it, which is nothing until a start or check_mods
+        self.neighbours, self.versions, self.running = [], {}, None
         self.leaves = self.restarts = False
         self.more = {}  # fields of the state that a test wants to be something else
-        self.port = page_port or 11400 + number
-        self.store(SETUPS[number % len(SETUPS)])
+        self.port, self.number = page_port or 11400 + number, number
+        self.had = []  # every setting it had since somebody asked for the whole state, see main()
+        self.forget_all()
         self.set(state)
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         with contextlib.suppress(FileNotFoundError):
@@ -75,6 +76,12 @@ class Engine:
         self.socket.bind(self.path)
         self.socket.listen(64)
         threading.Thread(target=self.accept, daemon=True).start()
+
+    def forget_all(self):
+        """The settings it began with, and nothing known of any mod."""
+        self.files, self.other, self.pins, self.mood = [None, None], {}, {}, "good"
+        self.known = {}  # mod id -> what WARHOST has found out about it, which is nothing until a start or check_mods
+        self.store(SETUPS[self.number % len(SETUPS)])
 
     # The settings, kept as Eugen's two files.
 
@@ -86,6 +93,10 @@ class Engine:
         """A Refused when they cannot be."""
         text, decks, self.other = lobbies.save(new, *self.files, CATALOG, SAMPLE, self.other, self.pins)
         self.files = [text, decks or self.files[1]]
+        self.remember()
+
+    def remember(self):
+        self.had.append({"saved": self.saved, "pins": dict(self.pins)})
 
     def write(self, line):
         """A line somebody has written into variables.ini by hand."""
@@ -201,9 +212,16 @@ class Engine:
                     self.pins[message.get("id")] = message.get("version")
                 else:
                     self.pins.pop(message.get("id"), None)
+                self.remember()
             elif command not in ("state", "save"):
                 return {"ok": False, "error": "This server does not know that command."}
             return self.snapshot()
+
+    def show(self):
+        """The state, and every setting it had since the last time."""
+        with self.lock:
+            had, self.had = self.had, []
+            return {**self.snapshot(), "had": had}
 
     # The socket.
 
@@ -231,10 +249,16 @@ class Engine:
         mood = self.mood
         if mood == "silent":
             time.sleep(1000)
+        if mood == "stuck":
+            while self.mood == "stuck":
+                time.sleep(0.05)
+            return
         if mood == "slow":
             time.sleep(1.5)
         if mood == "refuse":
             answer = {"ok": False, "error": "The disk is full."}
+        elif mood == "no_mod" and message["command"] == "restart":
+            answer = {"ok": False, "error": "DepotDownloader exited with status 1.", "error_code": "mod"}
         else:
             answer = self.do(message)
         line = json.dumps(answer).encode() + b"\n"
@@ -334,6 +358,8 @@ class Machine:
         """One line of the standard input."""
         engine = self.engines[wish["server"]]
         with engine.lock:
+            if wish.get("fresh"):
+                engine.forget_all()
             engine.mood = wish.get("mood", engine.mood)
             if "save" in wish:
                 engine.store(wish["save"])
@@ -341,6 +367,8 @@ class Machine:
                 engine.write(wish["write"])
             if "mod" in wish:
                 engine.known.setdefault(wish["mod"]["id"], {}).update(wish["mod"])
+        if "do" in wish:
+            engine.do(wish["do"])
         if "page" in wish or "state" in wish:
             self.change(wish["server"], wish.get("page"), wish.get("state"), wish.get("players", 0))
         elif "players" in wish:
@@ -369,8 +397,9 @@ def main():
                 print(f"{states[number]}: http://127.0.0.1:{chosen.port + number}/", flush=True)
             for line in sys.stdin:
                 try:
-                    machine.obey(json.loads(line))
-                    print("done", flush=True)
+                    wish = json.loads(line)
+                    machine.obey(wish)
+                    print(json.dumps(machine.engines[wish["server"]].show()) if wish.get("show") else "done", flush=True)
                 except (ValueError, KeyError, IndexError, Refused) as problem:
                     print(f"not done: {type(problem).__name__} {problem}", flush=True)
             signal.pause()

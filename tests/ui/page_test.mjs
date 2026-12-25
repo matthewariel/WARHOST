@@ -13,7 +13,9 @@ import { SCREENS, deviceFor, isChromium, isTouch, launch, name as browserName } 
 import { byFinger, byPage, byWheel, handTo, tabTo } from "./hands.mjs";
 import { address, machine as madeUp } from "./machine.mjs";
 import { ServerPage } from "./page-object.mjs";
-import { contrast, tooSmall, tooWide } from "./measure.mjs";
+import { contrast, cutOff, tooSmall, tooWide } from "./measure.mjs";
+import { controls, parts as controlParts } from "./controls.mjs";
+import { SEEDS, walker } from "./walker.mjs";
 
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const asked = process.argv[2] || "all";
@@ -208,6 +210,32 @@ groups.sizes = async ({ own, machine, ok, part: count }) => {
   await host.end();
 };
 
+// ---------- answers that are not there yet ----------
+
+groups.early = async ({ machine, ok }) => {
+  const host = await machine(), page = await open(host, "phone", { ready: "body:not(:has(#gate:not([hidden])))" }), wrong = [];
+  page.on("pageerror", (error) => wrong.push(error.message));
+  await page.route("**/api/servers", (route) => route.abort());
+  await page.reload();
+  for (const isOpen of [true, false, true, false]) {
+    await page.click("#look-open");
+    await page.waitForSelector("#look", { state: isOpen ? "visible" : "hidden" });
+  }
+  await page.unroute("**/api/servers");
+  await isRead(page);
+  ok("Appearance opens and closes before any server has answered, and the page goes on", !wrong.length && new URL(page.url()).hash === `#${host.port}/maps`, wrong.join("; ") || page.url());
+  await page.route("**/api/servers", async (route) => {
+    const reply = await route.fetch(), answer = await reply.json();
+    answer.servers[0].state = "no_answer";
+    await route.fulfill({ response: reply, json: answer });
+  });
+  await click(page, "#go-big");
+  for (let look = 0; look < 2; look += 1) await page.waitForResponse("**/api/servers");
+  await page.waitForTimeout(100);
+  ok("a WARHOST that answers slowly is not called silent, and an open question stays", await page.locator("#ask-no").isVisible() && /In lobby/.test(await text(page, "#srv-state")), await text(page, "#strip"));
+  await close(page);
+};
+
 // ---------- what has to fit on the first screen ----------
 
 groups.layout = async ({ own, machine, ok }) => {
@@ -268,6 +296,15 @@ groups.layout = async ({ own, machine, ok }) => {
   await until(page, "#slips", /^$/);
   const first = await page.evaluate(() => document.querySelector("#wall [data-id]").getBoundingClientRect().top + scrollY);
   ok("phone: the first map comes within a little more than one screen", first <= 910, `${Math.round(first)} px down`);
+  await page.fill("#q", "x".repeat(70));
+  ok("phone: a long word that no map has does not make the page wider", await page.locator("#none").isVisible() && !(await page.evaluate(tooWide)).length, (await page.evaluate(tooWide)).join("; "));
+  await click(page, "#none-clear");
+  await page.setViewportSize({ width: 640, height: 900 });
+  await host.tell({ server: 1, state: "crashed" });
+  await until(page, `#ts-${own + 1}`, /Starts again soon/);
+  ok("in a narrow window the state on a tile ends with three dots where it has no room", !(await page.evaluate(cutOff)).length, (await page.evaluate(cutOff)).join("; "));
+  await host.tell({ server: 1, state: "stopped" });
+  await page.setViewportSize({ width: 390, height: 844 });
 
   // Red means a problem. The PACT look is red by day whatever the server does, and never in the dark.
   const ground = () => page.evaluate(() => ["#strip", ".tile.current"].map((part) => getComputedStyle(document.querySelector(part)).backgroundColor)), seen = {};
@@ -1658,10 +1695,15 @@ groups.engines = async ({ own, machine, ok }) => {
   await host.end();
 };
 
+// ---------- every control, in every state ----------
+
+groups.controls = (tools) => controls({ ...tools, open });
+groups.walker = (tools) => walker({ ...tools, browser });
+
 // ---------- run ----------
 
 // Groups that say everything once per screen, theme, or number of servers. Each of these runs on its own.
-const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"], later: ["desk", "phone"] };
+const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"], later: ["desk", "phone"], controls: controlParts, walker: SEEDS };
 const names = asked === "all" ? Object.keys(groups) : asked === "flows" ? Object.keys(groups).filter((name) => name !== "looks") : asked.split(",");
 for (const name of names) if (!groups[name]) throw new Error(`there is no group ${name}, only ${Object.keys(groups).join(", ")}`);
 const jobs = names.flatMap((name) => (PARTS[name] || [""]).map((part) => ({ name, part })));
