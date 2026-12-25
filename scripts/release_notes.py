@@ -172,7 +172,7 @@ WRITTEN = {
 - If the game server crashes, it's started again. After three crashes within 10 minutes it stays off until you press Start, so it can't loop forever.
 - A lobby against AI now opens with its AI players. One that was saved on the old page opened without them. If you have one like that, change anything on the Match rules tab and press Save and restart once.
 - An idle server needs a lot less CPU, 0.4% of one core instead of 6.8% in the test lab. It also doesn't write into the settings folder every few seconds anymore, so the disk can sleep.
-- Every new image now has to pass a long list of tests with Eugen's real server before anybody gets it, including the ones that are built when Eugen updates his server.
+- Every new image now has to pass a long list of tests with Eugen's real server before anybody gets it, including the ones that are built when Eugen updates their server.
 
 ### Updating and going back
 
