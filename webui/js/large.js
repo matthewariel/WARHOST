@@ -56,7 +56,7 @@ export function openLarge({ onPick, onZones }) {
   };
   // A tall or square map takes the full height and the words stand beside it. A wide one, and every small screen, has them above and below.
   const shape = drawMap(from, "large").viewBox.baseVal;
-  beside = innerWidth >= 1000 && shape.height / shape.width > 0.75;
+  beside = matchMedia("(min-width: 62.5em)").matches && shape.height / shape.width > 0.75;
   view.classList.toggle("beside", beside);
   view.replaceChildren(h("div", { class: "large-in" },
     h("div", { class: "large-side" },
