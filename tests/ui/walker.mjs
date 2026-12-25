@@ -43,7 +43,7 @@ function valuesOf(settings) {
 // Keeps a diary of what was used and what was asked, in the order in which it happened, and with the server that was on show.
 function keepDiary() {
   let knows = null;
-  addEventListener("DOMContentLoaded", () => { if (location.protocol.startsWith("http")) import("/js/servers.js").then((module) => { knows = module; }, () => {}); });
+  addEventListener("DOMContentLoaded", () => { if (location.protocol.startsWith("http")) import(location.origin + "/js/servers.js").then((module) => { knows = module; }, () => {}); });
   const now = () => ({ open: knows?.page.current?.port ?? null, question: knows?.page.question?.server.port ?? null }), diary = window.diary = [];
   const ask = window.fetch;
   window.fetch = (address, options) => {
@@ -63,7 +63,7 @@ function keepDiary() {
 
 // What the page knows and shows.
 async function readPage() {
-  const [{ page, servers }, settings, { kept }] = await Promise.all([import("/js/servers.js"), import("/js/settings.js"), import("/js/drafts.js")]), by = (id) => document.getElementById(id);
+  const [{ page, servers }, settings, { kept }] = await Promise.all([import(location.origin + "/js/servers.js"), import(location.origin + "/js/settings.js"), import(location.origin + "/js/drafts.js")]), by = (id) => document.getElementById(id);
   const changes = {}, put = (port, base, draft) => {
     if (!base || !draft) return;
     const values = window.valuesOf(draft);

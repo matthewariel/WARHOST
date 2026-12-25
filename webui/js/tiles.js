@@ -13,7 +13,8 @@ export function buildTiles(open, press) {
   onOpen = open;
   onPress = press;
   // The tiles are stuck out of sight above the strip, and no browser brings back what is stuck. Only somebody with a keyboard gets there.
-  byId("tiles").addEventListener("focusin", (e) => { if (e.target.getBoundingClientRect().top < 0) scrollTo({ top: 0, behavior: "instant" }); });
+  // Under a mouse on a tile that is half gone the page must not jump, or the click is lost.
+  byId("tiles").addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible") && e.target.getBoundingClientRect().top < 0) scrollTo({ top: 0, behavior: "instant" }); });
 }
 
 export const addressOf = (server) => location.protocol + "//" + location.hostname + ":" + server.port + "/";

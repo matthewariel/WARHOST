@@ -66,6 +66,8 @@ export async function use(page, control, how, { odd, timeout = 5000, twice = fal
   const el = (await page.evaluateHandle((key) => window.watched.find(key), control.key)).asElement();
   if (!el) throw new Error("it is not there any more");
   const aim = (await el.evaluateHandle((one) => window.watched.aimOf(one))).asElement();
+  // The tiles are stuck out of sight above the strip. A person scrolls up to them, and only Chromium does that by itself.
+  await aim.evaluate((one) => { if (one.closest("#servers") && one.getBoundingClientRect().top < 0) scrollTo({ top: 0, behavior: "instant" }); });
   const point = (more = {}) => how === "finger" ? aim.tap({ timeout, ...more }) : aim.click({ timeout, ...more });
   const focus = async () => {
     await aim.scrollIntoViewIfNeeded({ timeout });

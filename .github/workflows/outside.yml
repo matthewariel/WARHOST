@@ -91,7 +91,7 @@ jobs:
         env:
           PAGE_BROWSER: ${{ matrix.browser }}
           PAGE_NEWEST: "1"
-        run: python3 scripts/outside/trial.py "page-$PAGE_BROWSER" found --tries 2 -- sh released/scripts/check_page.sh flows
+        run: python3 scripts/outside/trial.py "page-$PAGE_BROWSER" found --tries 2 -- sh released/scripts/check_page.sh flows,controls,walker
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: outside-page-${{ matrix.browser }}

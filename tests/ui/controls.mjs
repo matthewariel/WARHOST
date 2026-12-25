@@ -3,6 +3,7 @@
 // And the other way round: a control in the source that no scene has met fails the group, so a new button needs a scene and a promise.
 import fs from "node:fs";
 import path from "node:path";
+import { isChromium } from "./browsers.mjs";
 import { list, use, watchFromTheStart } from "./press.mjs";
 import { LEFT_ALONE, PROMISES, look, nameOf } from "./promises.mjs";
 
@@ -214,7 +215,7 @@ class Visitor {
   async prepare(scene) {
     if (scene.prepare) await scene.prepare(this.page, this.host);
     await this.page.evaluate(async (top) => {
-      (await import("/js/actions.js")).unhush(); // what a script pressed is no double tap
+      (await import(location.origin + "/js/actions.js")).unhush(); // what a script pressed is no double tap
       scrollTo({ top, behavior: "instant" });
       await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
     }, scene.down || 0);
@@ -228,7 +229,7 @@ class Visitor {
   // The quick way back to the beginning, without loading the page again. Only good when the page then looks the same as before.
   async back(scene, tab) {
     await this.page.evaluate(async ([to, port]) => {
-      const [actions, { page, servers }, { closePanel }] = await Promise.all([import("/js/actions.js"), import("/js/servers.js"), import("/js/appearance.js")]), by = (id) => document.getElementById(id);
+      const [actions, { page, servers }, { closePanel }] = await Promise.all([import(location.origin + "/js/actions.js"), import(location.origin + "/js/servers.js"), import(location.origin + "/js/appearance.js")]), by = (id) => document.getElementById(id);
       if (document.activeElement) document.activeElement.blur(); // a number that was typed counts from here on
       by("pw").value = "";
       for (const input of document.querySelectorAll("[name=look-pal][value=signal], [name=look-light][value=device]")) if (!input.checked) input.click();
@@ -341,7 +342,7 @@ function choose(controls, scene) {
 
 // Every button of the wall picks its own map. By script, because a hand has used some of each size.
 async function pickEvery() {
-  const { page } = await import("/js/servers.js"), { mapOf } = await import("/js/catalog.js"), wrong = [], buttons = [...document.querySelectorAll("#wall [data-id]")];
+  const { page } = await import(location.origin + "/js/servers.js"), { mapOf } = await import(location.origin + "/js/catalog.js"), wrong = [], buttons = [...document.querySelectorAll("#wall [data-id]")];
   for (const button of buttons) {
     button.click();
     const map = mapOf(button.dataset.id), marked = document.querySelectorAll("#wall [aria-pressed=true]"), said = button.getAttribute("aria-label") || button.innerText;
@@ -452,7 +453,7 @@ export async function controls({ machine, open, ok, note, part }) {
   const by = { mouse: "with a mouse", finger: "with a finger on a phone", keys: "with the keyboard" }[how];
   ok(`${by}: each of ${count} controls in ${scenes} states does what it says, and nothing else`, !faults.length, faults.join("\n      "));
   waiting.delete(part);
-  if (waiting.size || ONLY) return;
+  if (waiting.size || ONLY || !isChromium) return; // the others write the places in the source in another way
   const unmet = [...placesInTheSource().filter(({ place }) => !met.places.has(place)).map(({ place, text }) => `webui/js/${place} ${text}`), ...idsInTheSource().filter((id) => !met.ids.has(id)).map((id) => `index.html #${id}`)];
   ok("every control in the source was used in at least one state", !unmet.length, unmet.join("\n      ") + "\n      Add a scene to tests/ui/controls.mjs in which it is on the page, and a promise to promises.mjs.");
   const unused = Object.keys(PROMISES).filter((name) => !met.names.has(name));

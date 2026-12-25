@@ -434,6 +434,20 @@ groups.start = async ({ own, machine, ok, part: screen }) => {
   await calmer.waitForTimeout(100);
   const [before, off] = [await where(), await calmer.locator("#dock-go").isDisabled()];
   ok(named("the buttons of the save bar keep their place when the lobby opens"), off && await until(calmer, `#ts-${own}`, /^In lobby/, 15000) && await where() === before && await calmer.locator("#dock-go").isEnabled());
+  if (screen === "desk") {
+    await click(calmer, "#dock-undo");
+    await rest.tell({ server: 0, state: "stopped" });
+    await until(calmer, `#go-${own}`, /^Start$/);
+    // Scrolled until the upper part of the button is gone.
+    await calmer.evaluate((port) => {
+      scrollTo({ top: 0, behavior: "instant" });
+      scrollTo({ top: document.getElementById("go-" + port).getBoundingClientRect().top + 10, behavior: "instant" });
+    }, own);
+    const box = await calmer.locator(`#go-${own}`).boundingBox(), down = await calmer.evaluate(() => scrollY);
+    await calmer.waitForTimeout(700); // after Undo the page takes no presses for a moment
+    await calmer.mouse.click(box.x + 20, box.y + box.height - 5, { delay: 60 });
+    ok("a tile that is half out of sight: its button works, and the page does not jump under the mouse", box.y < 0 && await until(calmer, `#ts-${own}`, /^Starting/, 4000) && Math.abs(await calmer.evaluate(() => scrollY) - down) < 2, `${box.y}, ${down}`);
+  }
   await close(calmer);
   await rest.end();
 };
@@ -1704,7 +1718,9 @@ groups.walker = (tools) => walker({ ...tools, browser });
 
 // Groups that say everything once per screen, theme, or number of servers. Each of these runs on its own.
 const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"], later: ["desk", "phone"], controls: controlParts, walker: SEEDS };
-const names = asked === "all" ? Object.keys(groups) : asked === "flows" ? Object.keys(groups).filter((name) => name !== "looks") : asked.split(",");
+// The two long groups are the same page in every browser, so on every push only Chromium has them. The weekly run asks for them by name.
+const GROUPS = { all: Object.keys(groups), flows: Object.keys(groups).filter((name) => name !== "looks" && (isChromium || !["controls", "walker"].includes(name))) };
+const names = [...new Set(asked.split(",").flatMap((name) => GROUPS[name] || [name]))];
 for (const name of names) if (!groups[name]) throw new Error(`there is no group ${name}, only ${Object.keys(groups).join(", ")}`);
 const jobs = names.flatMap((name) => (PARTS[name] || [""]).map((part) => ({ name, part })));
 

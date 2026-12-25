@@ -523,7 +523,7 @@ class Issues(World):
         self.look(page_firefox=(1, ["the plate fits on a phone"]))
         issue = self.only("fault in the newest Firefox")
         self.assertIn("`the plate fits on a phone`", issue["body"])
-        self.assertIn("PAGE_BROWSER=firefox PAGE_NEWEST=1 sh scripts/check_page.sh flows", issue["body"])
+        self.assertIn("PAGE_BROWSER=firefox PAGE_NEWEST=1 sh scripts/check_page.sh flows,controls,walker", issue["body"])
         self.look(page_firefox=(1, ["the plate fits on a phone"]))
         self.assertEqual(issue["edits"], self.only("Firefox")["edits"])
         self.look()

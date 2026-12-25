@@ -81,7 +81,7 @@ PAGE_BROWSER=firefox PAGE_VERSION=1.41.0 sh scripts/check_page.sh   # an old one
 
 - WebKit is the engine of Safari and of every browser on an iPhone. Here it pretends to be an iPhone 13 and an iPad. Playwright's WebKit runs on Debian, Ubuntu, and macOS. On any other Linux the script runs it in Playwright's own container with 4 CPUs and the host's network, and removes the container afterwards.
 - `PAGE_NEWEST=1` takes the newest Playwright and its browsers, `PAGE_VERSION` any other from 1.41 on, whose browser always runs in the container. Both go into `build/`. The pinned version stays as it is.
-- GitHub runs all three, each in a job of its own, and only Chromium with the ten looks.
+- GitHub runs all three on every push. Only Chromium has the ten looks, the pictures, and the two long groups `controls` and `walker` there. The weekly look runs these two in the newest version of all three browsers: `flows,controls,walker`.
 - Only Chromium can swipe, measure the CPU time of scrolling, and pretend to have a camera in its screen, so these three are not checked in the others. WebKit asks for the two lists of maps a second time whatever `index.html` says, so there the test lets it. `tests/ui/browsers.mjs` holds what else differs.
 - The tests open the page at this machine's own address and not at `127.0.0.1`. Over plain http in a home network a browser keeps some functions from a page, such as the clipboard, and on `127.0.0.1` it does not.
 - What no test shows: a real iPhone. Its zoom into small fields, its links on numbers, and its way to mark text are checked by the rules they follow, not by seeing them.
@@ -95,6 +95,10 @@ The group `controls` brings the page into every state it can be in, with a mouse
 - `tests/ui/promises.mjs` says what each control does, and the scenes in `tests/ui/controls.mjs` are the states. The words on a button count: whatever says `Stop now` has to stop that server now.
 - A new button turns the group red until it has a promise and a scene in which it is on the page. This also holds for one without an id.
 - `CONTROLS_ONLY="a match" sh scripts/check_page.sh controls` plays only the scenes with these words, and says how long each took. The settings on the three tabs take turns, so not every scene has all of them.
+
+### Would they notice?
+
+`python3 tests/ui/prove.py` breaks a copy of the page in 46 ways that happen in ordinary changes, one after the other, and expects red. `--only "save bar"` takes those with these words in their name. Run it after a rewrite of the page or of its tests.
 
 ### A clumsy visitor
 

@@ -289,7 +289,7 @@ def trial(subject, result, version):
             [f"The page of the version that is out was tested in the newest engine of {browser}, twice, and the same checks failed both times. The browser has changed, not the page. This is what did not work:", *saw],
             f"Hosts with an up-to-date {browser} meet this now or within a few weeks, when the new version reaches them.", "**This week.** Everybody's browser updates by itself.",
             ["Let Claude Code repeat it and repair the page.", fix],
-            f"WARHOST's page test fails in the newest {name}: run PAGE_BROWSER={name} PAGE_NEWEST=1 sh scripts/check_page.sh flows, find out whether the page or the test is wrong, repair it, "
+            f"WARHOST's page test fails in the newest {name}: run PAGE_BROWSER={name} PAGE_NEWEST=1 sh scripts/check_page.sh flows,controls,walker, find out whether the page or the test is wrong, repair it, "
             "and prove that it still passes in the pinned browsers too.")
     if kind == "walker":
         return Finding(
