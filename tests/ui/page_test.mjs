@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 import { byFinger, byWheel, handTo, tabTo } from "./hands.mjs";
 import { machine as madeUp } from "./machine.mjs";
 import { ServerPage } from "./page-object.mjs";
-import { contrast, tooSmall, tooWide } from "./measure.mjs";
+import { contrast, cutOff, tooSmall, tooWide } from "./measure.mjs";
 
 const axe = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const asked = process.argv[2] || "all";
@@ -252,6 +252,15 @@ groups.layout = async ({ own, machine, ok }) => {
   await until(page, "#slips", /^$/);
   const first = await page.evaluate(() => document.querySelector("#wall [data-id]").getBoundingClientRect().top + scrollY);
   ok("phone: the first map comes within a little more than one screen", first <= 910, `${Math.round(first)} px down`);
+  await page.fill("#q", "x".repeat(70));
+  ok("phone: a long word that no map has does not make the page wider", await page.locator("#none").isVisible() && !(await page.evaluate(tooWide)).length, (await page.evaluate(tooWide)).join("; "));
+  await click(page, "#none-clear");
+  await page.setViewportSize({ width: 640, height: 900 });
+  await host.tell({ server: 1, state: "crashed" });
+  await until(page, `#ts-${own + 1}`, /Starts again soon/);
+  ok("in a narrow window the state on a tile ends with three dots where it has no room", !(await page.evaluate(cutOff)).length, (await page.evaluate(cutOff)).join("; "));
+  await host.tell({ server: 1, state: "stopped" });
+  await page.setViewportSize({ width: 390, height: 844 });
 
   // Red means a problem. The PACT look is red by day whatever the server does, and never in the dark.
   const ground = () => page.evaluate(() => ["#strip", ".tile.current"].map((part) => getComputedStyle(document.querySelector(part)).backgroundColor)), seen = {};

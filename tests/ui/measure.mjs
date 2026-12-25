@@ -104,3 +104,26 @@ export function tooSmall() {
   }
   return [...new Set(found)];
 }
+
+// Words that end at an edge without a sign that there is more.
+export function cutOff() {
+  const found = [];
+  for (const el of document.querySelectorAll("button, a, h1, h2, h3, h4, p, label, dt, dd, legend, strong, small, li, b, output")) {
+    if (el.closest(".sr, .defs") || !el.checkVisibility({ visibilityProperty: true })) continue;
+    for (const node of el.childNodes) {
+      if (node.nodeType !== 3 || !node.data.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      for (let parent = el; parent && parent !== document.body && box.width; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (style.clipPath !== "none" || style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none") break;
+        if (!/hidden|clip/.test(style.overflowX + style.overflowY)) continue;
+        const edge = parent.getBoundingClientRect();
+        if (box.right > edge.right + 2 || box.left < edge.left - 2 || box.bottom > edge.bottom + 4) found.push(`"${node.data.trim().slice(0, 40)}" in ${parent.id || parent.className || parent.localName}`);
+        break;
+      }
+    }
+  }
+  return [...new Set(found)];
+}
