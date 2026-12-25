@@ -3,7 +3,7 @@
 | Command | What it uses | Time |
 | --- | --- | --- |
 | `sh scripts/check_repo.sh` | the files, PID 1, the page's backend, and the pipeline against fakes. No Docker, no browser | 1.5 minutes, about 2 on a busy machine |
-| `sh scripts/check_page.sh` | the page in a real browser against made-up servers. No Docker | 2 minutes, with `all` about 7 more |
+| `sh scripts/check_page.sh` | the page in a real browser against made-up servers, and what it looks like. No Docker | 3 minutes, with `all` about 7 more |
 | `node tests/demo_page_test.mjs` | the demo for GitHub Pages, in a real browser | 3 minutes |
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
 
@@ -63,6 +63,7 @@ docker run --rm --network none --init -v "$PWD:/repo:ro" --user warhost-web --en
 sh scripts/check_page.sh             # everything but the looks
 sh scripts/check_page.sh save,rules  # some groups
 sh scripts/check_page.sh all         # the ten looks too
+sh scripts/check_page.sh pictures    # only the pictures, see below
 ```
 
 This runs `tests/ui/page_test.mjs`. The first run installs the pinned Playwright and its browser. It drives one to five made-up servers through every state, slow and wrong answers, two people who save at once, sign-in, keyboard, five screen sizes, and the last entry of every list. The looks add contrast (text 4.5 to 1, edges, symbols, and zones 3 to 1) and axe-core. There is no list of known failures.
@@ -70,6 +71,24 @@ This runs `tests/ui/page_test.mjs`. The first run installs the pinned Playwright
 Four groups run at the same time. `PAGE_JOBS=1` runs them one after the other, for a busy machine. Do not run it beside the lab: each network that Docker makes or removes cuts what the browser is loading (`ERR_NETWORK_CHANGED`).
 
 To look at the page yourself: `python3 tests/fake_engine.py --servers 5 --password secret --states lobby,match,failed`. Its head lists the states, and it takes changes on its standard input.
+
+## What the page looks like
+
+The groups above press buttons. They do not notice a lost stylesheet rule or a text over another one. So `tests/ui/pictures.mjs` photographs the views in `tests/ui/views.mjs`, on a desktop and on a phone, and compares them with the approved pictures in `tests/ui/approved/`. All ten looks are in there. Without a group, `check_page.sh` does this at the end.
+
+- When a view differs, `build/pictures/` has one picture of it: approved, new, and in colour what is different. The output names the view and the places.
+- When it is meant to look like that, approve it, look at the same pictures once more, and commit `tests/ui/approved/`:
+
+```sh
+sh scripts/check_page.sh pictures --approve                  # everything that has changed
+sh scripts/check_page.sh pictures --approve "lobby,search"   # only these views
+```
+
+- Then it opens every view 360 to 2560 px wide, and once more with letters of double size as somebody can set them in the browser, and fails when words or controls lie on others, when words are cut off without three dots, or when something is out of reach. `misplaced()` in `tests/ui/measure.mjs` does that.
+- After a new Playwright, new maps, or a new look of the maps, approve everything anew in one go.
+- A view with a new state or part of the page is one entry in `VIEWS`. Give it the look that the others have least of. Only views with `wall` show the maps on the wall, so that new map drawings change few pictures.
+- The clock, the time zone, the servers, and the fonts are fixed, and the browser draws without the graphics card and without the font settings of the machine. Here and in Playwright's container for Ubuntu 24.04 the pictures are the same to the last pixel. Without the flags in `views.mjs` letters differ by up to 40 of 255.
+- `LIMIT` is 5 of 255, as the mean of a block of 16 x 16 pixels. Small text one pixel to the side comes to 13 or more, a hairline that is gone to 10, a button two pixels lower to 24, and a ground that is 6 steps lighter to 7. A smaller change of a colour is not seen, nor what moved up or down by one pixel, because Chromium does that by itself now and then.
 
 ## Compare with v1.22
 

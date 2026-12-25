@@ -46,6 +46,7 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `tests/pipeline_test.py`, `tests/pipeline/` | Every case of the pipeline, with stand-ins for the registry and GitHub |
 | `tests/control_client.py` | Asks PID 1 what the page asks, for the tests and by hand |
 | `scripts/check_page.sh`, `tests/ui/page_test.mjs` | The page in a real browser against made-up servers, with `machine.mjs` (those servers) and `measure.mjs` (contrast and size) |
+| `tests/ui/pictures.mjs`, `tests/ui/approved/` | What the page looks like, against approved pictures. `views.mjs` has the views, `raster.mjs` compares |
 | `scripts/lab.sh`, `tests/lab/` | The test lab. `run.py` picks and reports, `rig.py` has the containers, `checks/` the checks, `page.py` the page's addresses, `parts.py` the four shares, `prove.py` the planted bugs, `fakes/` Steam and the game server |
 | `tests/ui/flows.mjs`, `page-object.mjs`, `hands.mjs` | The lab's browser flows, the page's elements, and the wheel, finger, and Tab key |
 | `demo/old/`, `demo/new/`, `scripts/build_demo.py` | The page without a server, for GitHub Pages: the page of v1.22, and example servers that answer today's page. The script puts them and `webui/` into one folder. Not in the image |
