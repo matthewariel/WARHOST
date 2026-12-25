@@ -609,6 +609,24 @@ groups.trouble = async ({ own, machine, ok }) => {
   ok("and shows the new number as soon as it is back", await until(quiet, "#srv-seats", /5 of 6 players/, 1500));
   await close(quiet);
   await host.end();
+
+  // The question leaves the rest of the page free, so somebody can press Save under it.
+  const evening = await machine({ states: ["lobby"] }), late = await open(evening);
+  await pick(late, PADDY);
+  await late.click("#go-big");
+  await calm(late);
+  let arrive;
+  const onItsWay = new Promise((resolve) => { arrive = resolve; });
+  await late.route("**/save", async (route) => { await onItsWay; await route.continue(); });
+  await click(late, "#dock-save");
+  ok("the question while a save is on its way: its answers wait, and it can be cancelled", await late.locator("#ask-now").isDisabled() && await late.locator("#ask-later").isDisabled() && await late.locator("#ask-no").isEnabled());
+  arrive();
+  await late.waitForSelector("#dock", { state: "hidden" });
+  await calm(late);
+  await late.click("#ask-now", { timeout: 5000 });
+  ok("then Stop now stops, and the change is saved", await until(late, "#srv-state", /^Stopped/) && (await state(evening, 0)).saved.map === PADDY, await text(late, "#head"));
+  await close(late);
+  await evening.end();
 };
 
 // ---------- saving ----------
@@ -989,12 +1007,21 @@ groups.keyboard = async ({ own, machine, ok }) => {
   await page.keyboard.press("Enter");
   ok("search, Enter, Enter picks a map", /Jungle Law/.test(await text(page, "#dock-title")));
   await click(page, "#clear");
-  await page.focus(`[data-id="${AIRPORT}"]`);
-  await page.keyboard.press("ArrowRight");
-  const right = await page.evaluate(() => document.activeElement.dataset.id);
-  await page.keyboard.press("ArrowDown");
-  const down = await page.evaluate((id) => document.activeElement.closest("li").offsetTop > document.querySelector(`[data-id="${id}"]`).closest("li").offsetTop, AIRPORT);
-  ok("the arrow keys walk through the sheets, and down to the next row", right && right !== AIRPORT && down, right);
+  // Each key from the same sheet, against the order and the rows on the screen.
+  const near = await page.evaluate((id) => {
+    const all = [...document.querySelectorAll("#wall [data-id]")].filter((button) => button.offsetParent), from = document.querySelector(`[data-id="${id}"]`), at = all.indexOf(from);
+    const top = (button) => Math.round(button.closest("li").getBoundingClientRect().top), tops = [...new Set(all.map(top))].sort((a, b) => a - b), row = tops.indexOf(top(from));
+    const inRow = (to) => all.filter((button) => top(button) === tops[to]).map((button) => button.dataset.id), one = (button) => [button?.dataset.id];
+    return { ArrowRight: one(all[at + 1]), ArrowLeft: one(all[at - 1]), Home: one(all[0]), End: one(all.at(-1)), ArrowDown: inRow(row + 1), ArrowUp: inRow(row - 1) };
+  }, AIRPORT);
+  const astray = [];
+  for (const [key, there] of Object.entries(near)) {
+    await page.focus(`[data-id="${AIRPORT}"]`);
+    await page.keyboard.press(key);
+    const came = await page.evaluate(() => document.activeElement.dataset.id);
+    if (!came || came === AIRPORT || !there.includes(came)) astray.push(`${key} went to ${came}, not to ${there.join(" or ") || "anything"}`);
+  }
+  ok("the arrow keys go to the very next sheet and the very next row, Home and End to the first and the last", !astray.length, astray.join("; "));
   await page.focus("#look-open");
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown");
@@ -1080,6 +1107,20 @@ groups.wall = async ({ machine, ok, note }) => {
   const drawnAs = await page.evaluate(() => Object.fromEntries([["nato", ".z-line.z-n"], ["pact", ".z-line.z-p"], ["middle", ".z-line:not(.z-n):not(.z-p)"]].map(([side, line]) => [side, (document.querySelector("#large " + line)?.getAttribute("d").match(/M/g) || []).length])));
   const expected = halves("_2x2_Ramstein_Conquest"), sure = (side) => expected.filter((one) => one === side).length, unsure = sure("either");
   ok("zones have the colour of the side that starts closer, and those in the middle neither", drawnAs.nato + drawnAs.pact + drawnAs.middle === expected.length && drawnAs.nato >= sure("nato") && drawnAs.pact >= sure("pact") && drawnAs.middle <= unsure && drawnAs.middle > 0, JSON.stringify({ drawnAs, expected }));
+  // Ramstein has as many zones on one side as on the other, so the numbers alone would not notice swapped colours.
+  const strangers = await page.evaluate((spawns) => {
+    const near = (side, [x, y]) => Math.min(...spawns.filter((at) => at.side === side).map((at) => Math.hypot(at.x - x, at.y - y))), wrong = [];
+    for (const [cls, own, other] of [["z-n", "nato", "pact"], ["z-p", "pact", "nato"]]) {
+      for (const layer of ["z-tint", "z-line"]) {
+        for (const zone of (document.querySelector(`#large .${layer}.${cls}`)?.getAttribute("d") || "").split("Z").filter(Boolean)) {
+          const corners = zone.slice(1).split("L").map((pair) => pair.split(" ").map(Number)), closer = corners.filter((at) => near(own, at) < near(other, at)).length;
+          if (closer * 2 <= corners.length) wrong.push(`${layer} ${own} at ${corners[0]}`);
+        }
+      }
+    }
+    return wrong;
+  }, index.maps["_2x2_Ramstein_Conquest"].spawns);
+  ok("and each zone has it on its own ground", !strangers.length, strangers.join("; "));
   ok("the words say the same, and the middle is a line with its own entry in the legend", new RegExp(`${drawnAs.nato} on NATO's side, ${drawnAs.middle} in the middle and ${drawnAs.pact} on PACT's side`).test(await text(page, "#large")) && await page.locator("#large .m-n").count() === 1 && await page.locator("#large-middle").isVisible(), await text(page, "#large .large-foot:last-child"));
   await page.click("#large .seg label:has([value=Destruction])");
   shown = await marks();
