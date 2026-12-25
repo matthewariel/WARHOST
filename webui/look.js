@@ -7,6 +7,10 @@
   root.dataset.light = ["light", "dark"].includes(look.light) ? look.light : "device";
   root.dataset.theme = root.dataset.light === "device" ? (night.matches ? "dark" : "light") : root.dataset.light;
   if (root.dataset.palette === "chart") document.getElementById("icon").href = "/icons/chart.svg";
+
+  // The two youngest things the page is built on. Whoever has both has the rest too: Safari 16.2, Firefox 121, Chrome and Edge 111.
+  const isOld = !window.CSS || !CSS.supports("selector(:has(a))") || !CSS.supports("color", "color-mix(in srgb, red, blue)");
+  if (isOld) addEventListener("DOMContentLoaded", () => { document.getElementById("too-old").hidden = false; });
 })();
 
 // One script or stylesheet that is lost on the way, as on a phone that changes its network, would leave the page empty or bare. So it loads itself again.

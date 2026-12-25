@@ -24,6 +24,7 @@ body {
 h1, h2, h3, h4, p, ul, ol, dl, dd, dt, fieldset, legend { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
 button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button, a, label, summary, select, input:not([type="range"]) { touch-action: manipulation; } /* two quick taps on "+" are two steps, and never a zoom */
 button { cursor: pointer; background: none; border: 0; padding: 0; text-align: inherit; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -528,7 +529,6 @@ select.text { padding-right: 8px; }
   html { scroll-padding-top: calc(var(--strip-now) + 64px); }
   .top { padding-block: 0; } .top .link { min-height: 44px; } .top-actions { gap: 16px; }
   .brand { display: flex; align-items: center; min-width: 0; } .brand .count { margin-left: 10px; white-space: normal; line-height: 1.2; font-size: var(--t-xs); } .top-actions { flex: none; } .brand #wh-version { display: none; }
-  .look { right: 16px; }
   .pal { min-height: 54px; }
   /* the setups become a list: map, name, state, and a big enough button on every row */
   .tiles { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; border-top: 1px solid var(--line); }
@@ -597,7 +597,7 @@ select.text { padding-right: 8px; }
   .facts:not(.open), .facts:not(.open) + .plate-restart { display: none; }
   .facts-toggle { grid-row: 1 / 3; grid-column: 3; display: inline-flex; align-items: center; justify-content: center; align-self: start; min-height: 44px; min-width: 48px; }
   .plate-restart { display: block; padding: 10px 0 12px; } .plate-restart .btn { width: 100%; min-height: 44px; }
-  .memo .link { min-height: 44px; }
+  .memo .link { min-height: 44px; } .memo textarea { font-size: var(--t-m); } /* an iPhone zooms into a field with letters below 16 px */
   .tabs { position: sticky; top: var(--strip-now); z-index: 10; background: var(--table); margin-inline: calc(-1 * var(--gut-l)) calc(-1 * var(--gut-r)); padding: 4px var(--gut-r) 0 var(--gut-l); border-bottom: 1px solid var(--rule); gap: 0; }
   .tab { flex: 1 1 auto; font-size: var(--t-m); text-align: center; min-height: 44px; }
   .tab .new { font-size: var(--t-s); margin-left: 6px; gap: 4px; }
@@ -625,8 +625,8 @@ select.text { padding-right: 8px; }
   .dock-in { flex-direction: column; align-items: stretch; gap: 8px; }
   .dock .acts .btn { flex: 1 1 auto; padding-inline: 10px; } .dock .link { min-height: 44px; margin-block: -10px; }
   .btn, .seg label { min-height: 44px; }
-  .large-in { padding: 12px; } .large-top { flex-wrap: nowrap; }
-  .gate form { margin: 0 16px 28px; width: calc(100% - 32px); }
+  .large { width: calc(100vw - var(--gut-l) - var(--gut-r)); } .large-in { padding: 12px; } .large-top { flex-wrap: nowrap; }
+  .gate form { margin: 0 var(--gut-r) calc(28px + env(safe-area-inset-bottom, 0px)) var(--gut-l); width: calc(100% - var(--gut-l) - var(--gut-r)); }
 }
 /* tablets held upright: the list goes two across */
 @media (min-width: 620px) and (max-width: 860px) {

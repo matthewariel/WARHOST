@@ -12,6 +12,8 @@ let onOpen = () => {}, onPress = () => {};
 export function buildTiles(open, press) {
   onOpen = open;
   onPress = press;
+  // The tiles are stuck out of sight above the strip, and no browser brings back what is stuck. Only somebody with a keyboard gets there.
+  byId("tiles").addEventListener("focusin", (e) => { if (e.target.getBoundingClientRect().top < 0) scrollTo({ top: 0, behavior: "instant" }); });
 }
 
 export const addressOf = (server) => location.protocol + "//" + location.hostname + ":" + server.port + "/";
