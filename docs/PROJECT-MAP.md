@@ -44,6 +44,7 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `tests/page_backend_test.py`, `tests/fake_engine.py` | The page's backend against a stand-in for PID 1. The stand-in also starts example servers by hand |
 | `tests/page_files_test.py` | The page's files without a browser: nothing the content policy blocks, nothing from the internet, lists that fit together |
 | `tests/pipeline_test.py`, `tests/pipeline/` | Every case of the pipeline, with stand-ins for the registry and GitHub |
+| `tests/outside_test.py`, `tests/outside/` | The weekly look, with stand-ins for Steam and Docker |
 | `tests/control_client.py` | Asks PID 1 what the page asks, for the tests and by hand |
 | `scripts/check_page.sh`, `tests/ui/page_test.mjs` | The page in a real browser against made-up servers, with `machine.mjs` (those servers) and `measure.mjs` (contrast and size) |
 | `scripts/lab.sh`, `tests/lab/` | The test lab. `run.py` picks and reports, `rig.py` has the containers, `checks/` the checks, `page.py` the page's addresses, `parts.py` the four shares, `prove.py` the planted bugs, `fakes/` Steam and the game server |
@@ -53,9 +54,10 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `scripts/print_template_fetch.sh` | Prints the Unraid terminal command that downloads the template (`--branch`, `--private`, `--clean`) |
 | `scripts/list_workshop_mods.py` | Reads the local Steam Workshop folder and diffs it with the README |
 | `scripts/pipeline/` | What `rebuild-image.yml` runs: `plan.py` decides, `build.sh` builds, `publish.py` moves the names (`registry.py`) and makes the release (`github.py`), `eugen_issue.py` keeps the one issue, `shell.py` runs programs |
+| `scripts/outside/` | What `outside.yml` runs once a week: `released.py` names the image, `ask.py` asks Steam, npm and GitHub (`inside.py` is the part in the image), `trial.py` runs a long test, `judge.py` decides what matters and writes the words, `issues.py` and `tell.py` keep the issues, `refresh_lists.py` and `pull_request.py` bring the lists up to date, `known.json` has what does not matter |
 | `scripts/upstream_digest.py`, `scripts/next_version.py`, `scripts/release_notes.py`, `scripts/release_scope.py` | Eugen digest, release number, release notes, whether a `main` push tags |
 | `scripts/ask_claude.sh` | Cursor's bridge to `claude -p` |
-| `.github/workflows/` | `rebuild-image.yml` (every push to `main` and `dev`, and daily: plan, build, lab, names), which calls `check-repo.yml`, `lab.yml`, `release.yml` (tag, release as `matthewariel`, `:latest`) and `pages.yml` (the demo). `check-repo.yml` runs on every pull request, `lab.yml` on work branches and on pull requests from forks |
+| `.github/workflows/` | `rebuild-image.yml` (every push to `main` and `dev`, and daily: plan, build, lab, names), which calls `check-repo.yml`, `lab.yml`, `release.yml` (tag, release as `matthewariel`, `:latest`) and `pages.yml` (the demo). `check-repo.yml` runs on every pull request, `lab.yml` on work branches and on pull requests from forks. `outside.yml` looks at Steam, browsers and tools once a week. `.github/dependabot.yml` brings newer actions and test packages once a month |
 | `CLAUDE.md`, `.claude/`, `.cursor/` | Agent instructions, subagents, skills, and Cursor-only rules and commands |
 
 ## The start code, `warhost/`
@@ -121,5 +123,6 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | What is open, not seen on a real server, and known limits | `docs/ROADMAP.md` |
 | Unraid template conventions, any game | `docs/UNRAID-TEMPLATE-GUIDE.md` |
 | What a push, a release, and the daily run do; the names of an image; going back | `docs/RELEASING.md` |
+| What is watched while nobody plays, and the issues it opens | `docs/TESTING.md`, `docs/RELEASING.md` While you are away |
 | Publishing to `main` and version numbers | `.claude/skills/publish/SKILL.md` |
 | Agent setup for Cursor and Claude Code | `docs/AI-WORKFLOW.md` |

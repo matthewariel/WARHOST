@@ -11,9 +11,11 @@ LABEL org.opencontainers.image.source="https://github.com/matthewariel/WARHOST" 
 # Config.ini for a bare Workshop id at start. Eugen's image has wget, certificates and time zones today. It had
 # python3 once and lost it, so what WARHOST needs is named here.
 # Workshop files are never stored in the image.
+# Eugen's image is as old as his last patch, so the upgrade brings Debian's fixes for what is in it, such as OpenSSL.
 ARG DEPOTDOWNLOADER_VERSION=3.4.0
 ARG DEPOTDOWNLOADER_SHA256=a999dec66b4850fc961bd50366696d23c2d0fad7b18790e6a5647b2f19097a53
 RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 wget ca-certificates tzdata \
  && rm -rf /var/lib/apt/lists/* \
  && wget -q -O /tmp/depotdownloader.zip "https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_${DEPOTDOWNLOADER_VERSION}/DepotDownloader-linux-x64.zip" \

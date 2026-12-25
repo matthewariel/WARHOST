@@ -1,0 +1,242 @@
+# Once a week: has something outside of WARHOST changed that breaks it, or makes its lists wrong? docs/TESTING.md explains it.
+#
+#   released -> ask (Steam, npm, GitHub) -> lists (a pull request into dev) \
+#            -> page (newest browsers), walker, soak                         -> tell (one issue for each subject)
+#
+# What it finds goes into issues, and nothing is written when all is well. So a red run means that this look itself is broken.
+# Nothing here moves an image, starts a server that can reach Eugen, or needs a secret.
+name: Look at the outside world
+
+on:
+  schedule:
+    - cron: "41 7 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: outside
+  cancel-in-progress: false
+
+jobs:
+  released:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      image: ${{ steps.released.outputs.image }}
+      commit: ${{ steps.released.outputs.commit }}
+      version: ${{ steps.released.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # to see whether today's tests fit the image that is out
+      - name: Find the image that is out
+        id: released
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/warhost
+        run: python3 scripts/outside/released.py
+
+  ask:
+    needs: released
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150  # three rounds, with ten and thirty minutes between them
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: dev
+          path: dev
+      - name: Ask Steam with the image that is out, and npm and GitHub for new tools
+        env:
+          IMAGE: ${{ needs.released.outputs.image }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/outside/ask.py found/facts.json dev
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: outside-facts
+          path: found/
+          retention-days: 30
+          overwrite: true
+
+  # The page as it is out, in the browsers that people will have next month.
+  page:
+    needs: released
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.released.outputs.commit }}
+          path: released
+      - name: Drive the page in the newest ${{ matrix.browser }}
+        env:
+          PAGE_BROWSER: ${{ matrix.browser }}
+          PAGE_NEWEST: "1"
+        run: python3 scripts/outside/trial.py "page-$PAGE_BROWSER" found --tries 2 -- sh released/scripts/check_page.sh flows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: outside-page-${{ matrix.browser }}
+          path: found/
+          retention-days: 30
+          overwrite: true
+
+  walker:
+    needs: released
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.released.outputs.commit }}
+          path: released
+      - name: Press buttons in random order
+        run: python3 scripts/outside/trial.py walker found -- sh released/scripts/check_page.sh walker --minutes 20
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: outside-walker
+          path: found/
+          retention-days: 30
+          overwrite: true
+
+  soak:
+    needs: released
+    if: needs.released.outputs.image != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.released.outputs.commit }}
+          path: released
+      - name: Let the released image run for a long time
+        env:
+          IMAGE: ${{ needs.released.outputs.image }}
+        run: python3 scripts/outside/trial.py soak found --tries 2 -- sh released/scripts/lab.sh --image "$IMAGE" --suite soak
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: outside-soak
+          path: |
+            found/
+            released/build/lab/
+          retention-days: 30
+          overwrite: true
+
+  # The lists of maps and mods as Steam has them now, as a pull request into dev that only has to be merged.
+  lists:
+    needs: ask
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write       # the branch lists-from-steam
+      pull-requests: write  # the pull request
+      actions: write        # starts the test lab on the branch: what a workflow pushes starts nothing by itself
+    outputs:
+      url: ${{ steps.pull.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Keeps its sign-in, to push the branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: dev
+          path: dev
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: outside-facts
+          path: found
+      - name: Bring the lists up to date
+        run: python3 scripts/outside/refresh_lists.py found/facts.json --root dev --notes found/notes.json
+      - name: Check them
+        id: check
+        working-directory: dev
+        run: |
+          if git diff --quiet; then
+            echo "Nothing has changed."
+          elif GITHUB_REF=refs/heads/dev sh scripts/check_repo.sh; then
+            echo "good=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open the pull request, or bring it up to date
+        id: pull
+        env:
+          CHECKED: ${{ steps.check.outputs.good }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/outside/pull_request.py dev found/notes.json
+
+  tell:
+    needs: [released, ask, page, walker, soak, lists]
+    if: "!cancelled() && needs.released.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: read  # what the last run could not say
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: dev
+          path: dev
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: outside-*
+          path: found
+      # One answer that did not come is nothing. Only what fails in two runs in a row is told. The last run counts also when it
+      # was red: a test that ran out of time makes it so.
+      - name: What the last run could not say
+        run: |
+          for last in $(gh run list --workflow outside.yml --status completed --limit 5 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$last" --name doubts --dir before; then break; fi
+          done
+      - name: Keep the issues
+        env:
+          VERSION: ${{ needs.released.outputs.version }}
+          PULL_URL: ${{ needs.lists.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/outside/tell.py found before dev page-chromium page-firefox page-webkit walker soak
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: doubts
+          path: found/doubts.json
+          retention-days: 90
+          overwrite: true

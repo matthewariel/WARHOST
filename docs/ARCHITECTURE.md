@@ -18,6 +18,7 @@ WARHOST puts a settings wrapper and a web page around Eugen Systems' official WA
 
 The `Dockerfile` builds on `eugensystems/warno:latest` and adds:
 
+- Debian's newest packages for everything that is in Eugen's image, which is as old as his last patch
 - Debian's `python3`, and by name `wget`, `ca-certificates`, and `tzdata`, which Eugen's image has today
 - [DepotDownloader 3.4.0](https://github.com/SteamRE/DepotDownloader/releases/tag/DepotDownloader_3.4.0) (GPL-2.0), checked by SHA-256, in `/opt/depotdownloader`
 - `entrypoint-unraid.sh`, `warhost/`, and `webui/`, writable by root only

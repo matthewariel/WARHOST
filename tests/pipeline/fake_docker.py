@@ -50,7 +50,7 @@ elif args[:2] == ["buildx", "build"]:
     labels["warno.upstream.digest"] = value("--build-context").partition("@")[2]
     digest = "sha256:" + hashlib.sha256(json.dumps([labels, (folder / "warhost/engine.py").read_text()]).encode()).hexdigest()
     world["images"][digest] = labels
-    world["log"].append("build " + labels["org.opencontainers.image.version"])
+    world["log"].append("build " + labels["org.opencontainers.image.version"] + (" without the layers of before" if "--no-cache" in args else ""))
     pathlib.Path(value("--metadata-file")).write_text(json.dumps({"containerimage.digest": digest}))
 else:
     fail(f"the stand-in does not know docker {' '.join(args)}")

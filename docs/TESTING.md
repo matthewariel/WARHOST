@@ -2,7 +2,7 @@
 
 | Command | What it uses | Time |
 | --- | --- | --- |
-| `sh scripts/check_repo.sh` | the files, PID 1, the page's backend, and the pipeline against fakes. No Docker, no browser | 1.5 minutes, about 2 on a busy machine |
+| `sh scripts/check_repo.sh` | the files, PID 1, the page's backend, the pipeline, and the weekly look against fakes. No Docker, no browser | 1.5 minutes, about 3 on a busy machine |
 | `sh scripts/check_page.sh` | the page in a real browser against made-up servers. No Docker | 2 minutes, with `all` about 7 more |
 | `node tests/demo_page_test.mjs` | the demo for GitHub Pages, in a real browser | 3 minutes |
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
@@ -77,6 +77,33 @@ To look at the page yourself: `python3 tests/fake_engine.py --servers 5 --passwo
 
 ```sh
 docker run --rm --init --network none -v "$PWD:/repo:ro" --entrypoint python3 warhost-lab:local -B /repo/tests/differential.py
+```
+
+## The weekly look at the outside world
+
+Things break without any change of ours. Every Monday `.github/workflows/outside.yml` looks for that with `scripts/outside/`:
+
+| Question | How | What comes of it |
+| --- | --- | --- |
+| Can WARHOST still read every mod's version, and the WARNO it is made for? | `ask.py` runs WARHOST's own code in the released image against the real Steam | an issue |
+| Do our lists have the maps that the packs have? Is a mod hidden or renamed? | DepotDownloader lists the files of each pack without a download | an issue, and a pull request with the new lists (`refresh_lists.py`, `pull_request.py`) |
+| Is there a new WARNO? | the titles of Eugen's patch notes in Steam's news feed, such as `v217301: Patch Notes`, and the builds the mods are made for | an issue that names the mods that are behind |
+| Is a tool old? | a newer DepotDownloader at once, any other tool when there is a newer one and ours is over 120 days old | an issue |
+| Does the page work in the newest Chromium, Firefox, and WebKit? | `check_page.sh flows` with `PAGE_NEWEST=1`. Only a check that fails in two tries counts | an issue for each browser |
+| Does a walk with random presses break the page? | `check_page.sh walker --minutes 20` | an issue that you close yourself |
+| Does the released image stay healthy for an hour? | the lab's suite `soak`, tried twice as well | an issue |
+
+- Nothing is written when all is well. An issue sends a mail only when something new happens, and closes by itself when it is over.
+- A question without an answer is asked three times within an hour. Only when it has none in two weekly runs in a row, one issue says so. The same goes for a mod that nobody got to because Steam went away, and for a test that could not work.
+- What is known and does not matter stands in `scripts/outside/known.json`, with a reason: `subject` is the word in the last line of the issue's source, `what` a pattern for its facts.
+- A red run means that the look itself is broken, and GitHub sends a mail about it. A test that fails gives a yellow warning in the run, and an issue.
+- The game server cannot start there. Its program and the script with Eugen's address are empty files in that container.
+
+`python3 -B tests/outside_test.py` runs all of it with stand-ins for Steam, Docker, and GitHub, and is a part of `check_repo.sh`. To ask the real Steam yourself, which takes about three minutes and writes nothing but the file:
+
+```sh
+IMAGE=ghcr.io/matthewariel/warhost:latest OUTSIDE_WAITS="" python3 scripts/outside/ask.py build/facts.json
+python3 scripts/outside/refresh_lists.py build/facts.json   # changes the lists in this folder
 ```
 
 ## What only a person can check

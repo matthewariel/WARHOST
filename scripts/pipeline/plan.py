@@ -3,10 +3,11 @@
   IMAGE=ghcr.io/OWNER/warhost BRANCH=dev|main EVENT=push|daily|manual [FORCE=true] [BEFORE=commit] python3 scripts/pipeline/plan.py
 
 push    something new on the branch: dev gives :dev, main gives a release
-daily   the code that is out now, on a new image of Eugen
+daily   the code that is out now, on a new image of Eugen, or with fresh Debian packages once a month
 manual  a push without a commit: what is new on the branch, otherwise what the daily run does
 """
 import dataclasses
+import datetime
 import os
 import pathlib
 import sys
@@ -16,10 +17,11 @@ import next_version  # noqa: E402
 import release_notes  # noqa: E402
 import release_scope  # noqa: E402
 from registry import look  # noqa: E402
-from shell import git, main, older, output, patiently, run, summary  # noqa: E402
+from shell import git, main, must, older, output, patiently, run, summary  # noqa: E402
 
 # A push to dev that changes one of these runs the test lab, also when the image stays the same.
 LAB_FILES = ("tests/lab/", "tests/ui/", "scripts/lab.sh", "scripts/pipeline/", ".github/workflows/")
+MONTH = datetime.timedelta(days=30)
 UPSTREAM_DIGEST = str(pathlib.Path(next_version.ROOT, "scripts/upstream_digest.py"))
 
 
@@ -27,12 +29,13 @@ UPSTREAM_DIGEST = str(pathlib.Path(next_version.ROOT, "scripts/upstream_digest.p
 class Plan:
     why: str
     build: bool = False
-    because: str = ""      # "branch" for new code, "eugen" for his new image
+    because: str = ""      # "branch" for new code, "eugen" for his new image, "debian" for fresh packages under the same code
     commit: str = ""       # what goes into the image
     lab_commit: str = ""   # whose tests judge it
     version: str = ""
     release: bool = False
     lab_only: bool = False
+    fresh: bool = False    # without the layers of earlier builds
 
 
 def changed(since, until):
@@ -93,9 +96,19 @@ def new_on_main(head, now):
     return Plan(f"main has changes that no release has yet. They become v{version}.", True, "branch", head, head, version, release=True)
 
 
-def new_from_eugen(branch, head, now, upstream, force):
-    if now and now.upstream == upstream and not force:
-        return Plan("Eugen's image has not changed.")
+def old(image):
+    """Whether Debian may have repaired something since this image was built. One that does not say when never counts."""
+    if not image or not image.created:
+        return False
+    today, built = (datetime.datetime.fromisoformat(text) for text in (must("date", "-u", "+%Y-%m-%dT%H:%M:%SZ"), image.created))
+    return today - built >= MONTH
+
+
+def out_again(branch, head, now, upstream, force):
+    """The code that is out, built again on what is below it."""
+    same, month = bool(now) and now.upstream == upstream, old(now)
+    if same and not month and not force:
+        return Plan("Eugen's image has not changed, and ours is less than 30 days old.")
     commit, version = (now.commit, now.version) if now else ("", "")
     if not version or run("git", "cat-file", "-e", commit + "^{commit}").returncode != 0:
         # An image from before 1.30, which does not say what it was built from.
@@ -104,17 +117,23 @@ def new_from_eugen(branch, head, now, upstream, force):
     # Tests that were repaired since then count, as long as they are about the same product.
     lab_commit = head if same_image(commit, head) else commit
     if run("git", "cat-file", "-e", f"{lab_commit}:tests/lab/parts.py").returncode != 0:
-        return Plan(f"{version} is from before this test lab, so nothing can judge it on a new image of Eugen. It stays until the next release.")
-    why = f"Eugen has a new image, so {version} is built on it." if not force else f"{version} is built again because somebody asked for it."
-    return Plan(why, True, "eugen", commit, lab_commit, version)
+        return Plan(f"{version} is from before this test lab, so nothing can judge it on a new image. It stays until the next release.")
+    if force:
+        why = f"{version} is built again because somebody asked for it."
+    elif same:
+        why = f"The image of {version} is more than 30 days old, so it is built again with today's Debian packages."
+    else:
+        why = f"Eugen has a new image, so {version} is built on it."
+    return Plan(why, True, "debian" if same else "eugen", commit, lab_commit, version, fresh=force or month)
 
 
 def decide(branch, event, now, upstream, head, before="", force=False):
     plan = Plan("")
     if event != "daily":
         plan = new_on_dev(head, now, before) if branch == "dev" else new_on_main(head, now)
+        plan.fresh = force
     if event == "daily" or (event == "manual" and not plan.build):
-        plan = new_from_eugen(branch, head, now, upstream, force)
+        plan = out_again(branch, head, now, upstream, force)
     return plan
 
 

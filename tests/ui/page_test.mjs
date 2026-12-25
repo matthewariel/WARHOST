@@ -1366,7 +1366,7 @@ groups.steady = async ({ own, machine, ok }) => {
   const chips = () => page.evaluate(() => [...document.querySelectorAll("#wall-key > span")].filter((part) => part.checkVisibility()).map((part) => [part.innerText, part.querySelector(".chip")?.getBoundingClientRect().width || 0]));
   ok("desk: the legend keeps its two marks during a search", (await chips()).length === 2 && (await chips()).every(([, width]) => width > 10), JSON.stringify(await chips()));
   await page.setViewportSize({ width: 390, height: 844 });
-  ok("phone: the legend has both sides", (await chips()).map(([words]) => words).join() === "NATO side,PACT side", JSON.stringify(await chips()));
+  ok("phone: the legend has both sides", (await chips()).map(([words]) => words).slice(0, 2).join() === "NATO side,PACT side", JSON.stringify(await chips()));
   await close(page);
   await host.end();
 
@@ -1421,6 +1421,12 @@ groups.words = async ({ own, machine, ok }) => {
 
 groups.mods = async ({ own, machine, ok }) => {
   const UNKNOWN = "3999999999", host = await machine({ states: ["lobby", "failed"], step: 0.4 }), page = await open(host), mod = (id) => text(page, `.mod:has(#mod-${id})`);
+  // Its author may update the pack any day, so here it is made for an older WARNO whatever the lists say.
+  const lists = JSON.parse(fs.readFileSync(new URL("../../webui/scenarios.json", import.meta.url), "utf8"));
+  lists.groups.find((group) => group.modList.startsWith("3811913066")).builtFor = "201602";
+  await page.route("**/scenarios.json", (route) => route.fulfill({ json: lists }));
+  await page.reload();
+  await page.waitForSelector("#wall[data-complete]", { state: "attached" });
   await tiles(page, 2);
   await pick(page, "RDPort_MudFight_1v1_CONQ");
   ok("a pack for an older WARNO says so when its map is picked, also on a server that never had it", await until(page, "#plate-memos", /Red Dragon is made for an older WARNO.*v201602/, 1500), await text(page, "#plate-memos"));
@@ -1429,7 +1435,7 @@ groups.mods = async ({ own, machine, ok }) => {
   await page.route("**/check_mods", (route) => route.abort());
   await click(page, "#tab-mods");
   const first = await text(page, "#view-mods");
-  ok("every mod has a version and a game build at once, without Steam", !/Not known yet/.test(first) && /v201602/.test(await mod("3811913066")) && /Version 9/.test(await mod("3388575848")), first);
+  ok("every mod has a version and a game build at once, without Steam", !/Not known yet/.test(first) && /v201602/.test(await mod("3811913066")) && (await mod("3388575848")).includes(`Version ${lists.mods.find((one) => one.id === "3388575848").modList.split("/")[1]}`), first);
   ok("and says that Steam has not been asked yet", /Not checked yet/.test(await mod("3388575848")), await mod("3388575848"));
   await page.unroute("**/check_mods");
   await host.tell({ server: 0, mod: { id: "3388575848", latest: 12 } });

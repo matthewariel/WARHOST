@@ -1,0 +1,20 @@
+# Newer versions of GitHub's actions and of the browser tests' packages, once a month as one pull request each into dev.
+# The test lab runs on them like on any branch. DepotDownloader is not in here: .github/workflows/outside.yml watches it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /tests/ui
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      browser-tests:
+        patterns: ["*"]
