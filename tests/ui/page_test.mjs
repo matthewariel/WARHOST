@@ -1332,9 +1332,16 @@ groups.answers = async ({ own, machine, ok }) => {
   await lose(async (route) => { await route.abort(); });
   await click(page, "[name=r-upkeep][value='7']");
   await click(page, "#tab-mods");
+  // Once, in WebKit on GitHub, the pin was not among the changes. Whether the press or the change was lost shows here.
+  await page.evaluate(() => {
+    window.met = [];
+    for (const kind of ["pointerdown", "pointerup", "click", "change"]) addEventListener(kind, (e) => window.met.push([kind, e.target.localName, (e.target.innerText || e.target.name || "").slice(0, 20), Math.round(e.timeStamp), Math.round(performance.now())].join(" ")), true);
+  });
   await page.click(".mod:has(#mod-3705706772) .radio:has-text('Pin')");
+  ok("a press on Pin is a change at once", await until(page, "#dock-title", /, 1 more$/, 3000), JSON.stringify([await page.evaluate(() => window.met), await text(page, "#dock"), await text(page, "#slips")]));
   await click(page, "#dock-save");
-  ok("a rule and a pin, and the first answer is lost: only the pin is left to save", await until(page, "#slips", /were saved after all/) && !/Somebody else/.test(await text(page, "#dock")) && /Ramstein Air Base: stays on version 14$/.test(await text(page, "#dock-title")) && (await fetchState(page, own)).saved.upkeep === 7, await text(page, "#slips") + " | " + await text(page, "#dock"));
+  const left = async () => (await page.locator("#dock-title").allInnerTexts()).join();
+  ok("a rule and a pin, and the first answer is lost: only the pin is left to save", await until(page, "#slips", /were saved after all/) && !/Somebody else/.test(await text(page, "#dock")) && /Ramstein Air Base: stays on version 14$/.test(await left()) && (await fetchState(page, own)).saved.upkeep === 7, await text(page, "#slips") + " | " + await text(page, "#dock"));
   await page.unroute("**/save");
   await calm(page);
   await click(page, "#dock-undo");
