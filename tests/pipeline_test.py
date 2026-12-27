@@ -484,6 +484,20 @@ class Cases(unittest.TestCase):
         done.script("eugen_issue.py", "broken", "reports", CHANNEL="latest", VERSION="1.22", BECAUSE="eugen", STAGE="tests", UPSTREAM=NEW, RUN_URL="https://example.org/run")
         self.assertIn("did not get to their end", self.world.issues()[0]["body"])
 
+    def test_a_fault_with_both_kinds_of_folder_is_told_once(self):
+        sys.path.insert(0, str(ROOT / "scripts/pipeline"))
+        import eugen_issue
+        def check(name):
+            return {"name": name, "status": "fail", "what": f"What {name} promises", "message": "it was not so"}
+        with tempfile.TemporaryDirectory() as folder:
+            for layout, failed in (("many", ["starts"]), ("one", ["starts", "updates"])):
+                pathlib.Path(folder, f"lab-{layout}-1").mkdir()
+                pathlib.Path(folder, f"lab-{layout}-1/report.json").write_text(json.dumps({"exit": 1, "layout": layout, "checks": [check(name) for name in failed]}))
+            lines, complete = eugen_issue.failed_checks(folder)
+        self.assertTrue(complete)
+        self.assertEqual(lines, ["- What starts promises. This is what did not work (`starts`): `it was not so`",
+                                 "- What updates promises. This is what did not work only with the folder of a single server (`updates`): `it was not so`"])
+
     # Once a month
 
     def test_an_old_image_is_built_again_with_fresh_packages(self):
@@ -599,6 +613,9 @@ class Files(unittest.TestCase):
         self.assertEqual(sum(any(parts.needs_browser(name) for name in part) for part in split), 1)
         matrix = re.search(r"part: \[(.*)\]", self.workflows["lab.yml"])[1].split(", ")
         self.assertEqual(self.workflows["lab.yml"].count(f"matrix.part }}}}/{len(matrix)}"), 2)
+        # Whoever updates from 1.22 has the folder of a single server, and a new install has the one for five.
+        self.assertIn("\n        layout: [many, one]\n", self.workflows["lab.yml"])
+        self.assertIn('--part "$PART" --layout "$LAYOUT"', self.workflows["lab.yml"])
         for wrong in ("0/4", "5/4", "4", "x/4"):
             self.assertRaises(ValueError, parts.share, names, wrong)
 

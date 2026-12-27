@@ -32,16 +32,22 @@ Please do not put Eugen's image or another tag into your container to get around
 
 def failed_checks(folder):
     """(what each failed check promises and what it saw, whether all tests ran to their end)"""
-    lines, reports = [], sorted(pathlib.Path(folder).rglob("report.json"))
+    failed, reports = {}, sorted(pathlib.Path(folder).rglob("report.json"))
     complete = bool(reports)
     for path in reports:
         report = json.loads(path.read_text(encoding="utf-8"))
         complete = complete and report["exit"] in (0, 1)
         for check in report["checks"]:
             if check["status"] == "fail":
-                # As code, so that nothing out of a log becomes a link or names a person.
-                saw = " ".join(check["message"].replace("`", "'").split())[:300]
-                lines.append(f"- {check['what']}. This is what did not work (`{check['name']}`): `{saw}`")
+                # Every check runs with both kinds of Settings Folder. What fails with both is one fault and gets one line.
+                failed.setdefault(check["name"], []).append((report.get("layout", "many"), check))
+    lines = []
+    for name, times in failed.items():
+        check = times[0][1]
+        only = " only with the folder of a single server" if {layout for layout, _ in times} == {"one"} else ""
+        # As code, so that nothing out of a log becomes a link or names a person.
+        saw = " ".join(check["message"].replace("`", "'").split())[:300]
+        lines.append(f"- {check['what']}. This is what did not work{only} (`{name}`): `{saw}`")
     return lines, complete
 
 

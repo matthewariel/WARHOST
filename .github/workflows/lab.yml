@@ -25,21 +25,23 @@ permissions:
   contents: read
 
 jobs:
-  # In four parts beside each other. All of them have to pass.
+  # In four parts, each with both kinds of Settings Folder: "many" has a folder for each of five servers, as on a new install,
+  # "one" is that of a single server, as everybody has it who comes from 1.22. All eight run beside each other and have to pass.
   lab:
-    name: lab ${{ matrix.part }}
+    name: lab ${{ matrix.part }}, ${{ matrix.layout }}
     # A pull request from a branch of this repository has had its lab run with the push already.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     concurrency:
       # Only the newest push of a work branch matters. A run that publishes is never stopped.
-      group: test-lab-${{ inputs.image || inputs.commit || github.ref }}-${{ matrix.part }}
+      group: test-lab-${{ inputs.image || inputs.commit || github.ref }}-${{ matrix.layout }}-${{ matrix.part }}
       cancel-in-progress: true
     strategy:
       fail-fast: false  # the report shall name everything that broke
       matrix:
         part: [1, 2, 3, 4]
+        layout: [many, one]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -68,7 +70,8 @@ jobs:
         env:
           IMAGE: ${{ inputs.image || 'warhost-lab:ci' }}
           PART: ${{ matrix.part }}/4
-        run: sh scripts/lab.sh --image "$IMAGE" --suite release --part "$PART"
+          LAYOUT: ${{ matrix.layout }}
+        run: sh scripts/lab.sh --image "$IMAGE" --suite release --part "$PART" --layout "$LAYOUT"
 
       - name: Show the report
         if: always()
@@ -78,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: lab-${{ matrix.part }}
+          name: lab-${{ matrix.layout }}-${{ matrix.part }}
           path: build/lab/
           if-no-files-found: error
           retention-days: 30

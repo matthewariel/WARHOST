@@ -3,7 +3,7 @@
 `.github/workflows/rebuild-image.yml` does it, with the scripts in `scripts/pipeline/`. An image is built once, tested, and only then gets a name that servers follow. When anything fails, `:dev` and `:latest` stay where they are.
 
 ```text
-plan ----> build -------------------> lab, in four parts ----> publish (:dev, or the released code again)
+plan ----> build -------------------> lab, in 8 parts ------> publish (:dev, or the released code again)
   what is    into the registry,        scripts/lab.sh           or release (tag, GitHub release, :latest) -> demo
   there to   without a name            on exactly that image
   do         checks: scripts/check_repo.sh, beside build and lab

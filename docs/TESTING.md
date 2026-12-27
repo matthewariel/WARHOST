@@ -28,7 +28,7 @@ It needs Docker 26 or newer, Python 3, and Node 20 or newer. The first run insta
 
 - `python3 tests/lab/run.py --list` names every check, its suites, and what an owner gets from it. It needs no Docker.
 - `--only NAME` runs one check, or a pattern such as `'ui-*'`. `--part 2/4` runs one of four shares of about the same length. One run does its checks one after another. Two or three parts can run at the same time on one machine, each has its own network and files.
-- `--layout one` gives every container the Settings Folder of a single server, as an update from v1.22 leaves it. Without it a container has the folder for five servers, except where a check is about the difference.
+- `--layout one` gives every container the Settings Folder of a single server, as an update from v1.22 leaves it. Without it a container has the folder for five servers, except where a check is about the difference. GitHub runs the suite with both.
 - `--upgrade-from REF` and `--last-single REF` name the old releases for the checks about updates. `--last-single` is v1.22, the last one with a container for each server, and `several-become-one`, `old-one-still-runs`, and `there-and-back` start it for real.
 - The last line and `build/lab/<time>/report.md` hold the result, with the image digest and the commit. Logs and screenshots are beside it.
 - Exit code 0 is a pass, 1 means that a check failed, 2 means that the lab itself could not work. A check that did not run is never a pass.
