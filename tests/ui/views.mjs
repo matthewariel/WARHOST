@@ -72,7 +72,11 @@ export const VIEWS = {
     go: (page, host) => server(page, host, 1, /Thursday crew/) },
   stopped: { on: "quiet", shots: [["desk", "olive", "light"], ["phone", "field", "dark"]], go() {} },
   trouble: { on: "trouble", shots: [["desk", "field", "light"], ["phone", "olive", "dark"]],
-    go: (page) => until(page, "#slips", /ended by itself/) },
+    async go(page, host) {
+      await click(page, `#srv-${host.id(0)}`); // a first visit opens the one that runs
+      await until(page, "#slips", /ended by itself/);
+      await toTop(page);
+    } },
   "another container has it": { on: "trouble", shots: [["desk", "graphite", "dark"], ["phone", "signal", "light"]],
     async go(page, host) {
       await click(page, `#srv-${host.id(2)}`);
@@ -129,12 +133,12 @@ export const VIEWS = {
       await page.evaluate(() => scrollTo({ top: 1000, behavior: "instant" }));
       await page.waitForSelector("#head.stuck");
     } },
-  mods: { on: "alone", tall: { desk: 1060, phone: 1720 }, shots: [["desk", "graphite", "light"], ["phone", "signal", "dark"]],
+  mods: { on: "alone", tall: { desk: 1230, phone: 1960 }, shots: [["desk", "graphite", "light"], ["phone", "signal", "dark"]],
     async go(page) {
       await click(page, "#tab-mods");
       await until(page, "#view-mods", /^(?!.*Not checked yet).*Last looked/);
     } },
-  rules: { on: "evening", tall: { desk: 1200, phone: 2300 }, shots: [["desk", "olive", "dark"], ["phone", "graphite", "dark"]],
+  rules: { on: "evening", tall: { desk: 1240, phone: 2440 }, shots: [["desk", "olive", "dark"], ["phone", "graphite", "dark"]],
     async go(page, host) {
       await server(page, host, 4, /Beginners/);
       await click(page, "#tab-rules");
