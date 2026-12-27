@@ -6,7 +6,7 @@ import { nameSaysMap, sizeWords } from "./settings.js";
 import { fillButton } from "./tiles.js";
 import { STEP_WORDS, mainAct, stepOf, stillIn, wordsOf } from "./words.js";
 
-let key = "", acts = {};
+let key = "", actsKey = "", acts = {};
 const bigButton = h("button", { class: "big", id: "go-big", type: "button", on: { click() { acts.press(page.current, bigButton); } } });
 
 // { press, stopNow, restart }: what the buttons do.
@@ -94,6 +94,11 @@ export function renderStrip() {
   setText(byId("drain-n"), stillIn(server) + ". New people can still join.");
   byId("stop-now-s").disabled = Boolean(server.doing);
 
+  // Leaving the field for the nickname draws the page again while the mouse button is still down. A button that is taken out then
+  // gets no click, so they are only touched when they change themselves.
+  const actsNow = JSON.stringify([server.port, state, act, draining, Boolean(server.doing || server.uncertain), isRestarting(server), server.now.starts_again_at]);
+  if (actsNow === actsKey) return;
+  actsKey = actsNow;
   const box = byId("acts-main"), hadFocus = box.contains(document.activeElement);
   if (act) fillButton(bigButton, act);
   box.replaceChildren(...[sideActs(server), act ? bigButton : wayOut(state)].filter(Boolean));

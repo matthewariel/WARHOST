@@ -57,7 +57,7 @@ INTENDED = (
     r"^Waiting for Steam to answer.*\n",
     # PID 1 watches the page itself, so what it says about the page comes at another moment.
     r"^WebUI (still )?listening .*\n",
-    r"^If the Docker button opens another server.*\n",
+    r"^If the Docker button opens .*\n",
     # A page port that is taken has a line of its own, and any other works.
     r"^warning: WebUI Port is still .* while Game Port is .*\n",
     # Its status file is outside the settings folder, so that disks can sleep.

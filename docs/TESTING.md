@@ -70,7 +70,7 @@ sh scripts/check_page.sh pictures    # only the pictures, see below
 
 This runs `tests/ui/page_test.mjs`. The first run installs the pinned Playwright and the browser. It drives a container with one to five made-up servers through every state, with empty slots, nicknames, Auto start, slow and wrong answers, two people who save at once, sign-in, keyboard, five screen sizes, and the last entry of every list. The looks add contrast (text 4.5 to 1, edges, symbols, and zones 3 to 1) and axe-core. There is no list of known failures.
 
-Four groups run at the same time. `PAGE_JOBS=1` runs them one after the other, for a busy machine. Do not run it beside the lab: each network that Docker makes or removes cuts what the browser is loading (`ERR_NETWORK_CHANGED`).
+Four groups run at the same time. `PAGE_JOBS=1` runs them one after the other, for a busy machine. Where Linux lets anybody make a network, each run has one of its own (`unshare`), so several can go at once, also beside the lab. Elsewhere, and for a browser in a container, a second run waits for the first one. Do not run those beside the lab: each network that Docker makes or removes cuts what the browser is loading (`ERR_NETWORK_CHANGED`).
 
 ### Firefox, Safari, and newer or older browsers
 
@@ -100,7 +100,7 @@ The group `controls` brings the page into every state it can be in, with a mouse
 
 ### Would they notice?
 
-`python3 tests/ui/prove.py` breaks a copy of the page in 71 ways that happen in ordinary changes, one after the other, and expects red. `--only "save bar"` takes those with these words in their name. Run it after a rewrite of the page or of its tests.
+`python3 tests/ui/prove.py` breaks a copy of the page in 76 ways that happen in ordinary changes, three at a time (`--jobs`), and expects red. `--only "save bar"` takes those with these words in their name. Run it after a rewrite of the page or of its tests.
 
 ### A clumsy visitor
 

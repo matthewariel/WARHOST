@@ -6,7 +6,7 @@ import time
 from checks import BOTH, check
 from checks.mods import OSLO, lobby
 from checks.players import measure
-from checks.starting import hold, is_seed, own_files, states
+from checks.starting import hold, is_seed, states
 from checks.switching import UNKNOWN
 from common import PATIENCE, expect, wait_for
 from rig import SETTINGS

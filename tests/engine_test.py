@@ -13,7 +13,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO), str(REPO / "tests")]
 
 import fake_engine  # noqa: E402
-from warhost import catalog, control, desk, engine as machine, form as unraid, log, memory as memory_module, mods, server, settings  # noqa: E402
+from warhost import catalog, control, desk, engine as machine, form as unraid, log, memory as memory_module, mods, server, settings, steam  # noqa: E402
 from warhost.log import Refused  # noqa: E402
 from warhost.memory import Memory  # noqa: E402
 from warhost.status import Report  # noqa: E402
@@ -92,7 +92,7 @@ class Steam:
 
     def updated(self, wanted, waits=False):
         self.asked += 1
-        return {} if self.away else {mod: About(str(self.mods[mod][0]), f"Title {mod}") for mod in wanted if mod in self.mods}
+        return None if self.away else {mod: About(str(self.mods[mod][0]), f"Title {mod}") for mod in wanted if mod in self.mods}
 
     def config(self, mod, waits=False):
         self.downloads += 1
@@ -1231,6 +1231,56 @@ class ModUpdates(Test):
         self.new_container()
         self.boot()
         self.assertEqual((self.mod()["mode"], self.mod()["running"], self.memory.pins()), ("pin", 11, {OSLO: "11"}))
+
+    def switched_off_and_only_saved(self, left):
+        """The restart that was promised still has to come, or friends stay locked out."""
+        self.running_with(OSLO)
+        state = self.answer("state")
+        self.answer("save", lobby={**state["saved"], "mods": left}, revision=state["revision"])
+        self.comes_out(17)
+        self.go(5, report=TWO_IN)
+        self.work()
+        self.assertTrue(self.answer("state")["restarts_when_empty"])
+        self.go(150, report=EMPTY)
+        self.work()
+        self.opened()
+        self.assertEqual((self.engine.state, self.game.runs, list(self.engine.running.versions)), ("running", 2, left))
+        self.assertFalse(self.answer("state")["restarts_when_empty"])
+
+    def test_an_update_of_a_mod_that_is_already_switched_off(self):
+        self.switched_off_and_only_saved([])
+
+    def test_an_update_of_a_mod_while_another_one_waits_for_the_next_start(self):
+        self.steam.mods[RAMSTEIN] = (1000, 14)
+        self.switched_off_and_only_saved([RAMSTEIN])
+
+    def test_a_check_without_news_leaves_the_disk_alone(self):
+        self.running_with(OSLO)
+        files = []
+        for _ in range(3):
+            self.engine.updates.next_check = self.clock.steady()
+            self.go(5, report=EMPTY)
+            self.work()
+            # Every write makes a new file.
+            files.append((self.folder / "settings/warhost.json").stat().st_ino)
+        self.assertEqual(files[1:], files[:-1])
+        self.assertAlmostEqual(self.answer("state")["last_mod_check"], self.clock.now(), delta=10, msg="the page still says when")
+
+    def test_the_only_mod_was_taken_off_the_workshop(self):
+        self.running_with(OSLO)
+        del self.steam.mods[OSLO]
+        self.engine.updates.next_check = self.clock.steady()
+        self.go(5, report=EMPTY)
+        self.work()
+        self.assertEqual(self.mod()["note"], "Steam does not show this mod.")
+        self.assertNotIn("Steam did not answer", self.log())
+
+    def test_what_steam_says_and_what_is_no_answer(self):
+        shown, hidden = {"publishedfileid": "5", "time_updated": 7, "title": "A"}, {"publishedfileid": "6", "result": 9}
+        for details, wanted in (([shown, hidden], {"5": ("7", "A")}), ([hidden], {}), ([], {})):
+            self.assertEqual(steam.read_details(json.dumps({"response": {"publishedfiledetails": details}})), wanted)
+        for reply in ("", "<html>", "[]", "{}", '{"response": {}}'):
+            self.assertIsNone(steam.read_details(reply), reply)
 
     def test_steam_away_at_a_check_changes_nothing(self):
         self.running_with(OSLO)

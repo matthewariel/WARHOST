@@ -2,7 +2,7 @@
 import { byId, glyph, h, inText, joinNames, people } from "./dom.js";
 import { mapOf, modName } from "./catalog.js";
 import { goToName, keepRunning, openServer, press, restartWhenEmpty, startWithout, stopNow, wantRestart } from "./actions.js";
-import { cannotGetOnline, draft, isDirty, isRestarting, isUp, nameOf, page, playersIn, servers, stateOf } from "./servers.js";
+import { cannotGetOnline, draft, isDirty, isEmpty, isRestarting, isUp, nameOf, page, playersIn, servers, stateOf } from "./servers.js";
 import { differences, isOn, settingsFrom } from "./settings.js";
 import { containerSlips } from "./container.js";
 import { containerName, dockerPage, momentOf, secondOf } from "./words.js";
@@ -126,7 +126,7 @@ export function renderNotices() {
       acts: server.uncertain ? null : () => [button("slip-close", "Close", false, () => { server.told = null; renderNotices(); byId("srv-name").focus({ preventScroll: true }); })] });
   }
   if (state === "failed") slips.push(cannotStart(server));
-  else if (server.now.problem_code === "settings" && server.now.problem) slips.push(folderTrouble(server));
+  else if (server.now.problem_code === "settings" && server.now.problem && !isEmpty(server)) slips.push(folderTrouble(server));
   else if (isUp(server) && server.now.problem && !cannotGetOnline(server)) slips.push(notRestarted(server));
   if (cannotGetOnline(server)) slips.push(cannotBeFound(server));
   const waiting = waitingFor(server);

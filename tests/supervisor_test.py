@@ -147,7 +147,7 @@ class Loop(unittest.TestCase):
         before = {path: path.read_bytes() for path in self.mount.rglob("*.*") if path.is_file()}
         self.start()
         self.assertEqual(self.states(), {10400: "stopped", 10403: "empty", 10404: "empty", 10405: "empty", 12000: "stopped"})
-        self.assertIn("warning: There is a server in 10401/settings that is not used, because another folder is the server on its game port already.", "\n".join(self.said))
+        self.assertIn("warning: There is a server in 10401/settings that is not used, because it says that it is the server on a game port that another folder has already.", "\n".join(self.said))
         for port in (10401, 10402):
             self.assertEqual(self.ask("create", server=port)["error_code"], "unknown_server")
         self.assertEqual({path: path.read_bytes() for path in before if path.parent == copy}, {path: text for path, text in before.items() if path.parent == copy})

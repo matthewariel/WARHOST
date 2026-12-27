@@ -491,7 +491,7 @@ groups.states = async ({ id, machine, ok }) => {
   await page.click(`#srv-${id(4)}`);
   ok("an empty slot whose port is taken: says so, and there is no Set up", /^Port in use/.test(await foot(4)) && /cannot be used now.*is in use by another container or program/.test(await stage()) && await page.locator("#go-big, #set-up, .tile.empty .go:visible").count() === 0, await foot(4) + " | " + await stage());
   await host.tell({ server: 4, state: "bring" });
-  ok("one that waits for files of your own: what to bring, and that a restart stops all", await until(page, "#shut", /your own files.*Write Config From Form.*stops all its servers/) && await page.locator("#set-up").count() === 0, await stage());
+  ok("one that waits for files of your own: what to bring, and that a restart stops all", await until(page, "#shut", /your own files.*Write Config From Form.*stops all its servers/) && await page.locator("#set-up").count() === 0 && !/Something is wrong/.test(await text(page, "#slips")), await stage() + " | " + await text(page, "#slips"));
   await host.tell({ server: 1, state: "stopped" });
   await click(page, `#srv-${id(1)}`);
   ok("a server that is free again comes back by itself, with its settings", await until(page, "#srv-state", /Stopped/) && await page.locator("#table").isVisible() && await until(page, "#plate-name", /Jungle Law/));
@@ -688,6 +688,16 @@ groups.about = async ({ id, machine, ok, part: screen }) => {
   await page.unroute("**/about");
   await calm(page);
   await click(page, "#slip-close");
+  await page.route("**/api/s/**", (route) => route.abort());
+  await typed("Lost with a start");
+  await page.keyboard.press("Enter");
+  await click(page, `#go-${id(0)}`);
+  await until(page, "#slips", /did not answer in time/);
+  await page.unroute("**/api/s/**");
+  await until(page, `#ts-${id(0)}`, /Stopped/);
+  ok(named("the connection is gone for a nickname and a Start: afterwards the page still says that the nickname was not saved"), await until(page, "#slips", /nickname was not saved/i) && (await wait(1500), /nickname was not saved/i.test(await text(page, "#slips"))), await text(page, "#slips"));
+  await calm(page);
+  await click(page, "#slip-close");
   await page.route("**/about", async (route) => { await wait(600); await route.abort(); }, { times: 1 });
   await typed("First thought");
   await page.keyboard.press("Enter");
@@ -739,6 +749,90 @@ groups.about = async ({ id, machine, ok, part: screen }) => {
   await locked.end();
 };
 
+// ---------- a press that leaves a field ----------
+
+// Leaving a field changes the page before the mouse button is up again. What is pressed then still has to work.
+groups.leaving = async ({ id, machine, ok }) => {
+  const host = await machine({ states: ["lobby", "stopped", "stopped"], step: 0.2 }), page = await open(host), field = page.locator("#nickname");
+  const press = async (selector, held = 150) => {
+    await page.locator(selector).first().scrollIntoViewIfNeeded();
+    await page.mouse.move(...await middle(page, selector));
+    await page.mouse.down();
+    await page.waitForTimeout(held); // the page has the answer to the nickname by then
+    await page.mouse.up();
+  };
+  const typed = async (words) => { await field.focus(); await page.keyboard.press("ControlOrMeta+A"); await page.keyboard.type(words); };
+  const asked = [], sent = (what) => asked.some((one) => one.endsWith("/" + what));
+  page.on("request", (request) => { if (request.method() === "POST") asked.push(new URL(request.url()).pathname); });
+
+  const lost = [];
+  for (const [n, button, what] of [[1, "#go-big", "start"], [1, "#go-big", "stop"], [0, "#restart", "restart"]]) {
+    await click(page, `#srv-${id(n)}`);
+    await isRead(page);
+    await until(page, "#go-big", what === "start" ? /^Start$/ : /^Stop$/);
+    await page.waitForSelector(what === "stop" ? "#go-big:not([aria-disabled])" : "#go-big"); // Stop takes no press right after Start
+    asked.length = 0;
+    await typed(`Name for ${what}`);
+    await press(button);
+    await page.waitForFunction((wanted) => document.getElementById("srv-name").innerText === wanted, `Name for ${what}`);
+    for (let look = 0; look < 20 && !sent(what); look += 1) {
+      if (await page.locator("#ask-now").isVisible()) { // somebody is in
+        await calm(page);
+        await page.click("#ask-now");
+      }
+      await page.waitForTimeout(100);
+    }
+    if (!sent("about") || !sent(what)) lost.push(`${what}: ${asked.join()}`);
+  }
+  ok("a nickname is typed and Start, Stop or Restart pressed without leaving the field first: both happen", !lost.length, lost.join(" | "));
+
+  // The one that is typed makes another number fit too, so the bar has something new to list.
+  await click(page, `#srv-${id(2)}`);
+  await isRead(page);
+  await click(page, "#tab-rules");
+  await page.fill("#r-minPlayers", "15");
+  await page.locator("#r-minPlayers").blur();
+  await page.fill("#r-players", "12");
+  await press("#dock-save");
+  ok("fewer players than it takes to start, and Save at once: saved with the first press", await page.locator("#dock").waitFor({ state: "hidden", timeout: 4000 }).then(() => true, () => false) && (await state(host, 2)).saved.players === 12, await text(page, "#dock").catch(() => ""));
+  await calm(page);
+
+  // WARHOST refuses the nickname while the button is down on another server.
+  await page.evaluate(() => scrollTo(0, 0));
+  await typed("Turned \u202e around");
+  await press(`#srv-${id(1)}`);
+  ok("a refused nickname is said on the server that was opened with the same press", await until(page, "#slips", /nickname was not saved/i) && await page.locator(`#slip-open-${id(2)}`).count() === 1, await text(page, "#slips"));
+  await press(`#slip-close-${id(2)}`);
+
+  await typed("One");
+  await page.keyboard.press("Enter");
+  await until(page, "#hint-nickname", /^Saved$/);
+  await page.keyboard.type(" and");
+  const later = await text(page, "#hint-nickname");
+  await page.keyboard.press("Enter");
+  await until(page, "#hint-nickname", /^Saved$/);
+  await click(page, `#srv-${id(2)}`);
+  ok("Saved goes as soon as somebody types on or opens another server", later === "Only on this page" && await text(page, "#hint-nickname") === "Only on this page", later);
+
+  // The open server has changes and so stays on show, while Save and start is pressed on the tile of another one that has some, too.
+  const change = async (n) => { await click(page, `#srv-${id(n)}`); await isRead(page); await page.click("#rules .seg label:has([name=r-upkeep][value='0'])"); };
+  await until(page, `#ts-${id(1)}`, /Stopped/);
+  await change(1);
+  await change(2);
+  await page.route("**/api/s/*/state", (route) => route.abort()); // the page has not heard of it when it saves
+  await host.tell({ server: 1, save: { upkeep: 7 } });
+  await click(page, `#go-${id(1)}`);
+  await page.waitForTimeout(300);
+  await page.unroute("**/api/s/*/state");
+  ok("Save and start on another tile, and somebody was faster: the page says that nothing happened", await until(page, "#slips", /Nothing was saved or started.*Somebody else changed this server/) && (await state(host, 1)).state === "stopped", [await text(page, "#slips"), await text(page, "#tiles"), await text(page, "#dock"), asked.slice(-3)].join(" | "));
+  await click(page, `#slip-open-${id(1)}`);
+  await until(page, "#dock", /Somebody else changed/);
+  await calm(page);
+  await page.click("#dock-theirs");
+  ok("and that goes with the choice", await until(page, "#slips", /^((?!Nothing was saved).)*$/), await text(page, "#slips"));
+  await close(page);
+};
+
 // ---------- about the container ----------
 
 groups.container = async ({ id, machine, ok, part: screen }) => {
@@ -767,12 +861,15 @@ groups.container = async ({ id, machine, ok, part: screen }) => {
   await host.tell({ others: [] });
   ok(named("it goes when they are gone"), await until(page, "#slips", /^$/, 40000), await text(page, "#slips"));
   await host.tell({ more: { left_out: [{ port: 20410, folder: "20410/settings" }], strays: [{ folder: "warno-pve", why: "name" }, { folder: "old", why: "link" }, { folder: "deep", why: "nested" }] } });
-  ok(named("folders that are not used: one line for each, in one notice"), await until(page, "#slips", /game port 20410 \(20410\/settings\) stays off.*warno-pve.*is no game port.*old is a link.*deep has servers/) && (await title(page)).length === 1, await text(page, "#slips"));
+  ok(named("folders that are not used: one line for each, in one notice"), await until(page, "#slips", /game port 20410 \(20410\/settings\) stays off.*warno-pve.*is no game port.*old is a link.*restart the container.*deep has servers.*restart the container/) && (await title(page)).length === 1, await text(page, "#slips"));
   await calm(page);
   await click(page, "#slip-unused");
   await host.tell({ more: { left_out: [], strays: [{ folder: "warno-new", why: "name" }] } });
   ok(named("closed, it comes back when there is something else to say"), await until(page, "#slips", /warno-new/), await text(page, "#slips"));
-  await host.tell({ more: { left_out: [], strays: [] } });
+  // With five servers there is no port left to name a folder after.
+  await host.tell(...[2, 3, 4].map((n) => ({ server: n, state: "stopped" })), { more: { left_out: [], strays: [{ folder: "warno-new", why: "name" }, { folder: "20401 - Copy", why: "copy" }] } });
+  ok(named("with all five places taken nobody is sent to a free one"), await until(page, "#slips", /warno-new[^.]*\. All five places are taken.*Copy[^.]*\. All five places are taken/) && !/free/.test(await text(page, "#slips")), await text(page, "#slips"));
+  await host.tell(...[2, 3, 4].map((n) => ({ server: n, state: "empty" })), { more: { left_out: [], strays: [] } });
 
   // The part that runs the servers is silent: one notice, and nothing is lost.
   await click(page, `#srv-${id(1)}`);
@@ -1017,6 +1114,7 @@ groups.save = async ({ id, machine, ok }) => {
   await calm(page);
   await page.click("#dock-theirs");
   ok("Take theirs drops mine", await page.locator("#dock").isHidden() && await page.isChecked("[name=r-upkeep][value='5']"));
+
   await close(page);
   await host.end();
 

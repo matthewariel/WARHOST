@@ -7,12 +7,15 @@ import { autoWords } from "./words.js";
 const HINT = "Only on this page", SHOWN_FOR = 4000; // milliseconds
 
 // The field belongs to the server that was open when it got the focus, because the tap that leaves it may open another one.
-let owner = null, isTyped = false, hintTimer = 0;
+let owner = null, drawn = null, isTyped = false, hintTimer = 0;
 
 export function buildAbout() {
   const field = byId("nickname"), tick = byId("auto-start");
   field.addEventListener("focus", () => { owner = page.current; });
-  field.addEventListener("input", () => { isTyped = true; });
+  field.addEventListener("input", () => {
+    isTyped = true;
+    hintOnly();
+  });
   field.addEventListener("blur", () => {
     if (isTyped) keep();
     owner = null;
@@ -30,12 +33,17 @@ export function buildAbout() {
   tick.addEventListener("change", () => change(page.current, "auto_start", tick.checked));
 }
 
+// "Saved" was about the words that stood there before.
+function hintOnly() {
+  clearTimeout(hintTimer);
+  setText(byId("hint-nickname"), HINT);
+}
+
 function keep() {
   const value = byId("nickname").value.trim();
   isTyped = false;
   if (value === aboutOf(owner).nickname) return;
-  clearTimeout(hintTimer);
-  setText(byId("hint-nickname"), HINT); // "Saved" was about the one before
+  hintOnly();
   change(owner, "nickname", value);
 }
 
@@ -51,8 +59,10 @@ export function renderAbout(server) {
   field.disabled = !owner && !reachable(server);
   Object.assign(byId("auto-start"), { checked: auto, disabled: !reachable(server) });
   setText(byId("auto-words"), autoWords(server));
+  if (drawn !== server) hintOnly();
+  drawn = server;
   if (server.justSaved !== "nickname") return;
   clearTimeout(hintTimer);
   setText(byId("hint-nickname"), "Saved");
-  hintTimer = setTimeout(() => setText(byId("hint-nickname"), HINT), SHOWN_FOR);
+  hintTimer = setTimeout(hintOnly, SHOWN_FOR);
 }

@@ -303,7 +303,7 @@ class StartCode(unittest.TestCase):
         self.assertEqual((self.settings / "variables.ini").read_bytes(), before)
 
     def test_what_the_log_says_about_the_page(self):
-        button = "If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:"
+        button = "If the Docker button opens the page of another container, set Advanced View WebUI to http://[IP]:[PORT:"
         for env, address, unraid in (({"HOST_OS": "Unraid"}, "http://10.0.1.50:{}/", True), ({}, "http://10.0.1.50:{}/", False),
                                      ({"WARHOST_WEB_IP": "not-an-ip"}, "port {}", False)):
             with self.subTest(env):

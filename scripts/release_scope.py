@@ -41,7 +41,7 @@ EXACT = (
 )
 
 # Copied into the image by the Dockerfile, or shown on the Unraid form.
-# These WebUI paths are tests, the catalog generator, or gitignored output.
+# These WebUI paths are not: the catalog generator, and what a version before 1.30 left in an old checkout.
 UNSHIPPED_WEBUI = (
     "webui/make_catalog.py",
 )

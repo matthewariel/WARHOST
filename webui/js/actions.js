@@ -42,8 +42,10 @@ document.addEventListener("click", (e) => {
 // ---------- which server is on show ----------
 
 function show(server) {
-  // What was said about the server before has been read by now, unless its answer is still to come.
-  if (page.current !== server && !page.current.uncertain) page.current.told = null;
+  // What was said about the server before has been read by now, unless its answer is still to come. A nickname is sent when its field is
+  // left, so the press that opens another server can bring the refusal at the same moment.
+  const { told, uncertain } = page.current;
+  if (page.current !== server && !uncertain && !(told && told.field)) page.current.told = null;
   page.current = server;
   servers.lookAt(server);
 }

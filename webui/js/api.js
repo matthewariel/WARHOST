@@ -11,7 +11,7 @@ export class Trouble extends Error {
 }
 
 // After these nobody knows whether a change happened.
-export const UNCERTAIN = ["silent", "no_answer", "offline", "nonsense"];
+export const UNCERTAIN = ["silent", "offline", "nonsense"];
 
 // The server's clock minus this device's, in milliseconds. A phone that is five minutes off must not show wrong minutes.
 let clockAhead = 0;

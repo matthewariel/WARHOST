@@ -28,24 +28,24 @@ def lock(form):
         handle = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
     except OSError as problem:
         raise Refused(f"Could not use the settings folder {form.settings}: {problem.strerror}. Check that the Settings Folder exists and is "
-                      "writable, then start the container again.", "folder", fatal=True) from None
+                      "writable, then start the container again.", "folder") from None
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         os.close(handle)
         raise Refused(f"Another container runs the server on game port {form.port} with this same settings folder. Stop that container." if form.many else
                       "This settings folder is already used by a running container. Stop that container, or give this one a Settings Folder of its own.",
-                      "held", fatal=True) from None
+                      "held") from None
     return handle
 
 
 def check_writable(settings):
-    """A folder nobody can write to is nothing the page can repair. A full disk can get better, and shows up later."""
+    """Refuses a folder nobody can write to. A full disk can get better by itself, and shows up later."""
     try:
         remove_stage(make_stage(settings))
     except OSError as problem:
         if problem.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
-            raise Refused(NO_STAGE.format(settings), "folder", fatal=True) from None
+            raise Refused(NO_STAGE.format(settings), "folder") from None
 
 
 def sweep(settings):

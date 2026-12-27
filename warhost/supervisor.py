@@ -105,9 +105,9 @@ class Supervisor:
             say("note: There are settings of a server right in the Settings Folder, left by an older WARHOST. They are not used. Every server has a folder of its own.")
         for place, why in layout.strays:
             what_to_do = {"name": "its name is not a game port. Rename that folder to the server's game port, such as 10401", "link": "it is a link",
-                          "copy": "another folder is the server on its game port already. To use this one as well, delete warhost.json in it and name it "
-                                  "after a free game port",
-                          "nested": "it has servers of its own in it. Move their folders up into the Settings Folder"}[why]
+                          "copy": "it says that it is the server on a game port that another folder has already. To use this one as well, delete warhost.json "
+                                  "in it, and give it the name of a free game port if it has none",
+                          "nested": "it has servers of its own in it. Move their folders up into the Settings Folder, and what is left of it out of there"}[why]
             say(f"warning: There is a server in {place} that is not used, because {what_to_do}.")
         for one in self.left_out:
             say(f"warning: The server on game port {one.port} in {places.shown(one.folder)} is not used, because one Eugen key runs {places.MOST} servers.")

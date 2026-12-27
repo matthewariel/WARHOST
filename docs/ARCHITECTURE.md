@@ -30,7 +30,7 @@ WARHOST puts a settings wrapper and a web page around Eugen Systems' official WA
 | Status file | `/run/warhost/10400/status` | `/run/warhost/status` |
 | Lines in the log | start with `[10400] `, except those about the container or the page | as they are |
 
-`warhost-servers.txt` is what tells them apart when an old release has left files at the top of a folder for many.
+`warhost-servers.txt` is what tells them apart when an old release has left files at the top of a folder for many. Without it, files at the top that still have the default server name do not count when the server on the form's Game Port is in a folder below. That is what 1.22 leaves when its owner changes the Settings Folder first and updates afterwards.
 
 **Which folder is which server.** The `port` in its `warhost.json` counts first, then the name of the folder. `settings/` right below the Settings Folder is the first game port. A folder with another name and no port, a link, and a folder with several servers of its own are not used, and the page names them. When two folders have one port, the one that is named after it is the server, and the other one is taken for a copy and named on the page. When neither is, or both are (`10400/` and `10400/settings/`), both are left alone. Of more than five servers the ones used are the one on the first game port, then those with Auto start, then those in the form's range, then by number.
 
@@ -88,11 +88,11 @@ How Unraid treats the template, read in its [webgui](https://github.com/unraid/w
 
 1. installs its signal handlers, so that `docker stop` works at every moment
 2. checks the form
-3. looks into the Settings Folder. In a folder for many servers it leaves `warhost-servers.txt`
-4. opens the control socket and starts the page, when `WEB_UI` is on
+3. looks into the Settings Folder
+4. opens the control socket, when `WEB_UI` is on, and leaves `warhost-servers.txt` in a folder for many servers
 5. opens each server: takes an exclusive lock on `warhost.lock` in its folder and holds it until the container ends, removes leftover `.warhost-stage.*` folders, reads `warhost.json`, and writes down what is new in it
 6. makes the example when there is no server at all
-7. starts the servers with Auto start
+7. starts the page, then the servers with Auto start
 
 A folder that cannot be used closes only its own slot. In a folder for many it is looked at every 30 seconds, so a server whose old container is stopped comes in by itself.
 
@@ -140,8 +140,8 @@ None of these stops a start (`warhost/advice.py`): a map that is not from the ba
 - **Stopping** is `SIGTERM`, then `SIGKILL` after 2.5 seconds, to everything in the server's session. After `docker stop` the exit code is 143.
 - **A server that ends by itself** is named in the log and starts again after 5, 20, and 60 seconds. After three ends within 10 minutes it stays `failed` until Start. After an hour of running the pauses are short again.
 - **A refused start** is `failed` with a sentence on the page. A taken game port and a full disk are looked at every 30 seconds, and the server starts once that is over.
-- **The container ends by itself** with exit code 1 for a bad form field, and in a folder for one also when that folder is in use or cannot be written.
-- **Without a page** nobody could press Start. So the server on the first game port, or the only one, always starts, and the others when they have Auto start. The example does not. A server that ends or is refused stays off, and when none is left the container ends, with 1 or the server's own exit code.
+- **The container ends by itself** with exit code 1 for a bad form field, and without a page also when no server's folder can be used.
+- **Without a page** nobody could press Start. So the server on the first game port, or the one with the lowest port when there is none on it, always starts, and the others when they have Auto start. The example does not. A server that ends or is refused stays off, and when none is left the container ends, with 1 or the server's own exit code.
 
 ## Server status
 
@@ -220,7 +220,7 @@ HTML, CSS, and JavaScript modules, without a framework, a build step, or anythin
 - **A first visit** opens the first server that runs, else the first one that is set up.
 - **The example.** Its first Start leads to the name field. A second one starts it as it is.
 - **Mods.** Before Steam was asked, a mod is shown with the version and the game build of `scenarios.json`. When somebody opens the Mods tab or picks a map of another pack, the page sends `check_mods`.
-- **Nothing moves under the finger.** The same place takes no second press for 0.6 seconds after Start or Stop. When notices come or go above the maps, the page corrects its scroll position for somebody who is down among them (`holdStill` in `js/main.js`).
+- **Nothing moves under the finger.** The same place takes no second press for 0.6 seconds after Start or Stop. A press that leaves a field draws the page again before the button is let go, so the large buttons and those of the save bar are only replaced when they change themselves. When notices come or go above the maps, the page corrects its scroll position for somebody who is down among them (`holdStill` in `js/main.js`).
 - **Nickname and Auto start** are saved at once through `about`, outside the unsaved changes. The page shows what the owner wants until the answer is there, and the last of several quick changes counts. After a lost answer it reads the state again, and says so when the change did not arrive. A nickname is only for the page. What people need to find the server always has the server name.
 - **Notices about the container** (`js/container.js`), such as how to get five servers, can be closed for good in this browser. They come back when they have something else to say.
 - **Unsaved changes** live in the tab (`sessionStorage`) and survive a reload and a sign-in.

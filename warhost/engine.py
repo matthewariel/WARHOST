@@ -296,7 +296,7 @@ class Engine:
 
     def _refused(self, problem):
         """This start cannot be. With a page the owner can repair it there, and what passes by itself needs nobody."""
-        stays = self.has_page and not problem.fatal
+        stays = self.has_page
         text = for_the_page(problem, "press Start again") if stays else str(problem)
         if stays and problem.over:
             text += f" WARHOST looks every {AGAIN} seconds, and starts the server by itself once that is over."
@@ -462,9 +462,12 @@ class Engine:
             return
         self.steam_was_silent = False
         before = self.updates.pending(self.running.versions) if self.running else {}
+        # The time of a check without news is not worth waking the owner's disks for. It gets there with the next thing that is.
+        is_news = any(self.memory.about(mod).get(name, "") != value for mod, about in job.result.items() for name, value in about.items())
         for mod, about in job.result.items():
             self.memory.about(mod).update({**about, "checked": int(self.clock.now())})
-        self.memory.save()
+        if is_news:
+            self.memory.save()
         if self.running:
             for mod, version in self.updates.pending(self.running.versions).items():
                 if before.get(mod) != version:
@@ -481,7 +484,8 @@ class Engine:
         if self.state != RUNNING or not self._still_empty():
             return
         runs = self.running.versions
-        reasons = {mod: versions[mod] for mod in self.reasons if versions.get(mod) and versions[mod] != runs.get(mod)}
+        # A mod that was switched off since then is no longer among them, and leaving it out takes a restart as well.
+        reasons = {mod: versions.get(mod, new) for mod, new in self.reasons.items() if versions.get(mod) != runs.get(mod)}
         if not reasons:
             self.updates.put_off()
             return

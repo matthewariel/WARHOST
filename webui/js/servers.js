@@ -39,7 +39,7 @@ const newServer = (port) => ({
   shown: null, // settings a tile shows: what runs, or what is saved when nothing runs
   full: null, // the last full state
   changedAt: 0, stateAskedAt: 0, silentSince: 0, // when questions were asked, to tell old answers from new ones
-  turn: 0, doing: null, // the command on its way: create, start, stop, restart, save, keep_running
+  turn: 0, doing: null, // the command on its way: create, start, stop, drain, keep, restart, wait, save
   startedAt: 0, pressedAt: 0,
   base: null, revision: "", draft: null, // saved settings the changes were made to, and those settings with the changes
   conflict: null, // { theirs, revision } when somebody else saved something in the meantime
@@ -143,7 +143,7 @@ function takeState(server, state, askedAt) {
     takeSaved(server, settingsFrom(state.saved, state.mods), state.revision);
   }
   if (server.uncertain && askedAt >= server.uncertain.at) {
-    server.told = whatBecameOf(server);
+    server.told = whatBecameOf(server) || aboutAField(server);
     server.uncertain = null;
   }
 }
@@ -153,6 +153,9 @@ function takeState(server, state, askedAt) {
 const isGone = (answer) => answer.state === "empty" && !answer.problem;
 const clear = (server) => Object.assign(server, { shown: null, full: null, base: null, revision: "", draft: null, conflict: null, sent: null, kept: false,
   mistakes: {}, modSaid: null, wrongName: false, toldExample: false });
+
+// The notice that a nickname or Auto start was not kept, if there is one. It has nothing to do with saving and starting.
+const aboutAField = (server) => server.told && server.told.field ? server.told : null;
 
 // The state has been read again after a command whose answer got lost.
 function whatBecameOf(server) {
@@ -348,7 +351,9 @@ function refused(server, what, trouble) {
     server.told = { title: "WARHOST did not answer in time.", text: "Nobody knows yet whether this worked, so the page looks at the server again first." };
     lookAt(server);
   } else if (trouble.code === "changed_elsewhere") {
-    lookAt(server); // shows what is different, see takeSaved
+    // The bar below shows what is different, see takeSaved. It only does so for the server on show.
+    if (server !== page.current) server.told = { title: "Nothing was saved or started.", text: "Somebody else changed this server while you did. Open it to choose which changes count." };
+    lookAt(server);
   } else {
     server.told = trouble.code === "mod" ? { title: "The restart was not made.", text: "WARHOST could not read one of the mods on Steam, so the server goes on as it is. What you saved is kept.", details: trouble.message }
       : { title: "That did not work.", text: trouble.message };
@@ -411,7 +416,7 @@ export function undo(server) {
 // Somebody else has saved too. "Mine" puts the owner's own changes on top of theirs, and still has to be saved.
 export function settleConflict(server, whose) {
   const { theirs, revision } = server.conflict;
-  Object.assign(server, { draft: whose === "mine" ? merged(server.base, server.draft, theirs) : copyOf(theirs), base: theirs, revision, conflict: null, sent: null, mistakes: {} });
+  Object.assign(server, { draft: whose === "mine" ? merged(server.base, server.draft, theirs) : copyOf(theirs), base: theirs, revision, conflict: null, sent: null, mistakes: {}, told: aboutAField(server) });
 }
 
 // ---------- nickname and Auto start ----------

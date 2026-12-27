@@ -74,15 +74,15 @@ class Steam:
         return status, output.replace(b"\0", b"").decode("utf-8", "surrogateescape")
 
     def updated(self, mods, waits=False):
-        """{id: About} for all the mods Steam tells something of. `waits`: a start waits for this, so say in the log what takes so long."""
+        """{id: About} for all the mods Steam tells something of, or None when it did not answer. `waits`: a start waits for this, so say in the log what takes so long."""
         wget = shutil.which("wget", path=self.path)
         if not wget or not mods:
-            return {}
+            return None
         fields = "".join(f"&publishedfileids%5B{number}%5D={mod}" for number, mod in enumerate(mods))
         command = ["wget", "-q", "-T", "15", "-t", "2", "-O", "-", "--post-data", f"itemcount={len(mods)}{fields}", DETAILS]
         limit = min(QUESTION, max(5, self.left))
         status, reply = self._run(command, limit, limit, item(mods[0]), waits, executable=wget, errors=subprocess.DEVNULL, env=self.environment)
-        return read_details(reply) if status == 0 else {}
+        return read_details(reply) if status == 0 else None
 
     def config(self, mod, waits=False):
         """Downloads only Config.ini of one mod."""
@@ -132,7 +132,7 @@ def item(mod):
 
 
 def read_details(reply):
-    """Steam's answer as {id: About}. A mod it does not show has no time and is left out."""
+    """Steam's answer as {id: About}, or None when it is none. A mod it does not show has no time and is left out."""
     found = {}
     try:
         for about in json.loads(reply)["response"]["publishedfiledetails"]:
@@ -140,7 +140,7 @@ def read_details(reply):
             if is_number(updated):
                 found[mod] = About(updated, one_line(title) if isinstance(title, str) else "")
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
-        pass
+        return found or None
     return found
 
 

@@ -11,7 +11,7 @@ import re
 import stat
 from typing import NamedTuple
 
-from warhost import folder, mods
+from warhost import folder, ini, lobby, mods
 from warhost.form import LAST_GAME_PORT
 from warhost.log import Refused
 
@@ -57,6 +57,23 @@ def has_run_one(mount):
     return holds(mount, (*FILES, *OLDER)) or all(os.path.lexists(f"{mount}/{name}") for name in OLDER_TOGETHER)
 
 
+def only_looked_in(mount, first_port):
+    """Whether v1.22 left the files at the top when it was only started there for a moment. That happens to an owner who changes
+    Settings Folder to the folder above first and updates afterwards. Then the server with the form's own port is still below, and
+    the one at the top has the name every new one gets."""
+    below = any(is_folder(f"{mount}/{first_port}") and is_folder(f"{mount}/{place}") and holds(f"{mount}/{place}") for place in (f"{first_port}/settings", first_port))
+    return below and ini.read(folder.read_text(f"{mount}/variables.ini") or "")[0].get("ServerName", lobby.DEFAULT_NAME) == lobby.DEFAULT_NAME
+
+
+def has_servers(path):
+    """Whether there are servers in the folders below this one, apart from its own settings/."""
+    try:
+        names = [name for name in os.listdir(path) if name != "settings"]
+    except OSError:
+        return False
+    return any(holds(f"{path}/{name}{below}", SURE) for name in names for below in ("", "/settings"))
+
+
 def shown(path):
     """A folder's name for a sentence. On a share it can hold anything, and a line break in it would look like a line of WARHOST's own."""
     return "".join(sign if sign.isprintable() else "?" for sign in path)
@@ -88,7 +105,7 @@ def remembered(settings):
 def look(mount, first_port):
     """What is in the Settings Folder. Changes nothing."""
     many = os.path.lexists(f"{mount}/{MARKER}")
-    if not many and has_run_one(mount):
+    if not many and has_run_one(mount) and not only_looked_in(mount, first_port):
         # The form's port counts, as it always did.
         return Layout(False, (Found(first_port, "", mount, remembered(mount)[1]),), {}, (), False)
     claims, strays = {}, []
@@ -100,6 +117,9 @@ def look(mount, first_port):
         for place in (f"{name}/settings", name):
             path, why = f"{mount}/{place}", ""
             if os.path.lexists(f"{path}/{MARKER}"):
+                # It was a Settings Folder itself once. When it was .../10400 by mistake, it has nothing in it but this server's settings/.
+                if place == name and not has_servers(path):
+                    continue
                 why = "nested"
             elif not holds(path, FILES if as_port(name) else SURE):
                 continue
@@ -120,7 +140,7 @@ def look(mount, first_port):
             claims[port] = named
     return Layout(True, tuple(found[0] for _, found in sorted(claims.items()) if len(found) == 1),
                   {port: tuple(shown(one.folder) for one in found) for port, found in claims.items() if len(found) > 1}, tuple(strays[:MOST_STRAYS]),
-                  many and holds(mount))
+                  holds(mount))
 
 
 def choose(servers, first_port, most=MOST):
@@ -184,21 +204,24 @@ def levels_of(mount, place):
 
 def need_folder(path):
     if not os.path.lexists(path):
-        raise Refused(f"The folder {path} is gone. Put it back, or restart the container to set the server up again.", "folder")
+        raise Refused(f"The folder {path} is gone. Put it back, or restart the container to set the server up again. That stops all its servers.", "folder")
     if not is_folder(path):
         raise Refused(f"{path} is not a folder of its own but a link or a file. Put a real folder there.", "folder")
 
 
 def mark(mount):
     """Leaves the marker in a folder for many servers. A Refused when nobody can write there."""
-    if not os.path.lexists(f"{mount}/{MARKER}"):
+    cannot = "Could not write into the Settings Folder: {}. Check that it exists, is writable and has free space."
+    if os.path.lexists(f"{mount}/{MARKER}"):
+        if not os.access(mount, os.W_OK):
+            raise Refused(cannot.format("Permission denied"), "folder")
+    else:
         try:
             os.makedirs(mount, exist_ok=True)
             folder.sweep(mount)
             folder.write_whole(mount, MARKER, MARKER_TEXT, 0o644)
         except OSError as problem:
-            raise Refused(f"Could not write into the Settings Folder: {problem.strerror}. Check that it exists, is writable and has free space.",
-                          "folder") from None
+            raise Refused(cannot.format(problem.strerror), "folder") from None
 
 
 def folder_for_five(mount, table="/proc/self/mountinfo"):

@@ -17,10 +17,20 @@
 # Exit 0 pass, 1 a check failed, 2 no browser. The first run installs what it needs.
 set -eu
 
-# Two runs at once would meet each other's made-up servers, because the ports are fixed. The second one waits.
-if [ -z "${PAGE_ALONE:-}" ] && command -v flock > /dev/null; then
-  PAGE_ALONE=yes exec flock "${TMPDIR:-/tmp}/warhost-page-test-$(id -u).lock" sh "$0" "$@"
-fi
+# The made-up servers use fixed ports, so two runs in one network would meet each other's. Where Linux lets anybody make a network, each
+# run gets one of its own, with one address like in a home network. Several can go at once then, also beside the lab: a network that
+# Docker makes or removes cuts what a browser is loading, but not in there. Elsewhere, for example on GitHub, the second run waits.
+LOCK="${TMPDIR:-/tmp}/warhost-page-test-$(id -u).lock"
+waiting() { if command -v flock > /dev/null; then flock "$LOCK" "$@"; else "$@"; fi; }
+NETWORK='ip link set lo up && ip link add home0 type dummy && ip addr add 10.99.0.1/24 dev home0 && ip link set home0 up'
+alone() {
+  if unshare -Urn sh -c "$NETWORK" 2> /dev/null; then
+    # Making the address takes root's rights in there. The tests get the user's own ones back.
+    unshare -Urn sh -c "$NETWORK"' && exec unshare -U --map-user="$0" --map-group="$1" sh -c '\''shift; exec "$@"'\'' sh "$@"' "$(id -u)" "$(id -g)" "$@"
+  else
+    waiting "$@"
+  fi
+}
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 [ $# -gt 0 ] || set -- flows
@@ -66,14 +76,14 @@ if runs_here; then
     exit 2
   fi
   case "$1 ${2:-}" in
-    pictures*) shift; exec node "${TESTS}/pictures.mjs" "$@" ;;
-    walker\ --*) shift; exec node "${TESTS}/walker.mjs" "$@" ;;
+    pictures*) shift; alone node "${TESTS}/pictures.mjs" "$@"; exit ;;
+    walker\ --*) shift; alone node "${TESTS}/walker.mjs" "$@"; exit ;;
   esac
   failed=0
-  node "${TESTS}/page_test.mjs" "$@" || failed=1
+  alone node "${TESTS}/page_test.mjs" "$@" || failed=1
   # Another browser, or another version of this one, draws letters a little differently.
   if [ "$BROWSER" = chromium ] && [ "$FOLDER" = "$TESTS" ]; then
-    case "$1" in all | flows) node "${TESTS}/pictures.mjs" || failed=1 ;; esac
+    case "$1" in all | flows) alone node "${TESTS}/pictures.mjs" || failed=1 ;; esac
   fi
   exit "$failed"
 fi
@@ -89,4 +99,5 @@ serve() {
     node /tests/node_modules/playwright/cli.js run-server --host 127.0.0.1 --port "$port" > /dev/null
 }
 serve -noble || serve "" || exit 2 # the old ones are not built on Ubuntu 24.04
-PAGE_SERVER="ws://127.0.0.1:${port}/" node "${TESTS}/page_test.mjs" "$@"
+export PAGE_SERVER="ws://127.0.0.1:${port}/"
+waiting node "${TESTS}/page_test.mjs" "$@"

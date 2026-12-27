@@ -6,7 +6,7 @@ import { changesOf, isClosed, isMoving, isResting, isRestarting, isUp, page, rea
 import { betterName, differences, fitOf, isOn } from "./settings.js";
 import { focusStrip } from "./strip.js";
 
-let key = "", render = () => {};
+let key = "", actsKey = "", render = () => {};
 export const buildSaveBar = (rerender) => { render = rerender; };
 
 const button = (id, text, cls, action, off) => h("button", { class: "btn " + cls, id, type: "button", disabled: Boolean(off), on: { click(e) {
@@ -70,6 +70,12 @@ export function renderSaveBar() {
   key = now;
   const focused = dock.contains(document.activeElement) ? document.activeElement.id : null;
   dock.hidden = !changes.length;
-  dock.replaceChildren(...(changes.length ? [server.conflict ? conflictParts(server) : changeParts(server, changes)] : []));
+  const parts = changes.length ? server.conflict ? conflictParts(server) : changeParts(server, changes) : null;
+  // Leaving a field can change what the bar lists while the mouse button is still down on Save. The buttons stay when they are the
+  // same as before, or that click is lost.
+  const actsNow = parts ? server.port + [...parts.querySelectorAll(".acts button")].map((one) => one.id + one.textContent + one.disabled).join() : "";
+  if (parts && actsNow === actsKey && dock.querySelector(".acts")) dock.querySelector(".words").replaceWith(parts.querySelector(".words"));
+  else dock.replaceChildren(...(parts ? [parts] : []));
+  actsKey = actsNow;
   if (focused && byId(focused)) byId(focused).focus();
 }

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Shows that the page tests notice a broken page: breaks a copy of webui/ and expects red.
 
-    python3 tests/ui/prove.py [--only WORDS]
+    python3 tests/ui/prove.py [--only WORDS] [--jobs 3]
 
 Each entry is a fault as it can happen in an ordinary change, with the group of scripts/check_page.sh that has to notice it.
-Exit 0 when every fault was caught, 1 when one got through, 2 when an entry no longer fits the code. Half an hour to an hour,
-so nobody runs it on every push. After a rewrite of the page, write the same faults for the new code.
+Exit 0 when every fault was caught, 1 when one got through, 2 when an entry no longer fits the code. Too long for every push.
+Three faults at a time, each with a copy of the page. After a rewrite of the page, write the same faults for the new code.
 """
 import argparse
+import concurrent.futures
 import os
 import pathlib
 import shutil
@@ -15,6 +16,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -134,6 +136,16 @@ FAULTS = [
      [("webui/js/words.js", 'if (["closed", "no_answer"', 'if (["no_answer"')]),
     ("each empty slot has a row of its own on a phone", "sizes",
      [("webui/js/tiles.js", 'shared = phone.matches && servers.some(isEmpty)', 'shared = false')]),
+    ("Start gets no click when it is pressed right after a nickname was typed", "leaving",
+     [("webui/js/strip.js", '  if (actsNow === actsKey) return;\n', '')]),
+    ("Save gets no click when leaving the field changes the list beside it", "leaving",
+     [("webui/js/savebar.js", 'if (parts && actsNow === actsKey && dock', 'if (false && dock')]),
+    ("Save and start on another tile does nothing and says nothing", "leaving",
+     [("webui/js/servers.js", 'if (server !== page.current) server.told = { title: "Nothing', 'if (false) server.told = { title: "Nothing')]),
+    ("a refused nickname is swallowed by the press that opens another server", "leaving",
+     [("webui/js/actions.js", '!uncertain && !(told && told.field)', '!uncertain')]),
+    ("an empty slot says that something is wrong with a server it does not have", "states",
+     [("webui/js/notices.js", 'server.now.problem && !isEmpty(server)', 'server.now.problem')]),
     ("a nickname lands on the server that was opened with the next tap", "about",
      [("webui/js/about.js", 'change(owner, "nickname", value)', 'change(page.current, "nickname", value)')]),
     ("an older answer turns a nickname and Auto start back", "about",
@@ -191,28 +203,39 @@ def play(copy, run):
 def main():
     options = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     options.add_argument("--only", default="", help="only the faults with these words in their name")
-    only = options.parse_args().only
+    options.add_argument("--jobs", type=int, default=3, help="how many faults at a time, 3 when nothing is said")
+    given = options.parse_args()
+    only = given.only
     chosen = [fault for fault in FAULTS if only in fault[0]]
     stale = [f"{what}: {file} no longer has {old!r}" for what, _, edits in chosen for file, old, _ in edits if old not in (REPO / file).read_text()]
     if stale or not chosen:
         print("\n".join(stale) or f"no fault has {only!r} in its name", file=sys.stderr)
         return 2
-    missed = []
+    missed, places, one_line = [], threading.local(), threading.Lock()
     with tempfile.TemporaryDirectory(prefix="warhost-prove-", dir="/var/tmp") as folder:
-        copy = pathlib.Path(folder)
-        for part in ("scripts", "tests", "warhost"):
-            shutil.copytree(REPO / part, copy / part, symlinks=True, ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
-        (copy / "tests/ui/node_modules").symlink_to(REPO / "tests/ui/node_modules")
-        for what, run, edits in chosen:
+        def try_one(fault):
+            what, run, edits = fault
+            if not hasattr(places, "copy"):
+                copy = places.copy = pathlib.Path(tempfile.mkdtemp(dir=folder))
+                for part in ("scripts", "tests", "warhost"):
+                    shutil.copytree(REPO / part, copy / part, symlinks=True, ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
+                (copy / "tests/ui/node_modules").symlink_to(REPO / "tests/ui/node_modules")
+            copy = places.copy
             shutil.rmtree(copy / "webui", ignore_errors=True)
             shutil.copytree(REPO / "webui", copy / "webui")
             for file, old, new in edits:
                 (copy / file).write_text((copy / file).read_text().replace(old, new))
             began = time.monotonic()
             red = play(copy, run)
-            print(f"{'caught' if red else 'MISSED'}  {what}  ({run}, {time.monotonic() - began:.0f} s)" + (f"\n        {red[:200]}" if red else ""), flush=True)
-            if not red:
-                missed.append(what)
+            with one_line:
+                print(f"{'caught' if red else 'MISSED'}  {what}  ({run}, {time.monotonic() - began:.0f} s)" + (f"\n        {red[:200]}" if red else ""), flush=True)
+                if not red:
+                    missed.append(what)
+
+        # The ones for WebKit first: on most machines it runs in Docker, where they wait for each other.
+        with concurrent.futures.ThreadPoolExecutor(given.jobs) as pool:
+            for done in [pool.submit(try_one, fault) for fault in sorted(chosen, key=lambda fault: not fault[1].startswith("webkit"))]:
+                done.result()
     print(f"\n{len(chosen) - len(missed)} of {len(chosen)} faults were caught")
     return 1 if missed else 0
 

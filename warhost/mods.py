@@ -104,7 +104,7 @@ class Lookup:
         if new:
             waits = any(not newer(self.saved.get(mod, Saved()), self.about.get(mod, {}))[1] for mod in new)
             self.details.update(dict.fromkeys(new, About("")))
-            self.details.update(self.steam.updated(new, waits))
+            self.details.update(self.steam.updated(new, waits) or {})
         resolved, typed = [], []
         for mod, number in entries:
             if (mod, number) in pins:
@@ -191,7 +191,7 @@ def look_again(steam, mods, about):
     The Version is read only when Steam's update time has moved, or when nothing is known yet that only Config.ini tells.
     """
     details = steam.updated(mods)
-    if not details:
+    if details is None:
         return None
     found = {}
     for mod in mods:

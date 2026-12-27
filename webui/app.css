@@ -99,7 +99,6 @@ h1:focus-visible, h2:focus-visible { outline: 0; } /* headings only take the foc
 .t-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 43px; padding: 4px 5px 4px 11px; border-top: 1px solid var(--hair); }
 .t-state { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--t-s); font-weight: 600; font-stretch: 90%; line-height: 1.15; }
 .t-state small { display: block; font-weight: 400; font-size: var(--t-xs); line-height: 1.2; }
-.t-state .seats-n { font-weight: 700; }
 .go { position: relative; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-width: 74px; min-height: 34px; padding: 4px 10px; border: 1.5px solid var(--ink); border-radius: 2px; background: var(--paper); color: var(--ink); font-weight: 700; font-size: var(--t-s); line-height: 1.1; font-stretch: 92%; }
 .go .glyph { width: 11px; height: 11px; fill: currentColor; stroke: none; }
 .go:hover:not(:disabled) { background: var(--key); border-color: var(--key); color: var(--on-key); }
@@ -401,7 +400,7 @@ select.text { padding-right: 8px; text-overflow: ellipsis; }
 /* match rules: one title block, two columns, no spare air */
 .block { margin-top: 12px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1px; background: var(--hair); border: 1.5px solid var(--rule); box-shadow: var(--lift); }
 .rule { grid-column: span 6; min-width: 0; padding: 8px 13px 11px; background: var(--paper); display: grid; align-content: start; gap: 5px; }
-.rule.w3 { grid-column: span 3; } .rule.w4 { grid-column: span 4; } .rule.w12 { grid-column: 1 / -1; }
+.rule.w3 { grid-column: span 3; } .rule.w12 { grid-column: 1 / -1; }
 .cap { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: var(--t-s); line-height: 1.3; min-width: 0; }
 .cap .lab { font-weight: 700; flex: none; }
 .cap .hint, .cap .was { font-size: var(--t-xs); text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -634,7 +633,7 @@ select.text { padding-right: 8px; text-overflow: ellipsis; }
   .ledger { padding: 2px 14px 10px; } .l-head h3 span { display: block; margin: 0; }
   .mod { gap: 4px; } .mod .ver, .mod .mod-pol { margin-left: 0; } .mod-pol { gap: 0 22px; margin-top: 4px; }
   .radio, .switch { min-height: 44px; } .mod-id { align-items: center; } .mod-id .by .link { min-height: 44px; margin-block: -9px; line-height: 1.45; }
-  .rule, .rule.w4 { grid-column: 1 / -1; padding: 7px 11px 10px; } .rule.w3 { grid-column: span 6; }
+  .rule { grid-column: 1 / -1; padding: 7px 11px 10px; } .rule.w3 { grid-column: span 6; }
   .rule .seg label { min-height: 44px; } .rule .text { min-height: 44px; } .rule .fixed { min-height: 45px; } #hint-combat { display: none; }
   .step { grid-template-columns: 44px minmax(0, 1fr) 44px; } .step button { min-height: 44px; } .ruler input { height: 44px; }
   .deck { grid-template-columns: minmax(0, 1fr) auto; } .deck .d-name, .deck .d-code { grid-column: 1 / -1; } .deck .btn, #add-deck { min-height: 44px; }

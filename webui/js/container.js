@@ -43,12 +43,15 @@ function moreContainers() {
 }
 
 function unused() {
-  const free = servers.find((server) => server.now.state === "empty" && !server.now.problem), port = free ? free.port : 10402;
+  const free = servers.find((server) => server.now.state === "empty" && !server.now.problem), restart = "restart the container. That stops all its servers.";
+  const full = "All five places are taken, and one Eugen key runs five, so it stays off.";
   const why = {
-    name: (folder) => "The folder " + folder + " has a server in it, but its name is no game port. Name it like a free one, such as " + port + ", and restart the container. That stops all its servers.",
-    link: (folder) => folder + " is a link, and WARHOST does not follow links. Put the folder itself there.",
-    copy: (folder) => "The folder " + folder + " is a copy of a server that is here, so it is left alone. To use it too, delete warhost.json in it, name it like a free game port, such as " + port + ", and restart the container. That stops all its servers.",
-    nested: (folder) => "The folder " + folder + " has servers of its own inside. Give each one a folder beside the others, named like its game port.",
+    name: (folder) => "The folder " + folder + " has a server in it, but its name is no game port. " + (free ? "Name it like a free one, such as " + free.port + ", and " + restart : full),
+    link: (folder) => folder + " is a link, and WARHOST does not follow links. Put the folder itself there, and " + restart,
+    // It is a copy, or a server that once ran with the game port of another one.
+    copy: (folder) => "The folder " + folder + " says it is the server on a game port that another folder has already. "
+      + (free ? "To use it too, delete warhost.json in it. If its name is not a free game port, change it to one, such as " + free.port + ". Then " + restart + " Its Auto start, nickname and pins have to be set again." : full),
+    nested: (folder) => "The folder " + folder + " has servers of its own inside. Put each one beside the others, named like its game port, take what is left of " + folder + " out of there, and " + restart,
   };
   const lines = [...page.leftOut.map(({ port: other, folder }) => "The server on game port " + other + " (" + folder + ") stays off, because one Eugen key runs five."),
     ...page.strays.map(({ folder, why: reason }) => (why[reason] || why.name)(folder))];

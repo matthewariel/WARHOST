@@ -137,7 +137,7 @@ class Page:
     def _say_where(self):
         say(f"WebUI listening on {self.url()}.")
         if self.port != DEFAULT_PORT and self.form.unraid:
-            say(f"If the Docker button opens another server, set Advanced View WebUI to http://[IP]:[PORT:{self.port}]/.")
+            say(f"If the Docker button opens the page of another container, set Advanced View WebUI to http://[IP]:[PORT:{self.port}]/.")
 
     def end(self):
         if self.process is not None and self.process.poll() is None:

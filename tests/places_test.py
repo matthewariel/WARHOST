@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Which servers WARHOST finds in the Settings Folder: every way an owner can have it, as a folder on the disk."""
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -10,6 +11,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from warhost import places  # noqa: E402
+from warhost.lobby import DEFAULT_NAME  # noqa: E402
 from warhost.log import Refused  # noqa: E402
 
 LOBBY = "ServerName = Test\n"
@@ -128,6 +130,39 @@ class Places(unittest.TestCase):
         before = (self.mount / places.MARKER).stat().st_mtime_ns
         places.mark(str(self.mount))
         self.assertEqual((self.mount / places.MARKER).stat().st_mtime_ns, before)
+
+    def test_the_folder_was_changed_while_the_container_still_ran_1_22(self):
+        """1.22 made a server with the default name right in it. The owner's own one is below, on this container's game port."""
+        self.put("10400/settings/variables.ini", "10401/settings/variables.ini", "login.ini", "warhost.lock")
+        for text, many in ((f"ServerName = {DEFAULT_NAME}\nMap = x\n", True), (LOBBY, False)):
+            (self.mount / "variables.ini").write_text(text)
+            layout = self.look()
+            self.assertEqual((layout.many, layout.loose, [one.port for one in layout.servers]), (True, True, [10400, 10401]) if many else (False, False, [10400]), text)
+        (self.mount / "variables.ini").unlink()
+        self.assertTrue(self.look().many, "its owner has deleted what 1.22 made")
+        self.assertFalse(self.look(10402).many, "without a server of this container below, the one at the top is the one it always ran")
+        outside = self.mount.parent / "outside"
+        (self.mount / "10400").rename(outside)
+        (self.mount / "10400").symlink_to(outside)
+        self.assertFalse(self.look().many, "a link is not followed")
+
+    def test_the_settings_folder_was_one_step_too_low_once(self):
+        """.../warno/10400 instead of .../warno. That leaves the marker in the server's own folder, and nothing is wrong with it."""
+        self.put("10400/settings/variables.ini", "10400/warhost-servers.txt")
+        layout = self.look()
+        self.assertEqual((self.found(), layout.strays), ({10400: "10400/settings"}, ()))
+        self.put("10400/10401/settings/variables.ini")
+        layout = self.look()
+        self.assertEqual((self.found(), layout.strays), ({10400: "10400/settings"}, (("10400", "nested"),)))
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write everywhere")
+    def test_a_folder_nobody_can_write_to_any_more(self):
+        places.mark(str(self.mount))
+        self.mount.chmod(0o555)
+        self.addCleanup(self.mount.chmod, 0o755)
+        with self.assertRaises(Refused) as problem:
+            places.mark(str(self.mount))
+        self.assertEqual((problem.exception.code, "Permission denied" in str(problem.exception)), ("folder", True))
 
     def test_five_at_most_and_the_ones_the_owner_most_likely_means(self):
         self.put(*(f"{port}/settings/variables.ini" for port in (10300, 10400, 10401, 10402, 10403, 10404, 10405, 10500)))
