@@ -140,14 +140,15 @@ function renderFacts(server) {
 // [heading, sentence, more sentences]. What PID 1 says of a problem is a sentence of its own.
 function shutWords(server) {
   const { problem, problem_code: code } = server.now, slot = "Game port " + server.port;
+  const warning = /restart the container/.test(problem) ? "A restart of the container stops all its servers." : ""; // what PID 1 says does not
   if (["no_answer", "no_contact"].includes(stateOf(server))) return ["Nothing to show yet", "This page shows the server as soon as WARHOST answers."];
   if (isClosed(server)) {
     const title = { held: "Another container runs this server", double: "Two folders say they are this server" }[code] || "The folder of this server cannot be used";
-    return [title, problem, "The server comes back here by itself when that is over. Until then WARHOST leaves it alone."];
+    return [title, problem, warning || "The server comes back here by itself when that is over. Until then WARHOST leaves it alone."];
   }
   if (code === "port") return ["This slot cannot be used now", slot + " is in use by another container or program.", "When that one is gone, you can set the slot up here."];
-  if (code === "settings") return ["This slot waits for your own files", problem, "A restart of the container stops all its servers."];
-  if (problem) return ["This slot cannot be set up yet", problem];
+  if (code === "settings") return ["This slot waits for your own files", problem, warning];
+  if (problem) return ["This slot cannot be set up yet", problem, warning];
   return ["This slot is free", "Set it up, and it gets a server of its own on game port " + server.port + ".", "It begins as an example that is off. Nothing starts before you say so."];
 }
 
