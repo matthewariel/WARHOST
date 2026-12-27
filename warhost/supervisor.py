@@ -114,7 +114,7 @@ class Supervisor:
 
     def open(self, place, others=(), new=False):
         """Takes a server's folder. Returns whether that worked."""
-        first = min([one.port for one in others] or [place.port], key=lambda port: (port != self.form.port, port)) == place.port
+        first = self.first([one.port for one in others] or [place.port]) == place.port
         try:
             places.check(self.form.settings, place)
             self.servers[place.port] = Server(self.shared, place, first, new)
@@ -126,6 +126,10 @@ class Supervisor:
             return False
         self.closed.pop(place.port, None)
         return True
+
+    def first(self, game_ports=None):
+        """The server that counts as the container's own where there can be only one."""
+        return min(self.servers if game_ports is None else game_ports, key=lambda port: (port != self.form.port, port), default=None)
 
     def close(self, port, problem):
         """`problem` is why WARHOST must leave this server alone for now."""
@@ -146,7 +150,7 @@ class Supervisor:
                     server = self.servers[port]
                     with server.speaking():
                         say("This server can run again.")
-                        server.engine.boot(always=False)
+                        server.engine.boot(always=port == self.first())
             elif port in layout.doubles:
                 self.close(port, self.double(port, layout.doubles[port]))
             elif layout.many and self.form.many:
@@ -323,9 +327,8 @@ class Supervisor:
         """Until the container has to end. Returns its exit code."""
         if self.page:
             self.page.tick()
-        first = min(self.servers, key=lambda port: (port != self.form.port, port), default=None)
         for port, server in self.servers.items():
-            self.for_one(server, lambda: server.engine.boot(always=port == first))
+            self.for_one(server, lambda: server.engine.boot(always=port == self.first()))
         self.look_at = self.clock.steady() + AGAIN
         while (code := self.exit_code()) is None:
             self.turn()
