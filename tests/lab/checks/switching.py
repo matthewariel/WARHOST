@@ -9,7 +9,7 @@ from checks import BOTH, check
 from checks.mods import OSLO, loads, lobby
 from checks.restarting import leftovers, one_of_each
 from common import expect, wait_for
-from rig import REPO
+from rig import LOBBY_OPEN, REPO
 
 UNKNOWN = "3999999998"
 
@@ -36,34 +36,32 @@ def stop_and_start(rig):
         expect(server.loaded().get("ServerName") == "On and off", f"the game server loaded {server.loaded().get('ServerName')}")
 
 
-@check("stopped-stays-stopped", "A stopped server stays stopped through a restart of the container and an update, says so in one line with the page's address, "
-       "and docker stop alone does not count as stopped", BOTH)
-def stopped_stays_stopped(rig):
+@check("auto-start-decides", "Auto start alone decides what runs after a reboot and an update, whatever was pressed before. Switching it touches no running server, "
+       "a server that stays off says so in one line with the page's address, and docker stop ends its container at once", BOTH)
+def auto_start_decides(rig):
     server = rig.server().start().ready()
-    server.stop()
-    server.start_again().ready()
     server.told("stop", when="now")
-    server.becomes("stopped")
-    for step in (server.again, server.replace):
-        step()
-        wait_for(lambda: server.page.answers() or not server.still_up(), 30, "an answer from the page")
-        time.sleep(3)
-        expect(server.told("state")["state"] == "stopped" and server.game() is None, "it was started without being asked")
-    said = [line for line in server.logs().splitlines() if "is stopped" in line]
-    expect(len(said) == 1 and str(server.web_port) in said[0], f"the log says {said}")
-    code, seconds = server.stop()
-    expect(code == 143 and seconds < 5, f"a stopped server's container ended with {code} after {seconds:.1f} s")
-    server.start_again()
-    server.lobbies = 0
-    wait_for(lambda: server.page.answers(), 30, "an answer from the page")
+    server.becomes("stopped", 10)
+    server.again().ready()
+    before = server.game()["pid"]
+    state = server.told("about", auto_start=False)
+    expect((state["state"], state["auto_start"], server.game()["pid"]) == ("lobby", False, before), f"without Auto start the running server is {state['state']}")
+    server.told("stop", when="now")
+    server.becomes("stopped", 10)
     server.told("start")
     server.ready()
-    # The page being off means that nobody could press Start.
-    server.told("stop", when="now")
-    server.becomes("stopped")
-    server.extra["WEB_UI"] = "false"
-    server.replace().ready()
-    expect(server.game(), "without a page the server did not start")
+    server.replace().answering()
+    expect(server.told("state")["state"] == "stopped" and not server.game(), "it was started without being asked")
+    said = [line for line in server.logs().splitlines() if str(server.web_port) in line]
+    expect(len(said) == 1 and "Start" in said[0], f"the log says {said}")
+    code, seconds = server.stop()
+    expect(code == 143 and seconds < 5, f"a stopped server's container ended with {code} after {seconds:.1f} s")
+    server.start_again().answering()
+    expect(server.told("about", auto_start=True)["state"] == "stopped" and not server.game(), "Auto start has started it right away")
+    expect(LOBBY_OPEN not in server.log(), "a game server has run in between")
+    server.told("start")
+    server.ready()
+    server.again().ready()
 
 
 @check("stop-when-empty", "When everyone has left: a server with players goes on, stops by itself once they are gone, and can be told to stay")
@@ -84,9 +82,7 @@ def stop_when_empty(rig):
     expect(server.game(), "it stopped although that was called off")
     server.told("stop", when="empty")
     server.becomes("stopped", 60)
-    server.again()
-    wait_for(lambda: server.page.answers(), 30, "an answer from the page")
-    expect(server.told("state")["state"] == "stopped", "it came back after a reboot")
+    expect(not server.game(), "a game process still runs")
 
 
 @check("restart-when-empty", "Restart when everyone has left: the match goes on, the next map is there once the last one has left, and it can be called off", BOTH)
@@ -119,8 +115,8 @@ def someone_comes(rig):
     server.play(4, state=1)
     # Asked in the moment the game server has written it, before the first process has looked.
     code = ("import time\nend = time.monotonic() + 30\n"
-            "while 'NbPlayersAndIA=4' not in open('/run/warhost/status').read() and time.monotonic() < end: time.sleep(0.01)\n")
-    server.exec("python3", "-I", "-", "--json", '{"command": "stop", "when": "empty"}', user="warhost-web",
+            f"while 'NbPlayersAndIA=4' not in open('{server.run_folder()}/status').read() and time.monotonic() < end: time.sleep(0.01)\n")
+    server.exec("python3", "-I", "-", "--json", server.question("stop", when="empty"), user="warhost-web",
                 stdin=code.encode() + (REPO / "tests/control_client.py").read_bytes())
     time.sleep(15)
     state = server.told("state")
@@ -145,7 +141,7 @@ def failed_start(rig):
     server.write("variables.ini", lobby(UNKNOWN))
     server.steam.away()
     server.start()
-    wait_for(lambda: server.page.answers() or not server.still_up(), 30, "an answer from the page")
+    server.answering()
     state = server.becomes("failed")
     expect(state["problem_code"] == "mod" and UNKNOWN in state["problem"], f"the problem is {state['problem']}")
     expect(not leftovers(server), f"temporary folders were left: {leftovers(server)}")
@@ -185,7 +181,7 @@ sock = socket.socket(socket.AF_UNIX)
 sock.connect("/run/warhost/control.sock")
 answers = sock.makefile()
 def ask(**question):
-    sock.sendall(json.dumps(question).encode() + b"\\n")
+    sock.sendall(json.dumps({{**question, "server": {server.game_port}}}).encode() + b"\\n")
     return json.loads(answers.readline())
 first = ask(command="restart")
 second = ask(command="save", lobby={{**first["saved"], "mods": ["{OSLO}"]}}, revision=first["revision"])
@@ -235,20 +231,20 @@ def page_comes_back(rig):
         expect(now["pid"] != page and now["uid"] != 0, f"the page is process {now['pid']} of user {now['uid']}")
         page = now["pid"]
     expect(server.game()["pid"] == before, "the game server was restarted with the page")
-    expect("WebUI ended by itself" in server.logs(), "the log says nothing about the page")
+    expect("WebUI ended by itself" in server.log(), "the log says nothing about the page")
     one_of_each(server)
 
 
 @check("socket-is-the-pages", "Only the page's user can talk to the first process, and his user cannot replace anything root runs", BOTH)
 def socket_is_the_pages(rig):
     server = rig.server().start().ready()
-    try_it = """
+    try_it = "QUESTION = " + repr(server.question("state")) + """
 import json, os, socket
 sock = socket.socket(socket.AF_UNIX)
 try:
     sock.connect("/run/warhost/control.sock")
-    sock.sendall(b'{"command": "state"}\\n')
-    print("answer", len(sock.recv(100)) > 0)
+    sock.sendall(QUESTION.encode() + b"\\n")
+    print("answer", b'"ok": true' in sock.recv(100))
 except OSError as problem:
     print("no", problem.strerror)
 found = [os.path.join(place, name) for top in ("/server", "/run/warhost") for place, folders, names in os.walk(top) for name in [*folders, *names]
@@ -260,8 +256,9 @@ print(json.dumps(found))
     expect(set(json.loads(writable)) == {"/run/warhost/control.sock"}, f"the page's user can write {writable}")
     answer, writable = server.python(try_it, user="65534:65534").splitlines()
     expect(answer.startswith("no") and writable == "[]", f"another user gets: {answer}, and can write {writable}")
-    for message in ({"command": "exec"}, {"command": "state", "file": "/server/settings/login.ini"}):
+    for message in ({"command": "exec"}, {"command": "state", "file": "/server/settings/login.ini"}, {"command": "stop", "when": "now", "server": "../10400"}):
         expect(not server.ask(**message)["ok"], f"{message} was accepted")
+    expect(server.game(), "one of them stopped the server")
 
 
 @check("disks-can-sleep", "An idle server writes nothing into the settings folder")
@@ -271,7 +268,8 @@ def disks_can_sleep(rig):
     time.sleep(8)
 
     def times():
-        return rig.sh(f"cd /lab/{server.key}/settings && stat -c '%n %Y %s' . * .[!.]*")
+        return rig.sh(f"find {server.host} -printf '%P %T@ %s\\n'")
+    server.everything()
     before = times()
     time.sleep(35)
     expect(times() == before, f"something was written: {before} became {times()}")
@@ -285,4 +283,4 @@ def eugen_unreachable(rig):
     state = wait_for(lambda: (now := server.told("state"))["problem"] and now, 90, "a sentence about it", every=2)
     expect(state["problem_code"] == "eugen" and "nobody can find it" in state["problem"], f"the problem is {state['problem']}")
     for field in ("Eugen login", "Eugen dedicated key"):
-        expect(f"{field} still has the example text" in server.logs(), f"the log does not name {field}")
+        expect(f"{field} still has the example text" in server.log(), f"the log does not name {field}")

@@ -59,5 +59,5 @@ def soak_idle(rig):
     expect(server.game()["pid"] == pid, "the game process changed on its own")
     rig.number("idle CPU", 100 * (server.cpu_seconds() - cpu) / (time.monotonic() - begin), "% of one core")
     rig.number("memory growth", server.memory_mib() - memory, "MiB")
-    rig.number("settings folder", int(rig.sh(f"du -sk /lab/{server.key}/settings").split()[0]), "KiB")
+    rig.number("settings folder", int(rig.sh(f"du -sk {server.host}").split()[0]), "KiB")
     expect(server.memory_mib() < memory + 50, "memory grew by more than 50 MiB")

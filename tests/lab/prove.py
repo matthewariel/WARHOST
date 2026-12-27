@@ -1,10 +1,11 @@
 """Shows that the lab catches real bugs: it breaks a copy of WARHOST and expects red.
 
-    python3 tests/lab/prove.py --image REF [--only NAME]
+    python3 tests/lab/prove.py --image REF [--only NAME] [--fits]
 
 Each entry changes one place in a scratch image made from REF and runs the checks that
 should notice. Exit 0 when every bug was caught, 1 when one got through, 2 when an entry
-no longer fits the code. After a rewrite, write the same bugs for the new code.
+no longer fits the code. After a rewrite, write the same bugs for the new code. --fits
+only looks for entries that need that, which takes seconds.
 """
 import argparse
 import json
@@ -18,17 +19,71 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
-# name, what an owner would suffer, file in the image, old text, new text, checks that have to turn red
+from checks import ALL  # noqa: E402
+
+# name, what an owner would suffer, file in the image, old text, new text, checks that have to turn red.
+# One without an old text waits for its code: then the new text says what to break.
 BUGS = [
+    ("new-server-starts-itself", "A new install shows up in WARNO's list before its owner has looked at it, and so does every server from Set up",
+     "/server/warhost/memory.py", "self.auto_start = found.get(\"auto_start\") is True", "self.auto_start = new or found.get(\"auto_start\") is True",
+     ("new-install-stays-off", "set-up-a-free-place")),
+    ("auto-start-is-ignored", "A server without Auto start is running again after an update",
+     "/server/warhost/engine.py", "        if memory.auto_start or not self.has_page and always and not memory.example:", "        if True:",
+     ("auto-start-decides",)),
+    ("update-switches-off", "The first update from v1.22 leaves every server off, because nobody has written down that it starts with its container",
+     "/server/warhost/server.py", "ran_before=not form.many", "ran_before=False",
+     ("auto-start-after-update", "several-become-one", "upgrade-stuck-mod")),
+    ("stop-reaches-the-first", "Stop ends the match on the first server, whichever was meant",
+     "/server/warhost/supervisor.py", "        elif port in self.servers:\n            self.hand_over(port, request)",
+     "        elif port in self.servers:\n            self.hand_over(min(self.servers) if command == \"stop\" else port, request)",
+     ("save-goes-to-the-right-folder", "five-at-once")),
+    ("save-lands-next-door", "The settings of one server are saved over those of the first",
+     "/server/warhost/desk.py", "                files.append((name, new, settings.mode_for_owner(self.form)))\n        settings.replace(self.form, files)",
+     "                files.append((name, new, settings.mode_for_owner(self.form)))\n"
+     "        settings.replace(self.form._replace(settings=self.form.settings.replace(str(self.form.port), str(self.form.port // 10 * 10))), files)",
+     ("save-goes-to-the-right-folder",)),
+    ("link-leads-next-door", "A server reads the settings of the one before it",
+     "/server/warhost/game.py", "os.symlink(f\"{settings}/{name}\", ", "os.symlink(f\"{settings}/{name}\".replace(\"1/settings\", \"0/settings\"), ",
+     ("five-at-once", "run-folder-holds-links")),
+    ("bans-are-lost", "The list of banned players is in the container and gone with the next update",
+     "/server/warhost/game.py", "MADE_BY_THE_SERVER = (\"banned_clients.ini\",)", "MADE_BY_THE_SERVER = ()",
+     ("run-folder-holds-links",)),
+    ("program-link-is-wrong", "The link to Eugen's server leads nowhere, so none of the five starts",
+     "/server/warhost/game.py", "os.symlink(f\"{server_root}/{name}\", ", "os.symlink(f\"{server_root}/gone/{name}\", ",
+     ("players-in-log", "five-at-once")),
+    ("one-crash-ends-all", "Without a page one server that dies takes the container and all the others along",
+     "/server/warhost/supervisor.py", "or any(engine.exit_code is None and engine.is_busy() for engine in engines)", "or False",
+     ("no-page-many",)),
+    ("held-folder-ends-all", "One server that still runs in its old container keeps the others from starting",
+     "/server/warhost/supervisor.py", "            if new or not self.page and len(others) == 1:", "            if True:",
+     ("old-one-still-runs",)),
+    ("closed-for-ever", "A server whose old container has ended stays closed until somebody restarts them all",
+     "/server/warhost/supervisor.py", "        if self.closed and not self.leaving and self.clock.steady() >= self.look_at:", "        if False:",
+     ("old-one-still-runs", "two-folders-one-port")),
+    ("old-mount-is-not-seen", "With the Settings Folder of v1.22 the owner's server is gone and an example is there instead",
+     "/server/warhost/places.py", "    if not many and holds(mount):", "    if False:",
+     ("old-mount-as-before", "rollback")),
+    ("visit-takes-over", "After one start of v1.22 on the folder for five, only its stray server is there and the five are gone",
+     "/server/warhost/places.py", "    many = os.path.lexists(f\"{mount}/{MARKER}\")", "    many = False",
+     ("there-and-back",)),
+    ("copy-is-a-free-place", "The page offers to set up a place whose folder holds a copy of another server",
+     "/server/warhost/places.py", "        if port not in used and not is_another_s(mount, port):", "        if port not in used:",
+     ("two-folders-one-port", "several-become-one")),
+    ("lines-of-the-wrong-server", "The log puts the lines of every server under the first one's game port",
+     "/server/warhost/server.py", "        return log.about(self.name)", "        return log.about(self.name and self.name // 10 * 10)",
+     ("five-at-once",)),
+    ("nickname-in-the-log", "The owner's own name for a server is in the log, which people post when they ask for help",
+     "/server/warhost/desk.py", "            self.memory.nickname = kept\n", "            self.memory.nickname = kept\n            say(f\"The nickname is {kept} now.\")\n",
+     ("nickname",)),
+    ("older-ones-are-not-named", "The page does not tell of a container with v1.22 that could be brought into this one",
+     "/server/webui/others.py", "if server.startswith(\"WARHOST\") else None", "if False else None",
+     ("other-containers",)),
     ("restart-does-nothing", "Save and restart says restarted, and the old game process goes on with the old settings",
      "/server/warhost/engine.py", "                self._stop_server(LAUNCH)\n            answer(problem)", "                pass\n            answer(problem)",
      ("save-and-restart", "ui-restart")),
     ("restart-stops-first", "Save and restart ends the match before it knows whether the new settings can start",
      "/server/warhost/engine.py", "                self._prepare(RESTART, answer)", "                self._stop_server(BEGIN)\n                answer(None)",
      ("restart-checks-first",)),
-    ("stopped-is-forgotten", "A server the owner stopped is running again after an update",
-     "/server/warhost/memory.py", "self.wanted = \"stopped\" if found.get(\"wanted\") == \"stopped\" else \"running\"", "self.wanted = \"running\"",
-     ("stopped-stays-stopped",)),
     ("crashes-for-ever", "A server that cannot run is started again and again without an end",
      "/server/warhost/engine.py", "ENDS, WITHIN = 3, 600", "ENDS, WITHIN = 3, 1",
      ("game-dies",)),
@@ -50,15 +105,12 @@ BUGS = [
     ("password-in-environment", "The page gets the WebUI password itself, where everything it runs can read it",
      "/server/warhost/page.py", "        self.environment.update(", "        self.environment.update(WARHOST_NOTE=form.password)\n        self.environment.update(",
      ("secrets",)),
-    ("cookie-of-one-server", "A sign-in is good for one server only, because each works out a cookie key of its own",
+    ("cookie-of-one-container", "A sign-in is good for one container only, because each works out a cookie key of its own",
      "/server/warhost/sign_in.py", 'b"warhost cookie 1" + ', 'b"warhost cookie 1" + os.urandom(8) + ',
-     ("one-sign-in", "sign-in")),
+     ("sign-in",)),
     ("open-to-every-name", "Without a password the page also answers to a name on the internet, so a foreign website could drive it",
      "/server/webui/routes.py", "not auth.is_own_name(request.header(\"Host\"))", "False",
      ("host-rule",)),
-    ("neighbours-forgotten", "After an update the page has forgotten the servers whose container is off",
-     "/server/warhost/desk.py", "            self.memory.neighbours = servers\n            self.memory.save()", "            self.memory.neighbours = servers",
-     ("neighbour-off",)),
     ("key-in-log", "The start line shows the whole dedicated key",
      "/server/warhost/form.py", "os.fsencode(form.key)[-4:]", "os.fsencode(form.key)",
      ("secrets",)),
@@ -80,7 +132,7 @@ BUGS = [
     ("gives-up-on-a-port", "A port that is taken for some seconds leaves the server off until somebody presses Start",
      "/server/warhost/engine.py", "        elif problem.over:", "        elif False:",
      ("port-comes-free",)),
-    ("stop-forgotten-on-a-full-disk", "A stop on a full disk is never saved, so the server is running again after a reboot",
+    ("auto-start-forgotten-on-a-full-disk", "Auto start that was switched on a full disk is never saved, so a reboot brings the old choice back",
      "/server/warhost/memory.py", "            self.unsaved = True", "            self.unsaved = False",
      ("full-disk",)),
     ("page-does-not-scroll", "The lower maps and rules cannot be reached",
@@ -126,23 +178,41 @@ def run(*command, **options):
     return subprocess.run(command, capture_output=True, text=True, **options)
 
 
+def files_of(image, paths):
+    """What is in these files of the image, None for one that is not there."""
+    look = "import json, os, sys; print(json.dumps({path: open(path).read() if os.path.isfile(path) else None for path in sys.argv[1:]}))"
+    done = run("docker", "run", "--rm", "--network", "none", "--label", "scope=warhost-lab", "--entrypoint", "python3", image, "-c", look, *sorted(paths))
+    if done.returncode:
+        print(f"INFRA  could not look into {image}: {done.stderr.strip()[-300:]}")
+        sys.exit(2)
+    return json.loads(done.stdout)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--image", required=True)
-    parser.add_argument("--only", action="append", default=[])
+    parser.add_argument("--only", action="append", default=[], metavar="NAME", help="one bug. May be repeated")
+    parser.add_argument("--fits", action="store_true", help="only say which entries no longer fit the code")
     options = parser.parse_args()
     missed = stale = 0
+    known, files = {check.name for check in ALL}, files_of(options.image, {bug[2] for bug in BUGS})
     for name, harm, path, old, new, checks in BUGS:
         if options.only and name not in options.only:
             continue
-        done = run("docker", "run", "--rm", "--network", "none", "--label", "scope=warhost-lab", "--entrypoint", "cat", options.image, path)
-        if done.returncode or done.stdout.count(old) != 1:
-            print(f"STALE  {name}: {path} no longer has the text this bug replaces")
+        text = files[path]
+        wrong = f"{path} no longer has the text this bug replaces" if text is None or old and text.count(old) != 1 else ""
+        if old is None:
+            wrong = f"waits for its text in {path}: {new}"
+        if gone := set(checks) - known:
+            wrong = f"no check is called {' or '.join(sorted(gone))}"
+        if wrong:
+            print(f"STALE  {name}: {wrong}", flush=True)
             stale += 1
+        if wrong or options.fits:
             continue
         tag = f"warhost-lab:broken-{name}"
         with tempfile.TemporaryDirectory() as folder:
-            pathlib.Path(folder, "file").write_text(done.stdout.replace(old, new))
+            pathlib.Path(folder, "file").write_text(text.replace(old, new))
             pathlib.Path(folder, "file").chmod(0o755)
             pathlib.Path(folder, "Dockerfile").write_text(f"FROM {options.image}\nLABEL scope=warhost-lab\nCOPY file {path}\n")
             built = run("docker", "build", "-q", "-t", tag, folder)

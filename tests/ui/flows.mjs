@@ -53,7 +53,7 @@ const flows = {
     expect(await server.chosenMap() === asked.map, `the page shows the map ${await server.chosenMap()}, not ${asked.map}`);
     expect((await server.shownMaps()).length > 100, `only ${(await server.shownMaps()).length} maps are listed`);
     expect(await page.title(), "the page has no title");
-    expect((await server.servers()).length === 0, "with one server the page still has a row of servers");
+    expect(JSON.stringify(await server.servers()) === JSON.stringify(asked.places), `the page has places for ${JSON.stringify(await server.servers())}`);
   },
 
   async "find-map"({ server }) {
@@ -292,26 +292,29 @@ const flows = {
     await server.waitUntilSaved();
   },
 
-  // Another server's container is off, and comes back.
-  async "switched-off"({ page, server }) {
-    await server.waitForState("In lobby", asked.port);
-    await lab("its container stops");
-    await server.waitForState("Switched off", asked.port);
-    expect(await server.tileButton(asked.port) === "", "its tile still has a button that cannot work");
-    await server.openServer(asked.port);
-    const help = await server.whatToDo();
-    expect(help.includes(asked.container) && /Start/.test(help), `the page says: ${help}`);
-    await picture(page, "switched-off");
-    await lab("its container starts");
-    await server.waitForState("In lobby", asked.port);
-    expect(await server.whatToDo() === "" && await server.mainButton() === "Stop", "the page does not offer to stop it again");
+  // A new install: the example is off, and a free place gets a server with a nickname that starts by itself.
+  async "set-up"({ page, server }) {
+    await server.waitForState("Stopped", asked.first);
+    await server.waitForNotice("example");
+    await picture(page, "new-install");
+    await server.setUp(asked.free);
+    await server.setNickname(asked.nickname);
+    await server.setAutoStart(true);
+    await server.setName(asked.name);
+    await server.saveAndStart();
+    await server.waitForState("In lobby", asked.free);
+    await server.reload();
+    await server.openServer(asked.free);
+    const shown = [await server.nickname(), await server.autoStart(), await server.name()];
+    expect(JSON.stringify(shown) === JSON.stringify([asked.nickname, true, asked.name]), `after a reload the page shows ${JSON.stringify(shown)}`);
+    await picture(page, "set-up");
   },
 
-  // One page for all of them: started, stopped and changed from the page of the first.
+  // One page for all of them: started, stopped and changed on their tiles.
   async several({ page, server }) {
     expect(await server.asksForPassword(), "the page does not ask for the password");
     await server.signIn(asked.password);
-    await server.waitForState("In lobby|Stopped|Switched off|Problem", asked.ports.at(-1));
+    await server.waitForState("In lobby", asked.ports.at(-1));
     expect(JSON.stringify(await server.servers()) === JSON.stringify(asked.ports), `the page shows ${JSON.stringify(await server.servers())}`);
     for (const port of asked.ports) await server.waitForState("In lobby", port);
     await picture(page, "five-running");
