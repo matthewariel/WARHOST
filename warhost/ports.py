@@ -1,13 +1,14 @@
 """Whether a port is in use on this host. With host networking /proc/net shows the sockets of the whole host."""
+import contextlib
 import os
 import socket
 
 LISTENING = "0A"
 
 
-def taken(port, table="/proc/net"):
-    """For the game port. A TCP port counts when something listens on it. UDP has no such state, so any UDP socket counts."""
-    wanted = f"{port:04X}"
+def all_taken(table="/proc/net"):
+    """For game ports. A TCP port counts when something listens on it. UDP has no such state, so any UDP socket counts."""
+    found = set()
     for name in ("tcp", "tcp6", "udp", "udp6"):
         path = os.path.join(table, name)
         try:
@@ -17,11 +18,16 @@ def taken(port, table="/proc/net"):
             continue
         for row in rows:
             parts = row.split()
-            if len(parts) < 4 or ":" not in parts[1] or parts[1].rpartition(":")[2].upper() != wanted:
+            if len(parts) < 4 or ":" not in parts[1]:
                 continue
             if name.startswith("udp") or parts[3].upper() == LISTENING:
-                return True
-    return False
+                with contextlib.suppress(ValueError):
+                    found.add(int(parts[1].rpartition(":")[2], 16))
+    return found
+
+
+def taken(port, table="/proc/net"):
+    return port in all_taken(table)
 
 
 def free_for_page(port):

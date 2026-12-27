@@ -1,9 +1,16 @@
-"""What the game server prints: passed on to the container log byte for byte, and read along for the few lines WARHOST knows."""
+"""What the game server prints: passed on to the container log, and read along for the few lines WARHOST knows.
+
+The only server of a container is passed on byte for byte. Of several, each line gets the server's game port in front.
+"""
 import contextlib
 import os
 import threading
 
+from warhost import log
+
 LONGEST_LINE = 4096
+# A line without an end must not fill the memory, so it goes out in parts of this size.
+LONGEST_PART = 65536
 # The start of a line -> what it tells. Players cannot write these, because their names never start a line.
 SIGNS = (
     (b"Connection to match making server validated", "connected"),
@@ -38,7 +45,12 @@ def pass_on(piece, target):
             return
 
 
-def follow(source, target, notice):
+def write_line(line, target, prefix):
+    with log.writing:
+        pass_on(prefix + line + b"\n", target)
+
+
+def follow(source, target, notice, prefix=b""):
     """Until the other end closes. `source` and `target` are file numbers."""
     rest = b""
     while True:
@@ -48,13 +60,22 @@ def follow(source, target, notice):
             break
         if not piece:
             break
-        pass_on(piece, target)
+        if not prefix:
+            pass_on(piece, target)
         *whole, rest = (rest + piece).split(b"\n")
-        rest = rest[:LONGEST_LINE]
         for line in whole:
+            if prefix:
+                write_line(line, target, prefix)
             found = meaning(line[:LONGEST_LINE])
             if found:
                 notice(*found)
+        if not prefix:
+            rest = rest[:LONGEST_LINE]
+        elif len(rest) > LONGEST_PART:
+            write_line(rest, target, prefix)
+            rest = b""
+    if prefix and rest:
+        write_line(rest, target, prefix)
     with contextlib.suppress(OSError):
         os.close(source)
 
@@ -66,7 +87,7 @@ def start(process, notice):
         # A number of its own, so that the thread alone decides when it is closed.
         source = os.dup(stream.fileno())
         stream.close()
-        thread = threading.Thread(target=follow, args=(source, target, notice), daemon=True)
+        thread = threading.Thread(target=follow, args=(source, target, notice, log.prefix.get().encode()), daemon=True)
         thread.start()
         threads.append(thread)
     return threads

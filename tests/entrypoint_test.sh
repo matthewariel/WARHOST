@@ -22,7 +22,10 @@ ENTRY_ARGS=
 make_server() {
   SERVER_COUNT=$((SERVER_COUNT + 1))
   server="${WORKDIR}/server-${SERVER_COUNT}"
-  mkdir -p "$server"
+  # An older WARHOST has run here. A folder with nothing in it is a new install, which starts nothing by itself:
+  # tests/start_code_test.py has that.
+  mkdir -p "${server}/settings"
+  : > "${server}/settings/.warhost-status.log"
   cat > "${server}/entrypoint2.sh" << 'EOF'
 #!/bin/sh
 set -eu
@@ -210,7 +213,9 @@ grep -q 'Key last 4 alue' "${WORKDIR}/stdout.txt" || fail "default log did not n
 if grep -qE '^(ModList|ModTagList) =' "${settings}/variables.ini"; then
   fail "default run wrote a workshop mod line"
 fi
-grep -Fqx 'Next container on this host: Game Port 10401, WebUI Port 11401, settings folder /mnt/user/appdata/warno/10401/settings, and a different server name in the WebUI. In Advanced View, set WebUI to http://[IP]:[PORT:11401]/ so the Docker button opens that page.' "${WORKDIR}/stdout.txt" || fail "default log did not name the next port"
+if grep -q 'Next container' "${WORKDIR}/stdout.txt"; then
+  fail "the log still tells how to set up another container"
+fi
 if grep -qE 'warning: (Map|Workshop Mod List)' "${WORKDIR}/stdout.txt"; then
   fail "default log warned about the map or the mod list"
 fi
@@ -1055,7 +1060,9 @@ expect_ok "keeps hand-edited files when write config is false" \
   EXPOSEDPORT=10401
 grep -qx 'preserved-login' "${server}/settings/login.ini" || fail "hand-edited login.ini was replaced"
 grep -qx 'Left existing WARNO settings in place.' "${WORKDIR}/stdout.txt" || fail "write-config false did not say it left files alone"
-grep -Fqx 'Next container on this host: Game Port 10402, WebUI Port 11402, settings folder /mnt/user/appdata/warno/10402/settings, and a different server name in the WebUI. In Advanced View, set WebUI to http://[IP]:[PORT:11402]/ so the Docker button opens that page.' "${WORKDIR}/stdout.txt" || fail "write-config false did not name the next port"
+if grep -q 'Next container' "${WORKDIR}/stdout.txt"; then
+  fail "the log still tells how to set up another container"
+fi
 
 make_server
 expect_fail "refuses write-config false when settings files are missing" \
@@ -1099,9 +1106,7 @@ expect_fail "refuses a second container on the same settings folder" \
   MAP=TestScenario_2v2 \
   SERVER_NAME="Second Server"
 grep -q 'This settings folder is already used by a running container.' "${WORKDIR}/stderr.txt" || fail "shared folder error did not say the folder is in use"
-grep -q '/mnt/user/appdata/warno/10400/settings' "${WORKDIR}/stderr.txt" || fail "shared folder error did not name this port's folder"
-grep -q '/mnt/user/appdata/warno/10401/settings' "${WORKDIR}/stderr.txt" || fail "shared folder error did not name the next folder"
-grep -q 'Do not copy WARNO or Workshop files into it.' "${WORKDIR}/stderr.txt" || fail "shared folder error did not warn against copying the game"
+grep -q 'Stop that container, or give this one a Settings Folder of its own.' "${WORKDIR}/stderr.txt" || fail "shared folder error did not say what to do"
 if grep -qx 'reached-upstream' "${WORKDIR}/stdout.txt"; then
   fail "a locked settings folder still started the server"
 fi
@@ -1138,10 +1143,7 @@ expect_fail "refuses a game port that is already a local socket" \
   EXPOSEDIP=203.0.113.10 \
   EXPOSEDPORT=10400 \
   MAP=TestScenario_2v2
-grep -q 'Game port 10400 is already in use.' "${WORKDIR}/stderr.txt" || fail "taken port error did not name the port"
-grep -q 'Set this container'"'"'s Game Port to 10401, forward 10401 as TCP and UDP' "${WORKDIR}/stderr.txt" || fail "taken port error did not name the next port"
-grep -q 'Server Name' "${WORKDIR}/stderr.txt" || fail "taken port error did not mention Server Name"
-grep -q 'Players join by Server Name.' "${WORKDIR}/stderr.txt" || fail "taken port error did not say how players join"
+grep -q 'Game port 10400 is already in use by another container or program.' "${WORKDIR}/stderr.txt" || fail "taken port error did not name the port"
 if grep -qx 'reached-upstream' "${WORKDIR}/stdout.txt"; then
   fail "a taken port still started the server"
 fi
@@ -1193,7 +1195,7 @@ expect_fail "refuses a game port that is already listening on TCP" \
   EXPOSEDIP=203.0.113.10 \
   EXPOSEDPORT=10400 \
   MAP=TestScenario_2v2
-grep -q 'Game port 10400 is already in use.' "${WORKDIR}/stderr.txt" || fail "listening port error did not name the port"
+grep -q 'Game port 10400 is already in use by another container or program.' "${WORKDIR}/stderr.txt" || fail "listening port error did not name the port"
 
 make_server
 mkdir -p "${server}/settings"

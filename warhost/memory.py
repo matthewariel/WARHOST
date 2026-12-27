@@ -1,17 +1,18 @@
-"""warhost.json: what has to outlive this container and stands in none of Eugen's files.
+"""warhost.json: what has to outlive this container and stands in none of Eugen's files. One for each server, in its folder.
 
-    wanted               "running" or "stopped", as the owner last chose
-    stopping_when_empty  whether he wants it stopped once everyone has left
-    mods                 {id: {"pin", "time", "version", "built_for", "title", "checked"}}, each as text or a number
-    restarts             [{"time", "mod", "version"}] of the last day, one entry per mod a restart was for
-    other_setup          the player numbers of the setup that is not in use, player against player or against AI
-    neighbours           [{"port", "game_port", "container", "lobby"}] of the other servers on this machine, as the page last saw them
+    auto_start    whether the server starts with the container. Nothing else decides that
+    nickname      the owner's own name for it, which only the page shows
+    example       whether it still has the settings WARHOST made up for a new server
+    port          its game port, which counts more than the name of the folder
+    mods          {id: {"pin", "time", "version", "built_for", "title", "checked"}}, each as text or a number
+    restarts      [{"time", "mod", "version"}] of the last day, one entry per mod a restart was for
+    other_setup   the player numbers of the setup that is not in use, player against player or against AI
 
-A missing file or field has its default, so an older WARHOST can use the same folder and leave the file behind.
-A file that is there and cannot be read means "stopped", because a server its owner stopped never starts by itself.
+A missing file or field has its default. A file that is there and cannot be read means that Auto start is off.
 """
 import json
 import os
+import unicodedata
 
 from warhost import folder
 from warhost.form import is_number
@@ -20,7 +21,7 @@ from warhost.log import say
 FILE = "warhost.json"
 DAY = 24 * 3600
 MOD_TEXTS = ("pin", "time", "version", "built_for")
-MOST_NEIGHBOURS = 20
+LONGEST_NICKNAME = 40
 # Far beyond any real time. A hand edit can hold NaN and numbers without an end.
 LAST_TIME = 2 ** 40
 
@@ -42,39 +43,43 @@ def clean_restart(found):
     return isinstance(found, dict) and is_time(found.get("time")) and all(isinstance(found.get(name), str) for name in ("mod", "version"))
 
 
-def is_small(value):
-    """What the page may keep here comes from other programs, so nothing large and nothing deep."""
-    if isinstance(value, list):
-        return len(value) <= 50 and all(isinstance(item, str) and len(item) <= 40 for item in value)
-    return value is None or isinstance(value, (bool, int)) or isinstance(value, str) and len(value) <= 500
-
-
-def is_neighbour(found):
-    """The page sends and gets exactly this, see webui/neighbours.py."""
-    if not isinstance(found, dict) or not set(found) <= {"port", "game_port", "container", "lobby"}:
-        return False
-    port, lobby = found.get("port"), found.get("lobby", {})
-    return (type(port) is int and 1 <= port <= 65535 and is_small(found.get("game_port")) and is_small(found.get("container"))
-            and isinstance(lobby, dict) and len(lobby) <= 20 and all(len(name) <= 40 and is_small(value) for name, value in lobby.items()))
+def clean_nickname(text):
+    """The nickname as it is kept, or None for one that cannot be. Marks that turn the direction of writing would turn the
+    sentences of the page around, too. Emoji need the joiners and the tags of flags."""
+    if not isinstance(text, str):
+        return None
+    text = text.strip()
+    for sign in text:
+        kind = unicodedata.category(sign)
+        if kind in ("Cc", "Cs", "Zl", "Zp") or kind == "Cf" and sign not in "\u200c\u200d" and not "\U000e0020" <= sign <= "\U000e007f":
+            return None
+    return text if len(text) <= LONGEST_NICKNAME else None
 
 
 class Memory:
-    def __init__(self, settings):
-        self.settings = settings
+    def __init__(self, settings, port=None, new=False, ran_before=True):
+        """`new` is a server WARHOST makes up right now. `ran_before` says that a folder without the mark for Auto start
+        belongs to a server that ran with its container, as every one did before 1.30."""
+        self.settings, self.port = settings, port
         # `unsaved` while the disk does not take the file. `broken` when there was one nobody can read, `broken_text` until a copy of it is kept.
         self.unsaved, self.broken, self.broken_text = False, False, None
-        found = self._load()
+        found = {} if new else self._load()
         if found is None:
-            self.broken, found = True, {"wanted": "stopped"}
-        self.wanted = "stopped" if found.get("wanted") == "stopped" else "running"
-        self.stopping_when_empty = found.get("stopping_when_empty") is True and self.wanted == "stopped"
+            self.broken, found = True, {"auto_start": False}
+        self.ran_before, self.decided = ran_before, new or type(found.get("auto_start")) is bool
+        if self.decided:
+            self.auto_start = found.get("auto_start") is True
+        else:
+            # Builds of 1.30 before the first release remembered "stopped" instead.
+            self.auto_start = ran_before and found.get("wanted") != "stopped"
+        self.nickname, self.example = clean_nickname(found.get("nickname")) or "", new or found.get("example") is True
         mods, restarts, other = (found.get(name) for name in ("mods", "restarts", "other_setup"))
         self.mods = {mod: clean_mod(about) for mod, about in mods.items() if is_number(mod) and isinstance(about, dict)} if isinstance(mods, dict) else {}
         self.restarts = [entry for entry in restarts if clean_restart(entry)] if isinstance(restarts, list) else []
         self.other_setup = {name: value for name, value in other.items() if type(value) is int} if isinstance(other, dict) else {}
-        others = found.get("neighbours")
-        self.neighbours = [entry for entry in others if is_neighbour(entry)][:MOST_NEIGHBOURS] if isinstance(others, list) else []
-        self._saved = None if self.broken else self._as_text()
+        # What is in the file, to write it only when that changes. What this start has decided is not in it yet.
+        same = found.get("auto_start") is self.auto_start and found.get("port") == port and not self.broken and not new
+        self._saved = self._as_text() if same else None
 
     def _load(self):
         """What is in the file, {} without one, or None when it cannot be read."""
@@ -93,8 +98,8 @@ class Memory:
         return None
 
     def _as_text(self):
-        return json.dumps({"wanted": self.wanted, "stopping_when_empty": self.stopping_when_empty, "mods": self.mods, "restarts": self.restarts,
-                           "other_setup": self.other_setup, "neighbours": self.neighbours}, indent=2, sort_keys=True) + "\n"
+        return json.dumps({"auto_start": self.auto_start, "nickname": self.nickname, "example": self.example, "port": self.port, "mods": self.mods,
+                           "restarts": self.restarts, "other_setup": self.other_setup}, indent=2, sort_keys=True) + "\n"
 
     def save(self):
         """Writes the file when something changed. A disk that is full must not keep a server from starting or stopping,
@@ -109,7 +114,7 @@ class Memory:
         except (OSError, folder.Refused) as problem:
             if not self.unsaved:
                 say(f"warning: Could not save {FILE} in the settings folder ({getattr(problem, 'strerror', None) or problem}). "
-                    "After a restart of the container this server may not be in the state you left it in. WARHOST goes on trying.")
+                    "Auto start and the nickname may be forgotten when the container restarts. WARHOST goes on trying.")
             self.unsaved = True
             return
         if self.unsaved:
@@ -117,12 +122,11 @@ class Memory:
         self._saved, self.unsaved = text, False
 
     def clear_older_release(self, names):
-        """Removes the run files of v1.22. When there are any, that release has run on this folder since this one, and it
-        knows no "stopped": the owner had a running server, and an update must not switch it off."""
-        if folder.clear(self.settings, names) and self.wanted == "stopped":
-            self.wanted, self.stopping_when_empty = "running", False
-            say("An older WARHOST has run this server since it was stopped here, so it is started.")
-            self.save()
+        """Removes the run files of v1.22. When there are any, that release has run this server since this one did, and it always
+        starts it. An Auto start the owner has set himself still counts."""
+        if folder.clear(self.settings, names) and self.ran_before and not self.auto_start and (self.broken or not self.decided):
+            self.auto_start = True
+            say("An older WARHOST has run this server last, so Auto start is on.")
 
     def about(self, mod):
         return self.mods.setdefault(mod, {})

@@ -1,30 +1,27 @@
-"""PID 1 of the container: puts the parts together and hands every event to the main thread.
+"""PID 1 of the container: finds the servers, puts the parts together, and hands every event to the main thread.
 
-    engine.py    when the game server starts and stops          desk.py    what the page asks for
+    places.py    which servers there are                        server.py  one server with everything of its own
+    engine.py    when a game server starts and stops            desk.py    what the page asks of it
     page.py      the page as a child                            control.py the socket between the two
 
-Other threads (Steam, the socket, the server's output) only put something into `events` and wake the main thread.
+There is one page and one socket for all servers. Other threads (Steam, the socket, a server's output) only put something
+into `events` and wake the main thread. Whatever goes wrong for one server is caught here, so that the others play on.
 """
 import os
 import queue
 import secrets
 from typing import NamedTuple
 
-from warhost import advice, catalog, folder, form as unraid, ini, lobby, mods, page, ports, programs, settings, sign_in, status, version, work
+from warhost import advice, catalog, desk, folder, form as unraid, ini, page, places, ports, programs, sign_in, tile, version, work
 from warhost.clock import Clock
 from warhost.control import Control, refusal
-from warhost.desk import Desk
-from warhost.engine import AFTER_DOCKER_STOP, Engine
-from warhost.game import Game
-from warhost.log import Refused, complain, place_of, say
-from warhost.memory import Memory
+from warhost.engine import AFTER_DOCKER_STOP, AGAIN
+from warhost.log import Refused, complain, for_the_page, place_of, say
+from warhost.server import Server, Shared
 from warhost.signals import Signals
-from warhost.steam import Steam
-from warhost.updates import EMPTY_FOR, EVERY, Updates
 
 RUN = "/run/warhost"
-# Files of v1.22 that nothing reads any more. This WARHOST never writes them.
-LEFT_OVER = (".warhost-status", ".warhost-supervisor.pid", ".warhost-upstream.pid", ".warhost-webui.pid", ".warhost-webui.ready", ".warhost-webui.log")
+OWN_FILES = "Write Config From Form is off, so the settings files are yours to bring. Put login.ini, variables.ini and params_for_ai.json into {}, then restart the container."
 
 
 def given_environment():
@@ -34,13 +31,8 @@ def given_environment():
     return {name: value for name, sign, value in entries if sign}
 
 
-def seconds(text, default):
-    """The test seams WARHOST_STATUS_POLL, WARHOST_STATUS_HEARTBEAT, WARHOST_MOD_CHECK and WARHOST_EMPTY_FOR. One that makes no sense must not stop the server."""
-    return int(text) if unraid.is_number(text) and int(text) >= 1 else default
-
-
 def run_folder(environment):
-    """A folder of our own outside the settings, for the socket and the status file. None when the container has nowhere to write.
+    """A folder of our own outside the settings, for the socket and the status files. None when the container has nowhere to write.
 
     WARHOST_RUN_DIR is a test seam, not a form field.
     """
@@ -59,129 +51,156 @@ def run_folder(environment):
     return path
 
 
-class Running(NamedTuple):
-    """The settings the game server was started with."""
-    lobby: dict
-    versions: dict
-    counts_ai: bool
-
-
-class Parts:
-    """The files, ports and Steam behind the engine. See Engine for when each is used."""
-
-    def __init__(self, form, arguments, environment, clock, memory, lists, place, events):
-        self.form, self.arguments, self.environment, self.clock = form, arguments, environment, clock
-        self.memory, self.catalog, self.place, self.put = memory, lists, place, events
-        self.heartbeat = seconds(environment.get("WARHOST_STATUS_HEARTBEAT", ""), 300)
-        # Without this WARHOST does not write the numbers, so there is nothing to restart for.
-        self.follows_mods = form.write_config
-        self.url, self.pins, self.published = "", {}, None
-
-    def where(self):
-        return f": {self.url}" if self.url else ""
-
-    def mod_name(self, mod):
-        name = self.catalog.name(mod) or self.memory.mods.get(mod, {}).get("title", "")
-        return f"{name} ({mod})" if name else f"Workshop item {mod}"
-
-    def port_taken(self):
-        return ports.taken(self.form.port, self.form.port_table)
-
-    def port_problem(self):
-        return Refused(advice.port_in_use(self.form), "port", over=lambda: not self.port_taken())
-
-    def steam(self, called_off):
-        return Steam(self.form.settings, self.environment, called_off)
-
-    def job(self, function, kind):
-        """Runs beside the main thread, and comes back to it as an event."""
-        return work.Job(function, lambda job: self.put(kind, job))
-
-    def prepare(self, has_page):
-        self.pins = self.memory.pins()
-        about = {mod: dict(found) for mod, found in self.memory.mods.items()}
-
-        def look(called_off):
-            return settings.prepare(self.form, mods.Lookup(self.form.settings, self.steam(called_off), self.catalog, about, has_page))
-        return self.job(look, "prepared")
-
-    def publish(self, new):
-        if self.memory.pins() != self.pins:
-            # The owner pinned a mod, or let one follow, while Steam was asked. `new` knows nothing of that.
-            raise settings.Changed
-        settings.publish(self.form, new)
-        self.published = self._variables()
-        for mod, found in new.found.items():
-            about = self.memory.about(mod)
-            about.pop("note", None)
-            about.pop("pin", None)
-            about.update({name: value for name, value in found.items() if value})
-            if found.get("version"):
-                about["checked"] = int(self.clock.now())
-        self.memory.save()
-        advice.next_container(self.form, page.port_of(self.form)[0], self.memory.neighbours)
-
-    def is_current(self):
-        """Whether variables.ini still is what publish() left. A save in between may have brought a mod without its number."""
-        return not self.follows_mods or self._variables() == self.published
-
-    def versions(self, new):
-        return dict(mods.split(new.mods))
-
-    def shown_mods(self):
-        """Every mod the page has a row for."""
-        return [*self.catalog.mods, *(mod for mod, _ in mods.split(ini.read(self._variables())[0].get("ModList", "")))]
-
-    def look_again(self, wanted):
-        about = {mod: dict(self.memory.mods.get(mod, {})) for mod in wanted}
-        return self.job(lambda called_off: mods.look_again(self.steam(called_off), wanted, about), "checked")
-
-    def arrange(self):
-        """The arguments of the next server, and what watches its status file."""
-        watched, extra = status.arrange(self.form, self.arguments, self.place)
-        reporter = status.Reporter(self.form, watched, self.heartbeat, self.clock, self._variables()) if watched else None
-        return [*self.arguments, *extra], reporter
-
-    def _variables(self):
-        return folder.read_text(settings.path_of(self.form)) or ""
-
-    def running(self):
-        text = self._variables()
-        values = ini.read(text)[0]
-        decks = folder.read_text(settings.path_of(self.form, settings.DECKS))
-        if no_ai := lobby.why_no_ai(text, decks, self.form.web_ui):
-            say(f"warning: {no_ai}")
-        return Running(lobby.read(text, decks), dict(mods.split(values.get("ModList", ""))), lobby.counts_ai(values, decks))
+class Closed(NamedTuple):
+    """A server that WARHOST must leave alone for now."""
+    problem: str
+    code: str
+    since: int
 
 
 class Supervisor:
     def __init__(self, form, arguments, environment, signals, home):
         self.signals, self.events = signals, queue.SimpleQueue()
-        self.clock, self.leaving, self.reported = Clock(), False, None
-        self.lock = folder.lock(form)
-        folder.check_writable(form.settings)
-        folder.sweep(form.settings)
+        self.clock, self.leaving = Clock(), False
+        run, layout = run_folder(environment), places.look(form.settings, form.port)
+        self.form = form = form._replace(many=layout.many)
+        if layout.many and not run:
+            # A server of several needs a folder in there. A container that was made before 1.30 has only one, and runs on.
+            raise Refused(f"WARHOST cannot write to {RUN} in the container. Remove --user from Extra Parameters, then start the container again.")
+        chosen, self.left_out = places.choose(layout.servers, form.port)
+        self.strays, self.mount_problem = layout.strays, ""
+        self.servers, self.closed, self.since, self.look_at = {}, {}, int(self.clock.now()), 0
         lists = catalog.load(f"{home}/webui/scenarios.json")
-        self.memory, place = Memory(form.settings), run_folder(environment)
-        self.memory.clear_older_release(LEFT_OVER if place else LEFT_OVER[1:])
-        self.page = self.arrange_page(form, environment, home, place)
+        self.page = self.arrange_page(environment, home, run, [one.settings for one in chosen])
+        self.shared = Shared(form, arguments, environment, self.clock, lists, run, self.page, desk.about_all(form, self.page, version.running(), lists),
+                             folder.read_text(f"{os.path.dirname(os.path.abspath(__file__))}/sample_decks.json") or "", self.put)
+        if layout.many:
+            self.look_around(layout, chosen, arguments)
+        for place in chosen:
+            self.open(place, chosen)
+        for port, folders in list(layout.doubles.items())[:places.MOST - len(chosen)]:
+            self.close(port, self.double(port, folders))
+        if layout.many and not (layout.servers or layout.doubles or layout.strays):
+            self.make_example()
+        if not self.page and self.closed and not self.servers:
+            raise Refused(next(iter(self.closed.values())).problem)
 
-        # What only WARHOST reads stays here. The old lobby fields would reach nobody who wants them.
-        for_game = {name: value for name, value in environment.items() if name not in (*unraid.OLD_LOBBY_FIELDS, "WARHOST_WEBUI_KEEP", "WEB_PASSWORD")}
-        for_game["EXPOSEDIP"] = form.address
-        if "SETTINGS_DIR" in environment:
-            for_game["SETTINGS_DIR"] = form.settings
-        parts = Parts(form, arguments, environment, self.clock, self.memory, lists, place, self.put)
-        parts.url = self.page.url() if self.page else ""
-        self.game = Game(form, for_game, self.lock, lambda *said: self.put("said", said))
-        self.engine = Engine(self.clock, self.memory, self.game, parts, self.page is not None, seconds(environment.get("WARHOST_STATUS_POLL", ""), 5),
-                             Updates(self.clock, self.memory, seconds(environment.get("WARHOST_MOD_CHECK", ""), EVERY),
-                                     seconds(environment.get("WARHOST_EMPTY_FOR", ""), EMPTY_FOR), parts.follows_mods))
-        self.desk = Desk(form, self.engine, self.memory, self.clock, lists, self.page, version.running(),
-                         folder.read_text(f"{os.path.dirname(os.path.abspath(__file__))}/sample_decks.json") or "")
+    # The servers
 
-    def arrange_page(self, form, environment, home, place):
-        """The page, with its socket open, or None when there will be none."""
+    def look_around(self, layout, chosen, arguments):
+        """What the owner should know about a folder for many servers."""
+        try:
+            places.mark(self.form.settings)
+        except Refused as problem:
+            if not self.page and not chosen:
+                raise
+            self.mount_problem = str(problem)
+            say(f"warning: {problem}")
+        if layout.loose:
+            say("note: There are settings of a server right in the Settings Folder, left by an older WARHOST. They are not used. Every server has a folder of its own.")
+        for place, why in layout.strays:
+            what_to_do = {"name": "its name is not a game port. Rename that folder to the server's game port, such as 10401", "link": "it is a link",
+                          "nested": "it has servers of its own in it. Move their folders up into the Settings Folder"}[why]
+            say(f"warning: There is a server in {place} that is not used, because {what_to_do}.")
+        for one in self.left_out:
+            say(f"warning: The server on game port {one.port} in {one.folder} is not used, because one Eugen key runs {places.MOST} servers.")
+        if len(chosen) > 1 and arguments:
+            say("note: The container's arguments go to every server, so a port or a file named there is the same for all of them.")
+
+    @staticmethod
+    def double(port, folders):
+        return Refused(f"Two folders say that they are the server on game port {port}: {' and '.join(folders)}. Move the one you do not want "
+                       "out of the Settings Folder.", "double")
+
+    def open(self, place, others=(), new=False):
+        """Takes a server's folder. Returns whether that worked."""
+        first = min([one.port for one in others] or [place.port], key=lambda port: (port != self.form.port, port)) == place.port
+        try:
+            places.check(self.form.settings, place)
+            self.servers[place.port] = Server(self.shared, place, first, new)
+        except (Refused, OSError) as problem:
+            if new or not self.page and len(others) == 1:
+                # Without a page and without another server there is nothing this container could go on for.
+                raise
+            self.close(place.port, problem)
+            return False
+        self.closed.pop(place.port, None)
+        return True
+
+    def close(self, port, problem):
+        """`problem` is why WARHOST must leave this server alone for now."""
+        text = for_the_page(problem, "wait a moment") if self.page else str(problem)
+        code = problem.code if isinstance(problem, Refused) and problem.code in ("held", "double") else "folder"
+        before = self.closed.get(port)
+        if not before or before.problem != text:
+            complain(f"warning: The server on game port {port} cannot run now. {text} WARHOST looks again every {AGAIN} seconds.")
+            self.closed[port] = Closed(text, code, int(self.clock.now()))
+
+    def look_at_closed(self):
+        """Another container may have let go of a folder, or the owner has put it in order."""
+        layout = places.look(self.form.settings, self.form.port)
+        for port in list(self.closed):
+            place = next((one for one in layout.servers if one.port == port), None)
+            if place and layout.many == self.form.many:
+                if self.open(place, [*(server.place for server in self.servers.values()), place]):
+                    server = self.servers[port]
+                    with server.speaking():
+                        say("This server can run again.")
+                        server.engine.boot(always=False)
+            elif port in layout.doubles:
+                self.close(port, self.double(port, layout.doubles[port]))
+            elif layout.many and self.form.many:
+                # Its folder is gone, so the slot is free.
+                del self.closed[port]
+
+    def make_example(self):
+        """Something to look at after a new install. It never starts by itself, or WARNO's list would fill up with servers nobody plays on."""
+        if not self.form.write_config:
+            if not self.page:
+                raise Refused(OWN_FILES.format(f"{self.form.settings}/{self.form.port}/settings"))
+            return
+        if self.mount_problem:
+            return
+        try:
+            self.make(self.form.port)
+        except (Refused, OSError) as problem:
+            if not self.page:
+                raise
+            say(f"warning: The example server could not be made. {problem}")
+            return
+        if not self.page:
+            say(f"This is a new server with example settings, so it was not started. Turn the WebUI on to set it up. Without the WebUI, change "
+                f"{self.servers[self.form.port].place.settings}/variables.ini, then restart the container.")
+
+    def make(self, port):
+        place = places.new_place(self.form.settings, port)
+        places.mark(self.form.settings)
+        places.make(self.form.settings, place)
+        self.open(place, [*(server.place for server in self.servers.values()), place], new=True)
+
+    def empty_ports(self):
+        """The free slots. None in a folder that holds one server itself: there is no place for a second one."""
+        if not self.form.many:
+            return []
+        taken = {*self.servers, *self.closed}
+        others = {one.port for one in self.left_out}
+        return places.free_ports(self.form.port, {*taken, *others, self.page.port if self.page else 0}, places.MOST - len(taken))
+
+    def empty_problem(self, port, used):
+        """(why this free slot cannot be set up, its code), both empty when it can."""
+        if not self.form.write_config:
+            return OWN_FILES.format(f"{port}/settings in the Settings Folder"), "settings"
+        if self.mount_problem:
+            return self.mount_problem, "folder"
+        if port in used:
+            return advice.port_in_use(port), "port"
+        return "", ""
+
+    # The page
+
+    def arrange_page(self, environment, home, run, folders):
+        """The page, with its socket open, or None when there will be none. `folders` are the servers' own."""
+        form = self.form
         port, problem = page.port_of(form)
         if problem:
             say(problem)
@@ -194,85 +213,182 @@ class Supervisor:
         if not os.path.isfile(program):
             say("warning: The WebUI was not found in this image. Update the container. The game server will still start.")
             return None
-        if not place:
+        if not run:
             what_to_do = " Remove --user from Extra Parameters, then start the container again." if os.geteuid() else ""
             say(f"warning: WebUI did not start. {RUN} in the container is not writable.{what_to_do} The game server will still start.")
             return None
-        socket, account = f"{place}/control.sock", page.user()
+        socket, account = f"{run}/control.sock", page.user()
         try:
             self.control = Control(socket, account and account.pw_gid, {os.geteuid(), account.pw_uid if account else os.geteuid()},
-                                   lambda request: self.put("asked", request))
+                                   lambda request: self.put(None, "asked", request))
         except OSError as problem:
             say(f"warning: WebUI did not start. Its way to the game server could not be opened ({problem}). The game server will still start.")
             return None
-        return page.Page(form, port, self.clock, environment, program, socket, version.running(), self.sign_in_values(form))
+        return page.Page(form, port, self.clock, environment, program, socket, version.running(), self.sign_in_values(form, folders))
 
     @staticmethod
-    def sign_in_values(form):
+    def sign_in_values(form, folders):
         if not form.password:
             return None
-        key = form.key
-        if not key:
-            # With Write Config From Form off the key is only in the owner's own file.
-            key = ini.read(folder.read_text(f"{form.settings}/login.ini") or "")[0].get("dedicated_key", "")
-        return sign_in.derive(form.password, key or secrets.token_hex(32))
+        # With Write Config From Form off the key is only in the owner's own files.
+        keys = (ini.read(folder.read_text(f"{path}/login.ini") or "")[0].get("dedicated_key", "") for path in folders)
+        return sign_in.derive(form.password, form.key or next(filter(None, keys), "") or secrets.token_hex(32))
 
-    def put(self, kind, what):
-        """From any thread."""
-        self.events.put((kind, what))
+    def asked(self, request):
+        """Answers the page, or hands the question to the server it is about."""
+        port, command = request.server, request.command
+        if self.leaving:
+            request.answer(refusal("The container is being stopped.", "called_off"))
+        elif command == "servers":
+            request.answer(self.all_in_short())
+        elif port in self.servers:
+            self.hand_over(port, request)
+        elif port not in self.closed and port not in self.empty_ports():
+            request.answer(refusal("This WARHOST has no server on that game port.", "unknown_server"))
+        elif command == "state":
+            request.answer(self.slot(port))
+        elif command == "create" and port not in self.closed:
+            self.create(port, request)
+        else:
+            request.answer(refusal("There is no server that could do that. Set it up first.", "not_set_up"))
+
+    def create(self, port, request):
+        problem, code = self.empty_problem(port, ports.all_taken(self.form.port_table))
+        # A folder that was put there since the container started is somebody's server, and nothing to write over.
+        layout = places.look(self.form.settings, self.form.port)
+        there = next((one for one in layout.servers if one.port == port), None)
+        try:
+            if there:
+                self.open(there, [*(server.place for server in self.servers.values()), there])
+            elif port in layout.doubles:
+                self.close(port, self.double(port, layout.doubles[port]))
+            elif problem:
+                raise Refused(problem, code)
+            else:
+                self.make(port)
+        except (Refused, OSError) as problem:
+            request.answer(refusal(for_the_page(problem, "try again"), getattr(problem, "code", "folder")))
+            return
+        if port in self.servers:
+            self.hand_over(port, request)
+        else:
+            request.answer(self.slot(port))
+
+    def hand_over(self, port, request):
+        server = self.servers[port]
+        self.for_one(server, lambda: server.desk.handle(request))
+
+    def slot(self, port, used=None):
+        """The state of a slot nobody can start."""
+        if port in self.closed:
+            return desk.without_server(port, "closed", *self.closed[port], self.page, self.shared.about)
+        problem, code = self.empty_problem(port, ports.all_taken(self.form.port_table) if used is None else used)
+        return desk.without_server(port, "empty", problem, code, self.since, self.page, self.shared.about)
+
+    def all_in_short(self):
+        empty = self.empty_ports()
+        used = ports.all_taken(self.form.port_table) if empty else set()
+        states = {port: self.slot(port, used) for port in [*self.closed, *empty]}
+        for port, server in self.servers.items():
+            # Until its own picture is there. One folder with a bad moment must not take the other tiles along.
+            states[port] = desk.without_server(port, "closed", "WARHOST cannot read this server's folder right now.", "folder", self.since, self.page, self.shared.about)
+            self.for_one(server, lambda: states.update({port: server.desk.picture()}))
+        return {"ok": True, "servers": [tile.short(states[port]) for port in sorted(states)], "layout": "many" if self.form.many else "one",
+                "folder": "" if self.form.many or not self.form.unraid else places.folder_for_five(self.form.settings),
+                "left_out": [{"port": one.port, "folder": one.folder} for one in self.left_out],
+                "strays": [{"folder": place, "why": why} for place, why in self.strays],
+                "page": self.page.port if self.page else None, **self.shared.about}
+
+    # The main thread
+
+    def put(self, server, kind, what):
+        """From any thread. `server` is None for a question of the page, which says itself whom it is for."""
+        self.events.put((server, kind, what))
         self.signals.wake()
+
+    def for_one(self, server, act):
+        """Does something for one server. Whatever goes wrong there must not end a match on another one. Returns whether it went well."""
+        with server.speaking():
+            try:
+                act()
+                return True
+            except Exception as problem:
+                server.report(problem)
+                if self.leaving:
+                    # The container has to end, with this server or without it.
+                    server.engine.give_up()
+                return False
 
     def run(self):
         """Until the container has to end. Returns its exit code."""
-        engine = self.engine
         if self.page:
             self.page.tick()
-        engine.boot()
-        while engine.exit_code is None:
-            try:
-                self.turn()
-            except Exception as problem:
-                # A disk with a bad moment, or a mistake in here, must not end a match that is being played.
-                if self.leaving:
-                    raise
-                self.report(problem)
-                self.signals.sleep(1)
+        first = min(self.servers, key=lambda port: (port != self.form.port, port), default=None)
+        for port, server in self.servers.items():
+            self.for_one(server, lambda: server.engine.boot(always=port == first))
+        self.look_at = self.clock.steady() + AGAIN
+        while (code := self.exit_code()) is None:
+            self.turn()
         if self.page:
             self.page.end()
         work.let_end(1)
-        return engine.exit_code
+        return code
+
+    def exit_code(self):
+        """None as long as the container has something to do."""
+        engines = [server.engine for _, server in sorted(self.servers.items())]
+        codes = [engine.exit_code for engine in engines if engine.exit_code is not None]
+        if self.leaving:
+            return None if len(codes) < len(engines) else 1 if 1 in codes else AFTER_DOCKER_STOP
+        if self.page or not codes or any(engine.exit_code is None and engine.is_busy() for engine in engines):
+            return None
+        # Without a page nobody could start them again.
+        return next((code for code in codes if code), 0)
 
     def turn(self):
-        engine = self.engine
         if self.signals.stop and not self.leaving:
             self.leaving = True
-            engine.shut_down()
-        self.take_events()
-        engine.tick()
+            for server in self.servers.values():
+                self.for_one(server, server.engine.shut_down)
+        well = self.take_events()
+        if self.closed and not self.leaving and self.clock.steady() >= self.look_at:
+            self.look_at = self.clock.steady() + AGAIN
+            self.look_at_closed()
+        for server in list(self.servers.values()):
+            well = self.for_one(server, server.engine.tick) and well
         if self.page and not self.leaving:
             self.page.tick()
         programs.collect_orphans()
-        if engine.exit_code is None and self.events.empty():
-            self.signals.sleep(min(engine.wait(), self.page.wait() if self.page and not self.leaving else 3600))
+        if not well:
+            # What failed may fail again right away.
+            self.signals.sleep(1)
+        elif self.events.empty() and self.exit_code() is None:
+            self.signals.sleep(self.wait())
 
-    def report(self, problem):
-        """At most one line a minute, because what fails once may fail every second."""
-        now = self.clock.steady()
-        if self.reported is None or now - self.reported >= 60:
-            self.reported = now
-            complain(f"warning: WARHOST had a problem of its own and goes on: {type(problem).__name__}: {problem} ({place_of(problem)}).")
+    def wait(self):
+        """Seconds until something has to be done, when nothing else happens."""
+        due = [server.engine.wait() for server in self.servers.values()]
+        if self.page and not self.leaving:
+            due.append(self.page.wait())
+        if self.closed and not self.leaving:
+            due.append(max(0, self.look_at - self.clock.steady()))
+        return min(due, default=3600)
 
     def take_events(self):
+        well = True
         while not self.events.empty():
-            kind, what = self.events.get()
-            if kind == "asked" and self.leaving:
-                what.answer(refusal("The container is being stopped.", "called_off"))
-            elif kind == "asked":
-                self.desk.handle(what)
+            server, kind, what = self.events.get()
+            if server is None:
+                try:
+                    self.asked(what)
+                except Exception as problem:
+                    what.answer(desk.OWN_ERROR)
+                    complain(f"warning: WARHOST had a problem of its own and goes on: {type(problem).__name__}: {problem} ({place_of(problem)}).")
             elif kind == "said":
-                self.engine.server_said(*what)
+                well = self.for_one(server, lambda: server.engine.server_said(*what)) and well
             else:
-                getattr(self.engine, kind)(what)
+                well = self.for_one(server, lambda: getattr(server.engine, kind)(what)) and well
+        return well
 
 
 def main(starter, arguments):

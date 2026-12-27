@@ -1,7 +1,14 @@
 """The container log, which is all an owner sees of a start without the page."""
 import contextlib
+import contextvars
 import os
 import sys
+import threading
+
+# "[10401] " while the code works for that server, when the container has several. work.Job and output.start take it along into their threads.
+prefix = contextvars.ContextVar("prefix", default="")
+# A line and its end go out in one piece, whoever writes it.
+writing = threading.Lock()
 
 
 class Refused(Exception):
@@ -32,6 +39,21 @@ def as_refused(problem):
                    "Try again. If it stays, open a GitHub issue.")
 
 
+def for_the_page(problem, instead):
+    """The sentence of a Refused for somebody who has the page, and does not need the container for another try."""
+    return str(problem).replace("start the container again", instead)
+
+
+@contextlib.contextmanager
+def about(server):
+    """Around everything that is done for one server. `server` is its game port, or None for the only one."""
+    before = prefix.set(f"[{server}] " if server else "")
+    try:
+        yield
+    finally:
+        prefix.reset(before)
+
+
 def prepare():
     for stream in (sys.stdout, sys.stderr):
         # A server name can hold any bytes, and they reach the log unchanged.
@@ -40,9 +62,8 @@ def prepare():
 
 def say(line, stream=None):
     # A log nobody reads any more must not end a running match.
-    with contextlib.suppress(OSError):
-        # In one piece, so that another thread's line cannot come between it and its end.
-        (stream or sys.stdout).write(line + "\n")
+    with contextlib.suppress(OSError), writing:
+        (stream or sys.stdout).write(f"{prefix.get()}{line}\n")
         (stream or sys.stdout).flush()
 
 

@@ -10,7 +10,7 @@ Everything here runs on the main thread and returns at once. Slow work (asking S
 work.Job and comes back through prepared() and checked(). The clock, the game server and `parts` (files,
 ports, Steam) are given, so tests/engine_test.py runs all of this without waiting and without a server.
 """
-from warhost.log import Refused, as_refused, complain, say
+from warhost.log import Refused, as_refused, complain, for_the_page, say
 from warhost.settings import Changed
 from warhost.updates import FRESH, Empty, Updates
 
@@ -63,6 +63,8 @@ class Engine:
         self.purpose, self.answer, self.reasons = START, nobody, {}
         self.then, self.ends, self.tries, self.retry_at = REST, [], 0, None
         self.steam_was_silent, self.save_at, self.check_again = False, 0, 0
+        # Whether the owner wants it stopped once everyone has left.
+        self.stopping_when_empty = False
         # `up` from the start of the process until its end has been dealt with.
         self.up, self.port_until, self.running = False, 0, None
         self._forget_server()
@@ -90,23 +92,27 @@ class Engine:
 
     # What the owner and the container ask for. A Refused is the answer when it cannot be.
 
-    def boot(self):
-        """The container has started."""
-        if self.has_page and self.memory.wanted == "stopped":
-            self._want("stopped")
-            if self.memory.broken:
-                stays_off = "warhost.json in the settings folder could not be read, so WARHOST does not know whether this server was running. It stays off until you press Start"
-                self._turn(STOPPED, f"{stays_off}.", "settings")
-                say(f"{stays_off} on its page{self.parts.where()}.")
-            else:
-                say(f"This server is stopped, as you left it. Press Start on its page{self.parts.where()}.")
-        else:
-            # Left from a time with a page. Without one nobody could start the server again.
-            self.memory.stopping_when_empty = False
+    def boot(self, always=True):
+        """The container has started. Without a page nobody could press Start, so there `always` starts a server that has no Auto start, too."""
+        memory = self.memory
+        if memory.auto_start or not self.has_page and always and not memory.example:
             self._begin()
+        elif memory.broken:
+            stays_off = "warhost.json in the settings folder could not be read, so WARHOST does not know whether this server starts by itself. It stays off until you press Start"
+            self._turn(STOPPED, f"{stays_off}.", "settings")
+            say(f"{stays_off} on its page{self.parts.where()}.")
+        elif self.has_page:
+            what = "This is the example server" if memory.example else "Auto start is off"
+            say(f"{what}, so it stays off until you press Start on its page{self.parts.where()}.")
+        else:
+            say("Auto start is off, so this server was not started. Turn the WebUI on to change that.")
 
     def start(self):
-        self._want("running")
+        self.stopping_when_empty = False
+        if self.memory.example:
+            # Whoever starts it has made it his own.
+            self.memory.example = False
+            self.memory.save()
         if self.state in (STOPPED, FAILED):
             self.ends, self.tries = [], 0
             self._begin()
@@ -114,7 +120,7 @@ class Engine:
             self.then = BEGIN
 
     def stop(self):
-        self._want("stopped")
+        self.stopping_when_empty = False
         self._call_off("The restart was called off, because the server was stopped.")
         if self.state == STOPPING:
             self.then = REST
@@ -131,15 +137,15 @@ class Engine:
         if self.running.counts_ai:
             raise Refused(NOBODY_KNOWS.format("Stop"), "counts_ai")
         self._call_off("The restart was called off, because the server is to stop once everyone has left.")
-        self._want("stopped", when_empty=True)
+        self.stopping_when_empty = True
         self.restart_asked = False
         # What was seen before may be old: somebody can have come in since. Two new reports have to say that nobody is in.
         self.empty.forget()
         say("The dedicated server stops once everyone has left, as asked on the page.")
 
     def keep_running(self):
-        if self.memory.stopping_when_empty:
-            self._want("running")
+        if self.stopping_when_empty:
+            self.stopping_when_empty = False
             say("The dedicated server keeps running. It no longer stops once everyone has left.")
         if self.restart_asked:
             self.restart_asked = False
@@ -159,14 +165,14 @@ class Engine:
         """`answer` is called with None once the server goes down, or with a Refused when the settings would not start."""
         self.need_no_restart()
         if self.up and self.state != STOPPING:
-            # What is wanted changes once the old server goes down. A restart that is refused leaves "when everyone has left" as it was.
+            # A restart that is refused leaves "when everyone has left" as it was.
             if self.job:
                 # The settings are being looked at for a newer mod. The same look does for this.
                 self.purpose, self.answer = RESTART, answer
             else:
                 self._prepare(RESTART, answer)
             return
-        self._want("running")
+        self.stopping_when_empty = False
         if self.state == STOPPING:
             self.then = BEGIN
         elif self.state == STARTING:
@@ -184,7 +190,7 @@ class Engine:
             return
         if self.running.counts_ai:
             raise Refused(NOBODY_KNOWS.format("Restart"), "counts_ai")
-        self._want("running")
+        self.stopping_when_empty = False
         self._note()
         self.restart_asked = True
         # As with a stop: what was seen before may be old.
@@ -197,7 +203,7 @@ class Engine:
             self._note()
 
     def shut_down(self):
-        """docker stop. What the owner wants stays as it is."""
+        """docker stop."""
         self._call_off("The container stops.")
         if self.check:
             self.check.call_off()
@@ -208,9 +214,14 @@ class Engine:
         else:
             self._stop_server(LEAVE)
 
-    def _want(self, wanted, when_empty=False):
-        self.memory.wanted, self.memory.stopping_when_empty = wanted, when_empty
-        self.memory.save()
+    def is_busy(self):
+        return self.state != STOPPED
+
+    def give_up(self):
+        """Something went wrong while the container ends. It must end all the same."""
+        if self.up:
+            self.game.end(KILL_TIME)
+        self.exit_code = 1
 
     def _call_off(self, why):
         if self.job:
@@ -257,7 +268,7 @@ class Engine:
             if problem:
                 complain(f"The restart was not made, and the dedicated server goes on as it is: {problem}")
             else:
-                self._want("running")
+                self.stopping_when_empty = False
                 self._stop_server(LAUNCH)
             answer(problem)
         elif purpose == EMPTIED:
@@ -281,7 +292,8 @@ class Engine:
 
     def _refused(self, problem):
         """This start cannot be. With a page the owner can repair it there, and what passes by itself needs nobody."""
-        text, stays = str(problem), self.has_page and not problem.fatal
+        stays = self.has_page and not problem.fatal
+        text = for_the_page(problem, "press Start again") if stays else str(problem)
         if stays and problem.over:
             text += f" WARHOST looks every {AGAIN} seconds, and starts the server by itself once that is over."
         complain(text)
@@ -356,7 +368,7 @@ class Engine:
             self.game.end(spent)
             if spent > KILL_TIME and not self.stuck:
                 self.stuck = True
-                self._note("The dedicated server does not end, not even by force. Restart this container.", "ended")
+                self._note("The dedicated server does not end, not even by force. Restart the container, which stops all its servers.", "ended")
                 complain(self.problem)
                 if self.then == LEAVE or not self.has_page:
                     self.exit_code = 1
@@ -367,8 +379,8 @@ class Engine:
             self.exit_code = AFTER_DOCKER_STOP
         elif self.then == REST:
             self._turn(STOPPED)
-            reboot = "" if self.memory.unsaved else ", also after a reboot"
-            say(f"The dedicated server is stopped. It stays stopped until you press Start{reboot}.")
+            next_time = "It starts again with the container, because Auto start is on." if self.memory.auto_start else "It stays off until you press Start."
+            say(f"The dedicated server is stopped. {next_time}")
         elif self.then == BEGIN:
             say(RESTARTING)
             self._begin()
@@ -390,14 +402,14 @@ class Engine:
         said = f" It said: {fatal}." if fatal else ""
         if self.job:
             # The settings are being looked at for a restart, so that is what comes next.
-            self._want("running")
+            self.stopping_when_empty = False
             say(f"The dedicated server ended by itself {words}.")
             self._turn(STARTING)
             self.step, self.purpose, answer, self.answer = "mods", START, self.answer, nobody
             answer(None)
             return
-        if self.memory.stopping_when_empty:
-            self._want("stopped")
+        if self.stopping_when_empty:
+            self.stopping_when_empty = False
             say(f"The dedicated server ended by itself {words}. It was to stop anyway, so it stays stopped.")
             self._turn(STOPPED)
             return
@@ -456,7 +468,7 @@ class Engine:
                     say(f"{self.parts.mod_name(mod)} is now Version {version} on Steam, and this server runs {self.running.versions[mod]}. {what_next}")
 
     def restarts_when_empty(self):
-        return bool(self.state == RUNNING and not self.running.counts_ai and not self.memory.stopping_when_empty
+        return bool(self.state == RUNNING and not self.running.counts_ai and not self.stopping_when_empty
                     and (self.restart_asked or self.updates.allowed(self.running.versions)))
 
     def _restart_for_update(self, versions):
@@ -503,6 +515,8 @@ class Engine:
 
     def tick(self):
         """Does whatever is due. Called after every wait and every message."""
+        if self.exit_code is not None:
+            return
         now = self.clock.steady()
         if self.memory.unsaved and now >= self.save_at:
             self.save_at = now + AGAIN
@@ -526,10 +540,10 @@ class Engine:
             self._look()
         if self.state != RUNNING:
             return
-        if self.memory.stopping_when_empty:
+        if self.stopping_when_empty:
             # During the look before a restart somebody wants the server back, so that comes first.
             if not self.job and self.empty.sure() and self._still_empty():
-                self._want("stopped")
+                self.stopping_when_empty = False
                 say("Everyone has left, so the dedicated server stops, as asked on the page.")
                 self._stop_server(REST)
             return
@@ -545,6 +559,8 @@ class Engine:
 
     def wait(self):
         """Seconds until tick() has something to do, when nothing else happens."""
+        if self.exit_code is not None:
+            return 3600
         due = [self.save_at] if self.memory.unsaved else []
         if self.state == STOPPING:
             due.append(self.clock.steady() + 0.25)
@@ -556,6 +572,6 @@ class Engine:
             due.append(self.look_at if self.reporter else self.clock.steady() + 3600)
             if self.state == STARTING:
                 due.append(self.open_by)
-            elif self.updates.next_check is not None and not self.memory.stopping_when_empty:
+            elif self.updates.next_check is not None and not self.stopping_when_empty:
                 due.append(self.updates.next_check)
         return max(0, min(due) - self.clock.steady()) if due else 3600

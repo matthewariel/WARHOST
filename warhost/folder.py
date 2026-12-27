@@ -28,20 +28,14 @@ def lock(form):
         handle = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
     except OSError as problem:
         raise Refused(f"Could not use the settings folder {form.settings}: {problem.strerror}. Check that the Settings Folder exists and is "
-                      "writable, then start the container again.", fatal=True) from None
+                      "writable, then start the container again.", "folder", fatal=True) from None
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        mine = f"/mnt/user/appdata/warno/{form.port}/settings"
-        if not form.unraid:
-            advice = "Give every container its own settings folder."
-        elif form.next_port:
-            advice = (f"This Game Port uses {mine}. If that folder is the one in use, set Game Port to {form.next_port} and Settings Folder to "
-                      f"/mnt/user/appdata/warno/{form.next_port}/settings.")
-        else:
-            advice = f"Give this container its own folder, for example {mine}."
-        raise Refused(f"This settings folder is already used by a running container. {advice} Do not copy WARNO or Workshop files into it.",
-                      fatal=True) from None
+        os.close(handle)
+        raise Refused(f"Another container runs the server on game port {form.port} with this same settings folder. Stop that container." if form.many else
+                      "This settings folder is already used by a running container. Stop that container, or give this one a Settings Folder of its own.",
+                      "held", fatal=True) from None
     return handle
 
 
@@ -51,7 +45,7 @@ def check_writable(settings):
         remove_stage(make_stage(settings))
     except OSError as problem:
         if problem.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
-            raise Refused(NO_STAGE.format(settings), fatal=True) from None
+            raise Refused(NO_STAGE.format(settings), "folder", fatal=True) from None
 
 
 def sweep(settings):

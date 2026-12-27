@@ -1,4 +1,7 @@
-"""The Unraid form: the container's environment, checked, and in the words the rest of the code uses."""
+"""The Unraid form: the container's environment, checked, and in the words the rest of the code uses.
+
+One form is for all servers of the container. Every server works with a copy that has its own `port` and `settings`, see server.py.
+"""
 import ipaddress
 import os
 import re
@@ -32,10 +35,8 @@ class Form(NamedTuple):
     password: str = ""
     container: str = ""
     address: str = ""
-
-    @property
-    def next_port(self):
-        return self.port + 1 if self.port < LAST_GAME_PORT else None
+    # Whether the Settings Folder has a folder for each server, see places.py.
+    many: bool = False
 
 
 def is_number(text):
