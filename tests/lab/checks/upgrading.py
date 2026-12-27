@@ -183,6 +183,31 @@ def old_mount(rig):
     server.stopped_cleanly()
 
 
+@check("folder-changed-first", "The owner changes the Settings Folder before the update, so the old release makes a stray server of its own in it. After the update "
+       "the page has the owner's servers, both off, and the stray one does not run", needs_old=True)
+def folder_changed_first(rig):
+    server = rig.server(layout="one", image=rig.last_single)
+    second = server.game_port + 1
+    for port, name in ((server.game_port, "First"), (second, "Second")):
+        server.write("variables.ini", lobby("", name), port)
+    server.start().ready()
+    before = server.prints(f"{server.game_port}", f"{second}")
+    server.replace(layout="many").ready()
+    expect(server.loaded().get("ServerName") == "WARHOST - Default Server Name", f"the old release loaded {server.loaded()}")
+    server.replace(rig.image).answering()
+    overview = server.told("servers")
+    expect((overview["layout"], states(server)) == ("many", ["stopped", "stopped", "empty", "empty", "empty"]), f"the page has {overview}")
+    expect([server.told("state", port)["saved"]["serverName"] for port in (server.game_port, second)] == ["First", "Second"], "the page has other servers")
+    expect(not server.games(), f"game servers run: {server.games()}")
+    expect("There are settings of a server right in the Settings Folder" in server.log(), "the log does not mention the stray one")
+    after = server.prints(f"{server.game_port}", f"{second}")
+    changed = [path for path in before if path.endswith("variables.ini") and after.get(path) != before[path]]
+    expect(not changed, f"these were changed: {changed}")
+    server.told("start")
+    server.lobby()
+    expect(server.loaded().get("ServerName") == "First", f"Start loaded {server.loaded()}")
+
+
 @check("there-and-back", "The old release on the folder for five starts a stray server of its own and touches none of the five. Forward again they are all there, "
        "the stray files are no server, and with the old Settings Folder the old release runs the right one", limit=300, needs_old=True)
 def there_and_back(rig):
