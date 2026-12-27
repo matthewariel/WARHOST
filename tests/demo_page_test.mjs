@@ -73,7 +73,7 @@ async function clickThrough(phone) {
   await ready(page);
   ok(size + "the first page forwards to the demo", page.url().startsWith(base + "demo/"), page.url());
 
-  for (const name of ["Usual evening", "All stopped", "Busy night", "Something is wrong"]) {
+  for (const name of ["Usual evening", "All stopped", "Busy night", "New install", "Something is wrong"]) {
     await evening(page, name);
     await page.waitForTimeout(1200);
     if (pictures) await page.screenshot({ path: path.join(pictures, `${phone ? "phone" : "desktop"}-${name.toLowerCase().replaceAll(" ", "-")}.png`) });
@@ -83,25 +83,41 @@ async function clickThrough(phone) {
     const found = await page.evaluate(() => window.axe.run({ resultTypes: ["violations"] }).then(({ violations }) => violations.map(({ id, nodes }) => id + " " + nodes[0].target)));
     ok(`${size}${name}: axe-core finds nothing`, !found.length, found.join(", "));
     const seen = await words(page);
-    const expected = { "Usual evening": /In lobby.*Stopped.*Stopped.*Stopped.*Stopped/, "All stopped": /(Stopped.*){5}/, "Busy night": /In lobby.*In a match.*20 of 20.*Stopped.*(Starting|In lobby)/,
-      "Something is wrong": /Problem.*Switched off.*Problem.*Stopped.*Stopped/ }[name];
+    const expected = { "Usual evening": /In lobby.*Stopped.*Stopped.*Stopped.*Stopped/, "All stopped": /(Stopped.*){5}/, "Busy night": /In lobby.*In a match.*Saturday, everybody.*20 of 20.*Stopped.*Practice.*(Starting|In lobby)/,
+      "New install": phone ? /Stopped.*Example.*4 free slots.*Set up/ : /Stopped.*Example.*(10404).*Set up/,
+      "Something is wrong": phone ? /Problem.*Problem.*Problem.*Stopped.*1 empty slot/ : /Problem.*Another container has it.*Problem.*Stopped.*Port in use/ }[name];
     ok(`${size}${name}: the servers are as they should be`, expected.test(seen), seen);
   }
 
+  ok(size + "the server that runs is on show", /Saturday, everybody/.test(await text(page, "#srv-name")), await text(page, "#srv-name"));
+  await page.locator("#srv-10400").click();
   await page.locator("#slip-start").click();
   ok(size + "the server that ended starts again", await says(page, "#strip", "In lobby"));
-  await page.locator("#srv-11402").click();
+  await page.locator("#srv-10402").click();
   ok(size + "a server nobody can find says why", /can't reach WARNO/.test(await text(page, "#slips")));
   await page.locator("#slip-restart-e").click();
   ok(size + "and comes back after a restart", await says(page, "#strip", "Starting|Stopping") && await says(page, "#strip", "In lobby"));
-  await page.locator("#srv-11401").click();
-  ok(size + "one that is off says what to do", /switched off in Unraid/.test(await text(page, "#shut")));
-  await page.locator("#forget").click();
-  await page.locator("#srv-11401").waitFor({ state: "detached" });
-  ok(size + "and can be taken off the page", await page.locator(".tile").count() === 4);
+  await page.locator("#srv-10401").click();
+  ok(size + "one that another container has says so, and offers nothing", /Another container runs this server/.test(await text(page, "#shut")) && await page.locator("#go-big, #set-up").count() === 0);
+
+  await evening(page, "New install");
+  await page.locator(phone ? "#srv-free" : "#srv-10401").click();
+  await page.locator("#set-up").click();
+  ok(size + "Set up makes an example in an empty slot", await says(page, "#strip", "WARHOST - Default Server Name.*Stopped") && /example server/.test(await text(page, "#slips")), await text(page, "#strip"));
+  await quiet(page);
+  await page.locator("#nickname").fill("Snack bar");
+  await page.locator("#nickname").press("Enter");
+  ok(size + "it takes a nickname", await says(page, "#srv-name", "^Snack bar$") && await says(page, "#hint-nickname", "Saved"));
+  await page.locator(".tick:has(#auto-start)").click();
+  ok(size + "and starts with the container from now on", await page.locator("#auto-start").isChecked() && await says(page, "#srv-10401 .t-auto", "Auto"));
+  await page.locator("#go-big").click();
+  ok(size + "its first Start asks for a name", await page.evaluate(() => document.activeElement.id) === "r-serverName");
+  await page.locator("#r-serverName").fill("Snacks 2v2");
+  await page.locator("#dock-go").click();
+  ok(size + "with one it starts", await says(page, "#strip", "In lobby") && await page.locator("#slip-name").count() === 0);
 
   await evening(page, "Busy night");
-  await page.locator("#srv-11401").click();
+  await page.locator("#srv-10401").click();
   await page.locator('#wall [data-id="RDPort_PaddyField_2v2_CONQ"]').click();
   await page.locator("#dock-go").click();
   await quiet(page);

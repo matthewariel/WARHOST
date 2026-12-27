@@ -10,3 +10,4 @@
   .demo { gap: 0; padding-inline: 8px; } .demo > * { flex: 1; } .demo b { margin: 0; padding-left: 8px; }
   .demo a { min-height: 44px; padding: 2px 4px; }
 }
+@media (max-width: 480px) { .demo b { display: none; } }

@@ -78,9 +78,10 @@ class Demo(unittest.TestCase):
                 with self.subTest(evening=evening, server=tile["port"]):
                     self.assertEqual((status, set(state), set(tile)), (200, set(real), set(all_of_them["servers"][0])))
                     self.assertEqual((tile["port"], tile["state"]), (state["ports"]["game"], state["state"]))
-                    if tile["state"] == "closed":
-                        empty = ("saved", "running", "revision", "mods", "last_mod_check", "nickname", "auto_start", "example", "problem_code")
+                    if tile["state"] in ("closed", "empty"):
+                        empty = ("saved", "running", "revision", "mods", "last_mod_check", "nickname", "auto_start", "example")
                         self.assertEqual(({name: state[name] for name in empty}, tile["lobby"]), ({name: closed[name] for name in empty}, {}))
+                        self.assertIn(state["problem_code"], ("held",) if tile["state"] == "closed" else ("", "port"))
                         continue
                     lobby = tile["lobby"]
                     self.assertIn(lobby["map"], catalog.maps)

@@ -9,9 +9,13 @@ export const isUp = (server) => server.state === "lobby" || server.state === "ma
 export const countsAi = (server) => isUp(server) && server.running.setup === "pve";
 export const aiPlayers = (lobby) => Math.min(lobby.players, 19); // Eugen's server keeps one place of 20 free
 
+// Whether there is a server on that game port that WARHOST may do something with.
+export const isThere = (server) => !["empty", "closed"].includes(server.state);
+
 // `now` is an entry of EVENINGS, or nothing for a stopped server.
-export function newServer(number, lobby, now = { state: "stopped" }, time) {
-  const server = { port: 10400 + number, nickname: "", autoStart: now.state !== "closed" && number < 2, saved: lobby, pins: {}, revision: 1,
+export function newServer(number, lobby, now = { state: "stopped" }, time, nickname = "") {
+  const example = Boolean(now.example);
+  const server = { port: 10400 + number, nickname: isThere(now) ? nickname : "", autoStart: isThere(now) && !example && number < 2, example, saved: lobby, pins: {}, revision: 1,
     running: null, behind: 0, versions: null, players: 0, next: null, nextAt: null, visitAt: null };
   turn(server, now.state, time - (now.minutes || 0) * MINUTE);
   if (now.state === "starting") begin(server, time);
@@ -66,6 +70,7 @@ const STEPS = {
 
 function begin(server, at) {
   turn(server, "starting", at);
+  server.example = false;
   Object.assign(server, { step: "mods", running: structuredClone(server.saved), behind: 0, versions: null, players: 0 });
   plan(server, "runGame", at + (server.saved.mods.length ? 3 : 1) * SECOND);
 }

@@ -1,6 +1,6 @@
 // What WARHOST would answer. docs/ARCHITECTURE.md, "WebUI backend", has the addresses, and docs/CONTROL.md every field.
-import { NEWER } from "./evenings.js";
-import { aiPlayers, catchUp, countsAi, isUp, keepRunning, restart, restartWhenEmpty, start, stop, stopWhenEmpty } from "./server.js";
+import { EXAMPLE, NEWER } from "./evenings.js";
+import { aiPlayers, catchUp, countsAi, isThere, isUp, keepRunning, newServer, restart, restartWhenEmpty, start, stop, stopWhenEmpty } from "./server.js";
 
 const refusal = (status, code, sentence) => [status, { ok: false, error: sentence, error_code: code }];
 const seconds = (time) => Math.floor(time / 1000);
@@ -16,7 +16,7 @@ export async function answerFor(machine, address, body, pause) {
   }
   const [, port, command] = /^s\/(\d+)\/(\w+)$/.exec(address) || [], server = servers.find((one) => one.port === +port);
   if (!server) return refusal(404, "unknown_server", "WARHOST has no server on that game port.");
-  if (server.state === "closed" && command !== "state") return refusal(422, "not_set_up", "There is no server on this game port that WARHOST could do this with.");
+  if (!isThere(server) && !["state", "create"].includes(command)) return refusal(422, "not_set_up", "There is no server on this game port that WARHOST could do this with.");
   return await (COMMANDS[command] || (() => null))(server, body, time, pause, machine) || [200, stateOf(machine, server)];
 }
 
@@ -24,6 +24,11 @@ const NOBODY_KNOWS = "With computer players WARHOST cannot tell when everyone ha
 
 // Each returns a refusal, or nothing when all is well. The answer is the new state then.
 const COMMANDS = {
+  create(server, body, time, pause, { servers }) {
+    if (server.problem) return refusal(422, server.code, server.problem);
+    if (server.state === "empty") Object.assign(server, newServer(servers.indexOf(server), structuredClone(EXAMPLE), { state: "stopped", example: true }, time));
+    return null;
+  },
   about(server, { nickname = server.nickname, auto_start = server.autoStart }) {
     Object.assign(server, { nickname: nickname.trim(), autoStart: auto_start });
     return null;
@@ -57,7 +62,7 @@ const COMMANDS = {
     if (revision !== String(server.revision)) return refusal(409, "changed_elsewhere", "Somebody else has changed these settings.");
     if (!lobby.serverName.trim()) return refusal(422, "", "Server name is empty.");
     const { players, team, minPlayers, setup, other } = server.saved;
-    server.saved = { ...lobby, other: lobby.setup === setup ? other : { players, team, minPlayers } };
+    Object.assign(server, { example: false, saved: { ...lobby, other: lobby.setup === setup ? other : { players, team, minPlayers } } });
     server.revision += 1;
     return null;
   },
@@ -79,17 +84,17 @@ const container = ({ lists, version }) => ({ address: "192.168.1.50", host: "unr
   versions: { warhost: version, game: Number(lists.game.version), game_name: lists.game.update } });
 
 function stateOf(machine, server) {
-  const isThere = server.state !== "closed", up = isUp(server), ai = countsAi(server), mods = isThere ? modsOf(machine.lists, server) : [];
+  const isReal = isThere(server), up = isUp(server), ai = countsAi(server), mods = isReal ? modsOf(machine.lists, server) : [];
   const looked = Date.now() - Date.now() % (30 * 60000) - 4 * 60000;
   return {
-    ok: true, state: server.state, nickname: server.nickname, auto_start: server.autoStart, example: false,
+    ok: true, state: server.state, nickname: server.nickname, auto_start: server.autoStart, example: server.example,
     since: seconds(server.since), step: server.step, restarting: server.restarting,
     problem: server.problem, problem_code: server.code, problem_mod: "", starts_again_at: null,
     stops_when_empty: server.leaving, restarts_when_empty: up && !ai && !server.leaving && (server.waiting || mods.some((mod) => mod.pending)), restart_asked: server.waiting,
     players: ai ? aiPlayers(server.running) : server.players, players_known: up && !ai, counts_ai: ai,
     matchmaking: !up ? "unknown" : server.code === "eugen" ? "failing" : "connected",
-    running: withAi(server.running), saved: isThere ? withAi(server.saved) : null, revision: isThere ? String(server.revision) : "", unsaved_note: "",
-    mods, last_mod_check: isThere ? seconds(looked) : null, ports: { game: server.port, page: 11400 }, ...container(machine),
+    running: withAi(server.running), saved: isReal ? withAi(server.saved) : null, revision: isReal ? String(server.revision) : "", unsaved_note: "",
+    mods, last_mod_check: isReal ? seconds(looked) : null, ports: { game: server.port, page: 11400 }, ...container(machine),
   };
 }
 
