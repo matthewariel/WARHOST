@@ -70,15 +70,52 @@ export function press(server, button) {
   page.question = null;
   // The server you press is the one the strip shows, unless the open one has unsaved changes.
   if (server !== page.current && !(servers.reachable(page.current) && unsaved(page.current))) show(server);
-  if (act.key === "start") {
+  if (act.key === "create") setUp(server, button);
+  else if (act.key === "start") {
     if (unsaved(server)) {
       if (!servers.check(server)) show(server);
       saveAnd(server, "start");
+    } else if (server.now.example && !server.toldExample) {
+      nameFirst(server);
+      return;
     } else servers.start(server);
     setTimeout(render, 2550); // the button can stop the server from now on, see CALM in words.js
   } else if (act.key === "keep") servers.keepRunning(server);
-  else if (servers.isUp(server) && hasPeople(server)) ask(server, "stop", button);
-  else servers.stop(server);
+  else if (act.key === "stop") {
+    if (servers.isUp(server) && hasPeople(server)) ask(server, "stop", button);
+    else servers.stop(server);
+  }
+}
+
+// An empty slot gets the example, which stays off. Then the button is gone, or on a phone it is the one of the next slot, so the focus
+// goes to the Start of the new server. Only on a tile of its own it is that Start already.
+async function setUp(server, button) {
+  await servers.create(server);
+  const at = document.activeElement, isLeft = !at || at === document.body || at === button;
+  if (page.current === server && !servers.isEmpty(server) && isLeft && button.id !== "go-" + server.port) focusStrip();
+}
+
+// Nobody finds a server that is still called like the example. So the first Start leads to its name, and says that a second one starts it as it is.
+function nameFirst(server) {
+  server.toldExample = true;
+  goToName(server);
+  say("This is still the example. Give it a name first, or press Start again to start it as it is.");
+}
+
+export function goToName(server) {
+  if (page.current !== server) show(server);
+  page.tab = "rules";
+  page.naming = server;
+  render();
+}
+
+// After drawing. A server that was not open yet has its name field only once its settings are here.
+export function focusName() {
+  if (page.naming && page.naming !== page.current) page.naming = null;
+  if (!page.naming || !page.current.base) return;
+  page.naming = null;
+  byId("r-serverName").focus();
+  byId("r-serverName").select();
 }
 
 export function stopNow(server) {

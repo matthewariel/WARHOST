@@ -38,6 +38,11 @@ export function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
 }
 
+// A name inside a sentence. Letters that run from right to left would pull the words after them to their other side, so such a name is
+// wrapped in the two marks that keep it to itself. Where a name stands in an element of its own, <bdi> does the same.
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+export const inText = (name) => RIGHT_TO_LEFT.test(name) ? "\u2068" + name + "\u2069" : name;
+
 // Read out by a screen reader. Emptied first, so that the same words twice are read twice.
 export function say(text) {
   byId("live").textContent = "";

@@ -2,7 +2,7 @@
 import { byId, glyph, h, say } from "./dom.js";
 import { MODS, mapOf } from "./catalog.js";
 import { hush, saveAnd, undo, wantRestart } from "./actions.js";
-import { changesOf, isMoving, isResting, isRestarting, isUp, page, reachable, settleConflict, stateOf } from "./servers.js";
+import { changesOf, isClosed, isMoving, isResting, isRestarting, isUp, page, reachable, settleConflict, stateOf } from "./servers.js";
 import { betterName, differences, fitOf, isOn } from "./settings.js";
 import { focusStrip } from "./strip.js";
 
@@ -62,7 +62,8 @@ function changeParts(server, changes) {
 }
 
 export function renderSaveBar() {
-  const server = page.current, hopeless = ["away", "older", "locked"].includes(stateOf(server)), changes = hopeless ? [] : changesOf(server), dock = byId("dock");
+  // A closed server keeps its changes until WARHOST may touch it again.
+  const server = page.current, changes = isClosed(server) ? [] : changesOf(server), dock = byId("dock");
   const now = !changes.length ? "" : JSON.stringify([server.port, changes, server.conflict, server.showAll, stateOf(server), Boolean(server.doing || server.uncertain), isRestarting(server),
     server.draft.players, server.draft.map, MODS.size, server.rename, server.draft.serverName]);
   if (now === key) return;

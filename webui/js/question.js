@@ -1,5 +1,5 @@
 // The question before people are sent out. It is always in the same place, right under the strip.
-import { byId, h, people } from "./dom.js";
+import { byId, h, inText, people } from "./dom.js";
 import { endQuestion, hush, restartNow, restartWhenEmpty } from "./actions.js";
 import { changesOf, isRestarting, isUp, nameOf, page, playersIn, stateOf, stop, stopWhenEmpty } from "./servers.js";
 import { focusStrip } from "./strip.js";
@@ -7,7 +7,7 @@ import { focusStrip } from "./strip.js";
 let key = "";
 
 function wordsFor(server, kind) {
-  const inside = playersIn(server), match = stateOf(server) === "match", name = nameOf(server), verb = kind === "stop" ? "Stopping" : "Restarting";
+  const inside = playersIn(server), match = stateOf(server) === "match", name = inText(nameOf(server)), verb = kind === "stop" ? "Stopping" : "Restarting";
   const comeBack = kind === "stop" ? "" : " They can join again in about 12 seconds.";
   if (inside === null) {
     return { title: "Somebody may be in on " + name + ".", text: (server.now.counts_ai ? "WARNO counts the AI like people, so WARHOST cannot tell whether anybody is playing. " : "WARHOST does not know how many people are in. ")

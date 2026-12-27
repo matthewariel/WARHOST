@@ -2,19 +2,21 @@
 // tabs when this page cannot change a server.
 import { byId, copyText, h, joinNames, say, setText } from "./dom.js";
 import { MODS, aboutMod, fromWords, mapLine, mapOf, modName, packs, packName, ruleName, shortPack } from "./catalog.js";
-import { wantRestart } from "./actions.js";
-import { draft as draftOf, forget, isResting, isUp, nameOf, page, saved, stateOf } from "./servers.js";
+import { press, wantRestart } from "./actions.js";
+import { draft as draftOf, isClosed, isEmpty, isResting, isUp, page, publicName, saved, stateOf } from "./servers.js";
 import { betterName, hasWrongRule, isOn, setMod } from "./settings.js";
 import { drawMap, isComplete, zoneWords, zonesOf } from "./sheet.js";
 import { focusStrip, mapCaption } from "./strip.js";
-import { addressOf } from "./tiles.js";
-import { place } from "./words.js";
+import { fillButton } from "./tiles.js";
+import { mainAct } from "./words.js";
+import { buildAbout, renderAbout } from "./about.js";
 
 let sheetKey = "", memoKey = "", factKey = "", shutKey = "", render = () => {};
 const row = (term, value, more) => h("div", {}, h("dt", {}, term), h("dd", {}, value, more ? h("small", {}, more) : null));
 
 export function buildPlate(rerender, openLarge) {
   render = rerender;
+  buildAbout();
   byId("enlarge").addEventListener("click", openLarge);
   byId("zones-on").addEventListener("change", (e) => {
     page.zones = e.target.checked;
@@ -104,14 +106,13 @@ function memosFor(server, draft, map) {
   const older = olderMods(server, draft);
   if (older.length) {
     const build = Math.min(...older.map((mod) => mod.built_for)), names = older.map((mod) => MODS.has(mod.id) ? shortPack(MODS.get(mod.id)) : modName(mod.id));
-    add("older" + names + build + nameOf(server), "", h("p", {}, joinNames(names) + (older.length > 1 ? " are" : " is") + " made for an older WARNO. To join, friends switch WARNO to v" + build + " in Steam."),
-      h("button", { class: "link", type: "button", id: "copy", on: { click(e) { giveSteps(e.currentTarget, joinSteps(nameOf(server), build)); } } }, "Copy the steps for them"));
+    add("older" + names + build + publicName(server), "", h("p", {}, joinNames(names) + (older.length > 1 ? " are" : " is") + " made for an older WARNO. To join, friends switch WARNO to v" + build + " in Steam."),
+      h("button", { class: "link", type: "button", id: "copy", on: { click(e) { giveSteps(e.currentTarget, joinSteps(publicName(server), build)); } } }, "Copy the steps for them"));
   }
   if (usable && !picked && hasWrongRule(old)) {
     add("rule" + old.map, "", h("p", {}, "The settings file says " + ruleName(old.combatRule) + ", but " + map.name + " is " + map.rule + " only. The next save puts that right."));
   }
   if (server.full && server.full.unsaved_note) add("note" + server.full.unsaved_note, "calm", h("p", {}, server.full.unsaved_note));
-  if (stateOf(server) === "stopped") add("calm", "calm", h("p", {}, "It stays stopped after an update or a reboot, and costs next to nothing."));
   return memos;
 }
 
@@ -124,46 +125,51 @@ function onlineWords(server) {
 }
 
 function renderFacts(server) {
-  const versions = server.full ? server.full.versions : {}, online = onlineWords(server), now = [server.port, server.gamePort, online, versions.game, versions.warhost].join();
+  const versions = server.full ? server.full.versions : {}, online = onlineWords(server), now = [server.port, online, versions.game, versions.warhost].join();
   if (now === factKey) return;
   factKey = now;
   byId("facts").replaceChildren(
-    row("Game port", String(server.gamePort || "Not known"), "Forward TCP and UDP in your router"),
+    row("Game port", String(server.port), "Forward TCP and UDP in your router"),
     row("WARNO online", online),
     ...(versions.game ? [row("Checked for", (versions.game_name ? versions.game_name + ", " : "") + "v" + versions.game, "The WARNO update its map and mod lists fit")] : []),
     ...(versions.warhost ? [row("WARHOST", "Version " + versions.warhost)] : []));
 }
 
-// ---------- a server this page cannot change ----------
+// ---------- a slot without a server this page could change ----------
+
+// [heading, sentence, more sentences]. What PID 1 says of a problem is a sentence of its own.
+function shutWords(server) {
+  const { problem, problem_code: code } = server.now, slot = "Game port " + server.port;
+  if (["no_answer", "no_contact"].includes(stateOf(server))) return ["Nothing to show yet", "This page shows the server as soon as WARHOST answers."];
+  if (isClosed(server)) {
+    const title = { held: "Another container runs this server", double: "Two folders say they are this server" }[code] || "The folder of this server cannot be used";
+    return [title, problem, "The server comes back here by itself when that is over. Until then WARHOST leaves it alone."];
+  }
+  if (code === "port") return ["This slot cannot be used now", slot + " is in use by another container or program.", "When that one is gone, you can set the slot up here."];
+  if (code === "settings") return ["This slot waits for your own files", problem, "A restart of the container stops all its servers."];
+  if (problem) return ["This slot cannot be set up yet", problem];
+  return ["This slot is free", "Set it up, and it gets a server of its own on game port " + server.port + ".", "It begins as an example that is off. Nothing starts before you say so."];
+}
+
+const setUpButton = h("button", { class: "btn solid", type: "button", id: "set-up", on: { click(e) { press(page.current, e.currentTarget); } } });
 
 function renderShut(server) {
-  const state = stateOf(server), box = byId("shut"), container = server.container || "its container", where = place();
-  const title = (text) => h("h2", { id: "shut-title" }, text), steps = (...all) => h("ol", {}, all.map((text) => h("li", {}, h("span", {}, text))));
-  const own = h("p", { class: "shut-link" }, h("a", { class: "btn", href: addressOf(server) }, "Open its own page"));
-  const inDocker = page.host === "docker", open = inDocker ? "Open Docker on that machine." : "In Unraid, open the Docker page.";
-  const parts = {
-    away: () => [title("This server is switched off in " + where), h("p", {}, "Every server is its own app in " + where + ". While this one is off, this page cannot start or change it. The setup is safe."),
-      steps(open, inDocker ? "Start " + container + "." : "Click " + container + " and choose Start.", "Come back here. The Start button returns by itself."),
-      h("p", { class: "shut-link calm" }, "Is it gone for good? ", h("button", { class: "link", type: "button", id: "forget", on: { click() { forget(server); } } }, "Take it off this page"))],
-    older: () => [title("This server has an older WARHOST"), h("p", {}, "It runs on as always, but this page cannot talk to it. Update it once and it joins the others here."),
-      steps(open, inDocker ? "Update " + container + "." : "Click " + container + " and update it.", "Come back here."), own],
-    locked: () => [title("This server has a password of its own"), h("p", {}, "This page cannot open it with your sign-in. Give all your servers the same WebUI password, and one sign-in is good for all of them."), own],
-    no_answer: () => [title("This server does not answer"), h("p", {}, "This page shows its settings as soon as it does.")],
-    no_contact: () => [title("Nothing to show yet"), h("p", {}, "This page shows the server as soon as WARHOST answers.")],
-  }[state];
-  const shut = ["away", "older", "locked"].includes(state) || (!server.base && ["no_answer", "no_contact"].includes(state));
-  box.hidden = !shut;
+  const isSlot = isEmpty(server) || isClosed(server), shut = isSlot || (!server.base && ["no_answer", "no_contact"].includes(stateOf(server))), act = isSlot ? mainAct(server) : null;
+  byId("shut").hidden = !shut;
   byId("table").hidden = shut;
-  const now = [server.port, state, container, page.host].join();
+  if (act) fillButton(setUpButton, act);
+  const words = shut ? shutWords(server) : [], now = [...words, Boolean(act)].join();
   if (!shut || now === shutKey) return;
   shutKey = now;
-  box.replaceChildren(...parts());
+  const [title, text, more] = words;
+  byId("shut").replaceChildren(h("h2", { id: "shut-title" }, title), h("p", {}, text), ...(more ? [h("p", { class: "calm" }, more)] : []), ...(act ? [setUpButton] : []));
 }
 
 export function renderPlate() {
-  const server = page.current, draft = ["away", "older", "locked"].includes(stateOf(server)) ? server.shown || draftOf(server) : draftOf(server), map = mapOf(draft.map, draft.combatRule);
-  byId("plate").hidden = !draft.map;
+  const server = page.current, draft = draftOf(server), map = mapOf(draft.map, draft.combatRule), isSlot = isEmpty(server) || isClosed(server);
+  byId("plate").hidden = !draft.map || isSlot;
   if (draft.map) renderSheet(server, draft, map);
+  renderAbout(server);
   const memos = memosFor(server, draft, map), now = server.port + memos.map((memo) => memo.key).join("#");
   if (now !== memoKey) {
     memoKey = now;

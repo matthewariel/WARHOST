@@ -1,10 +1,11 @@
 // The slips above the maps: what is wrong, what waits for the next start, and what somebody should know.
-import { byId, glyph, h, joinNames, people } from "./dom.js";
+import { byId, glyph, h, inText, joinNames, people } from "./dom.js";
 import { mapOf, modName } from "./catalog.js";
-import { keepRunning, openServer, press, restartWhenEmpty, startWithout, stopNow, wantRestart } from "./actions.js";
+import { goToName, keepRunning, openServer, press, restartWhenEmpty, startWithout, stopNow, wantRestart } from "./actions.js";
 import { cannotGetOnline, draft, isDirty, isRestarting, isUp, nameOf, page, playersIn, servers, stateOf } from "./servers.js";
 import { differences, isOn, settingsFrom } from "./settings.js";
-import { dockerPage, momentOf, place, secondOf } from "./words.js";
+import { containerSlips } from "./container.js";
+import { containerName, dockerPage, momentOf, secondOf } from "./words.js";
 
 let key = "";
 
@@ -16,12 +17,12 @@ const details = (text) => h("details", {}, h("summary", {}, "Details"), h("p", {
 
 function contactLost() {
   return { key: "lost", bad: true, title: "This page has lost contact with WARHOST.",
-    body: () => h("p", {}, "Your game servers run on without this page. What you see may be old, and nothing can be saved until WARHOST answers. The page keeps trying by itself.") };
+    body: () => h("p", {}, "What you see may be old, and nothing can be saved until WARHOST answers. While the container is on, your game servers run on without this page. The page keeps trying by itself.") };
 }
 
 function whereToLook(server) {
-  const container = server.container || "this container";
-  return "To see more: in " + place() + (page.host === "docker" ? " look at the log of " + container + "." : " open Docker, click " + container + " and choose Logs.");
+  const lines = page.layout === "many" ? " The lines of this server begin with [" + server.port + "]." : "";
+  return (page.host === "docker" ? "To see more: look at the log of " + containerName() + "." : "To see more: in Unraid open Docker, click " + containerName() + " and choose Logs.") + lines;
 }
 
 // The mod that WARHOST could not look up, by its name.
@@ -63,7 +64,7 @@ function cannotBeFound(server) {
   return { key: "eugen", bad: true, title: "This server can't reach WARNO's online service, so nobody can find it.",
     body: () => list(
       "Check that this machine has internet.",
-      "Check the Eugen login and key in " + (page.host === "docker" ? "the container's settings" : "WARHOST's form in Unraid") + ". One key is good for five servers.",
+      "Check the Eugen login and key in " + (page.host === "docker" ? "the container's settings" : "WARHOST's form in Unraid") + ". One key is good for five servers. A change there restarts the container, and that stops all its servers.",
       "If both are fine, the service itself may be down. The game's maker, Eugen, runs it. The server keeps trying by itself."),
     acts: () => [restartButton(server, "slip-restart-e", true)] };
 }
@@ -74,9 +75,16 @@ function folderTrouble(server) {
   return { key: "folder" + problem, bad: true, title: "Something is wrong with this server's settings folder.", body: () => h("p", {}, problem) };
 }
 
-function silent(server) {
-  return { key: "silent", bad: true, title: "The WARHOST of this server does not answer.",
-    body: () => h("p", {}, "Its game server may well be running. If this stays for more than a minute, restart " + (server.container || "its container") + " " + dockerPage() + ".") };
+// One for the whole page, because the same part of WARHOST runs all servers.
+function silent() {
+  return { key: "silent", bad: true, title: "WARHOST does not answer.",
+    body: () => h("p", {}, "The part of it that runs the game servers is silent. They may well be running. If this stays for more than a minute, restart " + containerName() + " " + dockerPage() + ". That stops all its servers.") };
+}
+
+function example(server) {
+  const again = server.toldExample ? " To start it as it is, press Start again." : "";
+  return { key: "example" + again, title: "This is an example server.", body: () => h("p", {}, "It is off, and nobody can see it yet. Give it a name, pick a map, then press Save and start." + again),
+    acts: () => [button("slip-name", "Name it", false, () => goToName(server))] };
 }
 
 // One notice for everything that waits for a restart.
@@ -103,7 +111,7 @@ function waitingFor(server) {
 // What a command on another server's tile led to, while the open one stays open because of its unsaved changes.
 function saidElsewhere(server) {
   const { title, text } = server.told;
-  return { key: "elsewhere" + server.port + title + text, bad: !/were saved/.test(title), title: nameOf(server) + ": " + title, body: () => h("p", {}, text),
+  return { key: "elsewhere" + server.port + title + text, bad: !/were saved/.test(title), title: inText(nameOf(server)) + ": " + title, body: () => h("p", {}, text),
     acts: () => [button("slip-close-" + server.port, "Close", false, () => { server.told = null; renderNotices(); }), button("slip-open-" + server.port, "Open it", true, () => openServer(server))] };
 }
 
@@ -111,7 +119,7 @@ export function renderNotices() {
   const server = page.current, slips = [], state = stateOf(server);
   if (page.lost) slips.push(contactLost());
   else if (page.updated) slips.push({ key: "updated", title: "WARHOST was updated.", body: () => h("p", {}, "Load the page again to get the new one. Unsaved changes stay."), acts: () => [button("slip-reload", "Load again", false, () => location.reload())] });
-  if (state === "no_answer") slips.push(silent(server));
+  if (state === "no_answer") slips.push(silent());
   if (server.told) {
     const told = server.told;
     slips.push({ key: "told" + told.title + told.text, bad: !/were saved/.test(told.title), title: told.title, body: () => [h("p", {}, told.text), told.details ? details(told.details) : null],
@@ -123,7 +131,15 @@ export function renderNotices() {
   if (cannotGetOnline(server)) slips.push(cannotBeFound(server));
   const waiting = waitingFor(server);
   if (waiting) slips.push(waiting);
+  if (state === "stopped" && server.now.example) slips.push(example(server));
   slips.push(...servers.filter((other) => other !== server && other.told).map(saidElsewhere));
+  if (!page.lost && state !== "no_answer") { // what WARHOST found in its folder says nothing new while it is silent
+    slips.push(...containerSlips((id, title, close) => Object.assign(button(id, "Close", false, () => {
+      close();
+      renderNotices();
+      byId("srv-name").focus({ preventScroll: true });
+    }), { ariaLabel: "Close: " + title })));
+  }
 
   const now = server.port + slips.map((slip) => slip.key + Boolean(slip.acts)).join("#");
   if (now === key) return;

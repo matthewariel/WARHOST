@@ -3,7 +3,7 @@
 import { byId, calmMotion, h, phone, say } from "./dom.js";
 import { file, get } from "./api.js";
 import { mapLine, mapOf, onGround, readCatalog, readSheets } from "./catalog.js";
-import { endQuestion, onChange, openServer, press, stopNow, unhush, wantRestart } from "./actions.js";
+import { endQuestion, focusName, onChange, openServer, press, stopNow, unhush, wantRestart } from "./actions.js";
 import { buildAddress, readAddress, trackLayers, writeAddress } from "./address.js";
 import { buildAppearance, closePanel, isPanelOpen } from "./appearance.js";
 import { buildLarge, openLarge } from "./large.js";
@@ -13,11 +13,11 @@ import { buildPlate, redrawPlate, renderPlate } from "./plate.js";
 import { renderQuestion } from "./question.js";
 import { buildRules, renderRules } from "./rules.js";
 import { buildSaveBar, renderSaveBar } from "./savebar.js";
-import { begin, changesOf, keepDrafts, lookAt, nameOf, onNews, page, saved, servers, signOut } from "./servers.js";
+import { aboutOf, begin, changesOf, isClosed, isEmpty, isUp, keepDrafts, lookAt, nameOf, onNews, page, saved, servers, setUp, signOut } from "./servers.js";
 import { pickMap } from "./settings.js";
 import { buildGate, rememberHost, showGate } from "./signin.js";
 import { buildStrip, renderStrip } from "./strip.js";
-import { buildTiles, renderTiles } from "./tiles.js";
+import { buildTiles, renderTiles, tileOf } from "./tiles.js";
 import { buildWall, heldStill, renderWall, showPack } from "./wall.js";
 import { wordsOf } from "./words.js";
 
@@ -36,8 +36,8 @@ function render() {
     return;
   }
   if (!page.current) {
-    // The page belongs to one server, so that one is on show unless the address names another.
-    page.current = servers.find((server) => server.self) || servers[0];
+    // Unless the address names one, a server that runs is on show, or the first that is set up.
+    page.current = servers.find(isUp) || setUp().find((server) => !isClosed(server)) || setUp()[0] || servers[0];
     readAddress();
     lookAt(page.current);
   }
@@ -53,6 +53,7 @@ function render() {
   }
   byId("room").hidden = false;
   holdStill(draw);
+  focusName();
   announce();
   hangWall();
   trackLayers();
@@ -64,7 +65,7 @@ function render() {
 function draw() {
   byId("signout").hidden = !page.password;
   document.body.classList.toggle("waking", page.waking);
-  document.body.classList.toggle("unread", !page.current.base); // its settings are still on their way
+  document.body.classList.toggle("unread", !page.current.base && !isEmpty(page.current) && !isClosed(page.current)); // its settings are still on their way
   renderTiles();
   renderStrip();
   renderNotices();
@@ -108,13 +109,16 @@ function renderTabs() {
   }
 }
 
-// A screen reader hears when a server goes from one state to the next. Minutes and seats alone are not news.
+// A screen reader hears when a server goes from one state to the next. Minutes and seats alone are not news, and neither is that all
+// of them are silent or back: the notice says that once.
 const heard = new Map();
 function announce() {
   for (const server of servers) {
-    const { word, long } = wordsOf(server), now = word + (word === "In a match" ? "" : long), before = heard.get(server.port);
+    const { word, long } = wordsOf(server), now = word + (word === "In a match" ? "" : long), before = heard.get(server.port), whose = server === page.current ? "" : nameOf(server) + ": ";
     heard.set(server.port, now);
-    if (before && before !== now && !/^(Asking|No contact)/.test(before)) say((server === page.current ? "" : nameOf(server) + ": ") + word + (long ? ". " + long : "") + ".");
+    if (before && before !== now && !/^(Asking|No contact|No answer)/.test(before) && (word !== "No answer" || !whose)) say(whose + word + (long ? ". " + long : "") + ".");
+    if (server.justSaved) say(whose + (server.justSaved === "nickname" ? "Nickname saved." : "Auto start is " + (aboutOf(server).auto_start ? "on." : "off.")));
+    server.justSaved = "";
   }
 }
 
@@ -195,7 +199,7 @@ function build() {
   byId("signout").addEventListener("click", signOut);
   byId("all-five").addEventListener("click", () => {
     scrollTo({ top: 0, behavior: calmMotion.matches ? "instant" : "smooth" });
-    byId("srv-" + page.current.port).focus({ preventScroll: true });
+    tileOf(page.current).focus({ preventScroll: true });
   });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !page.question || byId("large").open) return;

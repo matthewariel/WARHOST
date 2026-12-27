@@ -1,10 +1,10 @@
 // The bar that never leaves the screen: the open server, how it is, and one large Start or Stop.
 import { byId, calmMotion, glyph, h, setText } from "./dom.js";
 import { mapOf } from "./catalog.js";
-import { facing, isDirty, isResting, isRestarting, isUp, nameOf, page, playersIn, stateOf } from "./servers.js";
+import { facing, isClosed, isDirty, isEmpty, isResting, isRestarting, isUp, nameOf, page, playersIn, stateOf } from "./servers.js";
 import { nameSaysMap, sizeWords } from "./settings.js";
 import { fillButton } from "./tiles.js";
-import { STEP_WORDS, dockerPage, mainAct, stepOf, stillIn, wordsOf } from "./words.js";
+import { STEP_WORDS, mainAct, stepOf, stillIn, wordsOf } from "./words.js";
 
 let key = "", acts = {};
 const bigButton = h("button", { class: "big", id: "go-big", type: "button", on: { click() { acts.press(page.current, bigButton); } } });
@@ -50,6 +50,7 @@ function seats(server, settings, map) {
     return [h("small", {}, "About 10 seconds"), h("ol", { class: "rise", "aria-label": "Start steps" }, STEP_WORDS.map((text, i) =>
       h("li", { class: i < step ? "done" : i === step ? "cur" : "", "aria-current": i === step ? "step" : null }, h("span", { class: "sr" }, text))))];
   }
+  if (isEmpty(server) || isClosed(server)) return [h("small", {}, "Game port"), h("strong", {}, String(server.port))];
   return [h("small", {}, "Set up for"), h("strong", {}, [map.size, sizeWords(settings)].filter(Boolean).join(", "))];
 }
 
@@ -63,18 +64,18 @@ function sideActs(server) {
 
 export function renderStrip() {
   const server = page.current, words = wordsOf(server), act = mainAct(server), settings = facing(server), map = mapOf(settings.map, settings.combatRule);
-  const inside = playersIn(server), state = stateOf(server), draining = Boolean(server.now.stops_when_empty) && isUp(server), name = settings.serverName || nameOf(server);
+  const inside = playersIn(server), state = stateOf(server), draining = Boolean(server.now.stops_when_empty) && isUp(server), name = nameOf(server, settings);
   document.title = (isUp(server) && inside !== null ? inside + "/" + settings.players + " " : words.word + ", ") + name + ", WARHOST";
-  const now = JSON.stringify([server.port, name, map.id, settings.players, settings.setup, words, act, inside, server.now.players, Boolean(server.doing || server.uncertain), isRestarting(server), server.now.starts_again_at, page.host]);
+  const now = JSON.stringify([server.port, name, map.id, settings.players, settings.setup, words, act, inside, server.now.players, Boolean(server.doing || server.uncertain), isRestarting(server), server.now.starts_again_at]);
   if (now === key) return;
   key = now;
-  setText(byId("srv-name"), name);
+  byId("srv-name").replaceChildren(h("bdi", {}, name));
 
   const stateBox = byId("srv-state"), sub = byId("srv-state-sub"), cell = stateBox.parentElement;
   stateBox.className = "state " + (words.look === "live" ? "is-up" : words.look === "bad" ? "is-down" : "");
   stateBox.replaceChildren(glyph(words.glyph), h("span", { class: "word" }, words.word));
   cell.classList.toggle("drain", draining);
-  byId("to-slips").hidden = words.look !== "bad";
+  byId("to-slips").hidden = words.look !== "bad" || isClosed(server); // what is wrong with a closed one stands right below
   sub.classList.toggle("bare", !words.long && !words.seats);
   sub.replaceChildren(
     ...(words.seats ? [h("span", { class: "only-s" }, draining ? "" : words.seats + (state === "match" ? ", " : ""))] : []),
@@ -99,9 +100,8 @@ export function renderStrip() {
   if (hadFocus) focusStrip();
 }
 
-// Where to go when no button here can help.
+// What to expect when no button here can help.
 function wayOut(state) {
-  const text = { away: "Start it " + dockerPage() + ".", older: "Update it " + dockerPage() + ".", locked: "Sign in on its own page.",
-    no_answer: "Nothing can be started or stopped until it answers.", no_contact: "Nothing works here until WARHOST answers." }[state];
+  const text = { closed: "WARHOST looks again every 30 seconds.", no_answer: "Nothing can be started or stopped until it answers.", no_contact: "Nothing works here until WARHOST answers." }[state];
   return text ? h("p", { class: "away-word" }, text) : null;
 }
