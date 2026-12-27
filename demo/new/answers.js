@@ -10,14 +10,13 @@ export async function answerFor(machine, address, body, pause) {
   const time = Date.now(), { servers } = machine;
   for (const server of servers) catchUp(server, time);
   if (address === "hello") return [200, { warhost: machine.version, port: 11400, password: false }];
-  if (address === "servers") return [200, { ok: true, servers: servers.map((server) => tileOf(machine, server)) }];
-  if (address === "forget") {
-    machine.servers = servers.filter((server) => server.port !== body.port);
-    return [200, { ok: true }];
+  if (address === "servers") {
+    return [200, { ok: true, servers: servers.map((server) => tileOf(machine, server)), layout: "many", folder: "", left_out: [], strays: [], others: [],
+      page: 11400, ...container(machine) }];
   }
   const [, port, command] = /^s\/(\d+)\/(\w+)$/.exec(address) || [], server = servers.find((one) => one.port === +port);
-  if (!server) return refusal(404, "not_found", "Not found.");
-  if (server.state === "away") return refusal(503, "away", "That server's container is off. Start it, then try again.");
+  if (!server) return refusal(404, "unknown_server", "WARHOST has no server on that game port.");
+  if (server.state === "closed" && command !== "state") return refusal(422, "not_set_up", "There is no server on this game port that WARHOST could do this with.");
   return await (COMMANDS[command] || (() => null))(server, body, time, pause, machine) || [200, stateOf(machine, server)];
 }
 
@@ -25,6 +24,10 @@ const NOBODY_KNOWS = "With computer players WARHOST cannot tell when everyone ha
 
 // Each returns a refusal, or nothing when all is well. The answer is the new state then.
 const COMMANDS = {
+  about(server, { nickname = server.nickname, auto_start = server.autoStart }) {
+    Object.assign(server, { nickname: nickname.trim(), autoStart: auto_start });
+    return null;
+  },
   start: (server, body, time) => { start(server, time); },
   keep_running: (server, body, time) => { keepRunning(server, time); },
   stop(server, { when }, time) {
@@ -71,18 +74,22 @@ const COMMANDS = {
 
 const withAi = (lobby) => lobby && { ...lobby, ai: aiPlayers(lobby) };
 
-function stateOf({ lists, version }, server) {
-  const up = isUp(server), ai = countsAi(server), mods = modsOf(lists, server), looked = Date.now() - Date.now() % (30 * 60000) - 4 * 60000;
+// What is the same for every server.
+const container = ({ lists, version }) => ({ address: "192.168.1.50", host: "unraid", container: "WARHOST",
+  versions: { warhost: version, game: Number(lists.game.version), game_name: lists.game.update } });
+
+function stateOf(machine, server) {
+  const isThere = server.state !== "closed", up = isUp(server), ai = countsAi(server), mods = isThere ? modsOf(machine.lists, server) : [];
+  const looked = Date.now() - Date.now() % (30 * 60000) - 4 * 60000;
   return {
-    ok: true, state: server.state, since: seconds(server.since), step: server.step, restarting: server.restarting,
+    ok: true, state: server.state, nickname: server.nickname, auto_start: server.autoStart, example: false,
+    since: seconds(server.since), step: server.step, restarting: server.restarting,
     problem: server.problem, problem_code: server.code, problem_mod: "", starts_again_at: null,
     stops_when_empty: server.leaving, restarts_when_empty: up && !ai && !server.leaving && (server.waiting || mods.some((mod) => mod.pending)), restart_asked: server.waiting,
     players: ai ? aiPlayers(server.running) : server.players, players_known: up && !ai, counts_ai: ai,
     matchmaking: !up ? "unknown" : server.code === "eugen" ? "failing" : "connected",
-    running: withAi(server.running), saved: withAi(server.saved), revision: String(server.revision), unsaved_note: "",
-    mods, last_mod_check: seconds(looked),
-    versions: { warhost: version, game: Number(lists.game.version), game_name: lists.game.update },
-    ports: { game: server.port - 1000, page: server.port }, address: "192.168.1.50", host: "unraid", container: server.container,
+    running: withAi(server.running), saved: isThere ? withAi(server.saved) : null, revision: isThere ? String(server.revision) : "", unsaved_note: "",
+    mods, last_mod_check: isThere ? seconds(looked) : null, ports: { game: server.port, page: 11400 }, ...container(machine),
   };
 }
 
@@ -105,11 +112,10 @@ function modsOf(lists, server) {
 
 // ---------- the short form ----------
 
-const ON_A_TILE = ["state", "since", "step", "restarting", "problem", "problem_code", "starts_again_at", "players", "players_known", "counts_ai", "stops_when_empty", "restarts_when_empty"];
+const ON_A_TILE = ["state", "nickname", "auto_start", "example", "since", "step", "restarting", "problem", "problem_code", "starts_again_at",
+  "players", "players_known", "counts_ai", "stops_when_empty", "restarts_when_empty"];
 
 function tileOf(machine, server) {
-  const tile = { port: server.port, self: server.port === 11400, game_port: server.port - 1000, container: server.container };
-  if (server.state === "away") return { ...tile, state: "away", lobby: server.saved };
   const state = stateOf(machine, server);
-  return { ...tile, ...Object.fromEntries(ON_A_TILE.map((name) => [name, state[name]])), lobby: state.running || state.saved };
+  return { port: server.port, ...Object.fromEntries(ON_A_TILE.map((name) => [name, state[name]])), lobby: state.running || state.saved || {} };
 }

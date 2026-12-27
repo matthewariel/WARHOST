@@ -2,7 +2,9 @@
 """The page's backend against a stand-in for PID 1. Runs offline on this machine, without a container.
 
     python3 tests/page_backend_test.py             all tests, about a minute
-    python3 tests/page_backend_test.py --measure   five servers with an open page each: speed, memory, start-up time
+    python3 tests/page_backend_test.py --measure   five servers and five open pages: speed, memory, start-up time
+
+Some of them put the page's side against the real warhost/control.py.
 """
 import contextlib
 import gzip
@@ -29,8 +31,8 @@ from unittest import mock
 from fake_engine import KEY, REPO, Engine, start_page
 
 from warhost import control as pid_1_control
-from warhost import memory, sign_in
-from webui import answers, auth, control, files, handler, log, neighbours, server
+from warhost import sign_in
+from webui import answers, auth, control, files, handler, log, others, server
 
 SAFE = {"X-WARHOST-Request": "1", "Content-Type": "application/json"}
 PASSWORD = "Größe 12"
@@ -102,24 +104,31 @@ def raw_call(port, data, finish=False):
 
 
 class Case(unittest.TestCase):
+    """`first` is the port of the page, and the ports after it are where other containers could be. `game` is the first game port."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory(prefix="warhost-page-")
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
         self.first = free_block()
+        self.game = self.first - 1000
 
-    def engine(self, number=0, state="lobby", **more):
-        engine = Engine(self.folder / f"{number}.sock", number, state, page_port=self.first + number, **more)
+    def at(self, number, name="state"):
+        """An address of one of the five servers."""
+        return f"/api/s/{self.game + number}/{name}"
+
+    def engine(self, *states, container=0, **more):
+        engine = Engine(self.folder / f"{container}.sock", *states, page_port=self.first + container, **more)
         self.addCleanup(engine.close)
         return engine
 
-    def page(self, number=0, password="", wait=True, **more):
-        """The page of one server as its own process, the way PID 1 starts it."""
-        page = start_page(self.first + number, self.folder / f"{number}.sock", password,
+    def page(self, password="", container=0, wait=True, **more):
+        """The page of one container as its own process, the way PID 1 starts it."""
+        page = start_page(self.first + container, self.folder / f"{container}.sock", password,
                           WARHOST_PAGE_PORTS=f"{self.first}-{self.first + 9}", **more)
         self.addCleanup(self.end, page)
         if wait:
-            wait_until(lambda: self.is_up(self.first + number))
+            wait_until(lambda: self.is_up(self.first + container))
         return page
 
     @staticmethod
@@ -137,36 +146,33 @@ class Case(unittest.TestCase):
             socket.create_connection(("127.0.0.1", port), 1).close()
             return True
 
-    def inside(self, password="", number=0):
-        """The page inside this process, so that its limits and clocks can be changed."""
-        port = self.first + number
-        environment = {"WARHOST_VERSION": "1.30", "WARHOST_CONTROL": str(self.folder / f"{number}.sock"),
-                       "WARHOST_PAGE_PORTS": f"{self.first}-{self.first + 9}"}
+    def inside(self, password=""):
+        """The page inside this process, so that its limits and clocks can be changed. It looks for other containers only when it is told to."""
+        environment = {"WARHOST_VERSION": "1.30", "WARHOST_CONTROL": str(self.folder / "0.sock"), "WARHOST_PAGE_PORTS": f"{self.first}-{self.first + 9}"}
         if password:
             (self.folder / "sign-in").write_bytes(sign_in.derive(password, KEY))
             environment["WARHOST_SIGN_IN_FD"] = str(os.open(self.folder / "sign-in", os.O_RDONLY))
-        page = handler.Server(port)
-        page.site = server.build(environment, port)
+        page = handler.Server(self.first)
+        page.site = server.build(environment, self.first)
         page.server_activate()
-        page.site.neighbours.scanned.set()
         threading.Thread(target=page.serve_forever, args=(0.05,), daemon=True).start()
         self.addCleanup(page.server_close)
         self.addCleanup(page.shutdown)
         return page
 
-    def sign_in(self, number=0, password=PASSWORD):
-        reply = call(self.first + number, "/api/sign-in", {"password": password})
+    def sign_in(self, password=PASSWORD):
+        reply = call(self.first, "/api/sign-in", {"password": password})
         self.assertEqual(reply.status, 200, reply.raw)
         return reply.cookie
 
-    def tiles(self, cookie="", number=0):
-        reply = call(self.first + number, "/api/servers", cookie=cookie)
+    def all(self, cookie="", container=0):
+        """The answer behind the tiles."""
+        reply = call(self.first + container, "/api/servers", cookie=cookie)
         self.assertEqual(reply.status, 200, reply.raw)
-        return {tile["port"] - self.first: tile for tile in reply.data["servers"]}
+        return reply.data
 
-    def wait_for_tile(self, number, state, cookie="", seconds=20):
-        wait_until(lambda: self.tiles(cookie).get(number, {}).get("state") == state, seconds)
-        return self.tiles(cookie)[number]
+    def states(self, cookie=""):
+        return [tile["state"] for tile in self.all(cookie)["servers"]]
 
     def refused(self, reply, status, code):
         self.assertEqual((reply.status, reply.data["ok"], reply.data["error_code"]), (status, False, code), reply.raw)
@@ -174,46 +180,42 @@ class Case(unittest.TestCase):
 
 
 class SigningIn(Case):
-    def test_one_sign_in_is_good_for_two_servers_and_after_a_restart(self):
-        self.engine(0), self.engine(1, "stopped")
-        first, _ = self.page(0, PASSWORD), self.page(1, PASSWORD)
+    def test_one_sign_in_is_good_for_all_servers_and_after_a_restart_and_for_a_second_container(self):
+        self.engine("lobby", "stopped"), self.engine("match", container=1)
+        first, _ = self.page(PASSWORD), self.page(PASSWORD, container=1)
         self.refused(call(self.first, "/api/servers"), 401, "sign_in")
         cookie = self.sign_in()
-        self.assertEqual(call(self.first + 1, f"/api/s/{self.first + 1}/state", cookie=cookie).data["state"], "stopped")
-        self.assertEqual(self.wait_for_tile(1, "stopped", cookie)["lobby"]["map"], "RDPort_JungleLaw_2v2_CONQ")
+        self.assertEqual([call(self.first, self.at(number), cookie=cookie).data["state"] for number in range(3)], ["lobby", "stopped", "empty"])
+        self.assertEqual(self.all(cookie, container=1)["servers"][0]["state"], "match")
         self.end(first)
-        self.page(0, PASSWORD)
-        self.assertEqual(self.tiles(cookie)[0]["state"], "lobby")
+        self.page(PASSWORD)
+        self.assertEqual(self.states(cookie)[0], "lobby")
 
     def test_a_changed_password_ends_every_sign_in(self):
-        _, engine = self.engine(0), self.engine(1)
-        self.page(0, PASSWORD)
-        second = self.page(1, PASSWORD)
+        engine = self.engine()
+        first = self.page(PASSWORD)
         cookie = self.sign_in()
-        self.wait_for_tile(1, "lobby", cookie)
-        self.end(second)
-        self.page(1, "another one")
-        self.refused(call(self.first + 1, f"/api/s/{self.first + 1}/state", cookie=cookie), 401, "sign_in")
+        self.assertEqual(self.states(cookie)[0], "lobby")
+        self.end(first)
+        self.page("another one")
         engine.asked.clear()
-        self.refused(call(self.first, f"/api/s/{self.first + 1}/stop", {"when": "now"}, cookie), 403, "locked")
-        tile = self.wait_for_tile(1, "locked", cookie)
-        self.assertEqual(tile["lobby"]["serverName"], "Quick 2v2 | Jungle Law")
+        self.refused(call(self.first, self.at(0), cookie=cookie), 401, "sign_in")
+        self.refused(call(self.first, self.at(0, "stop"), {"when": "now"}, cookie), 401, "sign_in")
         self.assertEqual(engine.asked, [])
 
     def test_every_address_but_two_needs_the_sign_in(self):
         engine = self.engine()
-        self.page(0, PASSWORD)
+        self.page(PASSWORD)
         self.assertEqual(call(self.first, "/api/hello").data, {"warhost": "1.30", "port": self.first, "password": True})
-        own = f"/api/s/{self.first}/"
-        for path in ("/api/servers", own + "state"):
+        for path in ("/api/servers", self.at(0), self.at(4), "/api/s/65000/state"):
             self.refused(call(self.first, path), 401, "sign_in")
-        for path in ("/api/sign-out", "/api/forget", *(own + name for name in control.COMMANDS)):
+        for path in ("/api/sign-out", *(self.at(0, name) for name in control.COMMANDS)):
             self.refused(call(self.first, path, {}), 401, "sign_in")
         self.assertEqual(engine.asked, [])
 
     def test_signing_out_and_the_cookie_itself(self):
         self.engine()
-        self.page(0, PASSWORD)
+        self.page(PASSWORD)
         reply = call(self.first, "/api/sign-in", {"password": PASSWORD})
         self.assertRegex(reply.headers["Set-Cookie"], r"^warhost=\d+\.[0-9a-f]{64}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict$")
         reply = call(self.first, "/api/sign-out", {}, reply.cookie)
@@ -247,7 +249,7 @@ class SigningIn(Case):
 
     def test_wrong_and_odd_passwords(self):
         self.engine()
-        self.page(0, PASSWORD)
+        self.page(PASSWORD)
         for password in ("", "wrong"):
             self.refused(call(self.first, "/api/sign-in", {"password": password}), 401, "wrong_password")
         door = auth.Auth(sign_in.derive(PASSWORD, KEY), sleep=lambda _: None)
@@ -289,7 +291,7 @@ class SigningIn(Case):
         self.engine()
         self.page()
         self.assertFalse(call(self.first, "/api/hello").data["password"])
-        self.assertEqual(self.tiles()[0]["state"], "lobby")
+        self.assertEqual(self.states()[0], "lobby")
         reply = call(self.first, "/api/sign-in", {"password": "any"})
         self.assertEqual((reply.status, reply.cookie), (200, ""))
 
@@ -345,10 +347,10 @@ class WhoMayAsk(Case):
         self.assertEqual(reply.status, 403)
         self.assertIn(b"Set a WebUI password to use this address.", reply.raw)
         self.assertNotIn(b"example.com", reply.raw)
-        for path in ("/api/hello", "/api/servers", f"/api/s/{self.first}/state"):
+        for path in ("/api/hello", "/api/servers", self.at(0)):
             self.refused(call(self.first, path, Host="warno.example.com"), 403, "needs_password")
         foreign = {"Host": "warno.example.com", "Origin": "http://warno.example.com"}
-        self.refused(call(self.first, f"/api/s/{self.first}/stop", {"when": "now"}, **foreign), 403, "needs_password")
+        self.refused(call(self.first, self.at(0, "stop"), {"when": "now"}, **foreign), 403, "needs_password")
         self.assertEqual(call(self.first, "/", Host=None).status, 403)
         self.assertEqual(engine.asked, [])
         self.assertEqual(call(self.first, "/", Host="tower:11400").status, 200)
@@ -363,7 +365,7 @@ class WhoMayAsk(Case):
     def test_a_change_must_come_from_this_page(self):
         engine = self.engine()
         self.inside()
-        stop, body = f"/api/s/{self.first}/stop", {"when": "now"}
+        stop, body = self.at(0, "stop"), {"when": "now"}
         own = f"http://127.0.0.1:{self.first}"
         for wrong in ({"X-WARHOST-Request": None}, {"X-WARHOST-Request": "2"}, {"Origin": None}, {"Origin": ""}, {"Origin": "null"},
                       {"Origin": "http://127.0.0.1"}, {"Origin": "http://127.0.0.1:1"}, {"Origin": "http://evil.example"}, {"Origin": own + "/"},
@@ -373,24 +375,36 @@ class WhoMayAsk(Case):
             self.refused(call(self.first, stop, body, Content_Type=kind), 415, "unreadable")
         self.assertEqual(engine.asked, [])
         self.assertEqual(call(self.first, stop, body, Content_Type="application/json; charset=utf-8").status, 200)
-        self.assertEqual(engine.asked, [{"when": "now", "command": "stop"}])
+        self.assertEqual(engine.asked, [{"when": "now", "server": self.game, "command": "stop"}])
 
     def test_wrong_methods_and_addresses(self):
         engine = self.engine()
         self.inside()
-        own = f"/api/s/{self.first}"
+        own = f"/api/s/{self.game}"
         self.refused(call(self.first, own + "/stop"), 405, "wrong_method")
         self.refused(call(self.first, own + "/state", {}), 405, "wrong_method")
         self.refused(call(self.first, "/", {}), 405, "wrong_method")
-        for path in ("/api", "/api/", "/api/s/", own, own + "/", own + "/state/", own + "/explode", own + "/State", "/api/s/0/state", "/api/s/0" + str(self.first) + "/state",
-                     "/api/s/%D9%A3/state", "/api/lobby", "/index.html", "/server.py", "/../server.py", "/fonts/", "/fonts/../server.py",
+        for path in ("/api", "/api/", "/api/s/", own, own + "/", own + "/state/", own + "/explode", own + "/servers", own + "/State", "/api/s/0/state",
+                     f"/api/s/0{self.game}/state", f"/api/s/{self.game}0/state", f"/api/s/-{self.game}/state",
+                     "/api/s/%D9%A3/state", "/api/lobby", "/api/forget", "/index.html", "/server.py", "/../server.py", "/fonts/", "/fonts/../server.py",
                      "/%2e%2e/server.py", "http://x/"):
             self.assertEqual(call(self.first, path).status, 404, path)
-        self.refused(call(self.first, "/api/s/65000/state"), 404, "unknown")
-        self.refused(call(self.first, "/api/s/65000/start", {}), 404, "unknown")
+        self.assertEqual(call(self.first, "/api/forget", {"port": self.first}).status, 404)
         for method in ("PUT", "DELETE", "OPTIONS", "TRACE", "CONNECT"):
             self.assertEqual(call(self.first, own + "/state", method=method).status, 501, method)
         self.assertEqual(engine.asked, [])
+
+    def test_a_port_without_a_server(self):
+        """PID 1 knows which ones there are. The page's own port is the one its address had before 1.30."""
+        engine = self.engine()
+        self.inside()
+        ports = {self.game + 5, self.first, 1, 65535, 99999}
+        for port in ports:
+            for path, body in ((f"/api/s/{port}/state", None), (f"/api/s/{port}/start", {})):
+                self.refused(call(self.first, path, body), 404, "unknown_server")
+        self.assertEqual({message["server"] for message in engine.asked}, ports)
+        engine.layout = "one"
+        self.assertEqual([call(self.first, self.at(number)).status for number in range(3)], [200, 404, 404])
 
 
 class Bodies(Case):
@@ -398,7 +412,7 @@ class Bodies(Case):
         super().setUp()
         self.asked = self.engine().asked
         self.inside()
-        self.path = f"/api/s/{self.first}/save"
+        self.path = self.at(0, "save")
         self.head = (f"POST {self.path} HTTP/1.1\r\nHost: 127.0.0.1:{self.first}\r\nOrigin: http://127.0.0.1:{self.first}\r\n"
                      "X-WARHOST-Request: 1\r\nContent-Type: application/json\r\n")
 
@@ -445,7 +459,7 @@ class Connections(Case):
         connection = http.client.HTTPConnection("127.0.0.1", self.first, timeout=10)
         self.addCleanup(connection.close)
         ports = set()
-        for path in ("/", "/api/hello", "/api/servers", "/nothing", f"/api/s/{self.first}/state") * 3:
+        for path in ("/", "/api/hello", "/api/servers", "/nothing", self.at(0)) * 3:
             connection.request("GET", path)
             connection.getresponse().read()
             ports.add(connection.sock.getsockname()[1])
@@ -488,7 +502,7 @@ class Connections(Case):
         def visitor():
             for _ in range(20):
                 try:
-                    if call(self.first, f"/api/s/{self.first}/state").status != 200:
+                    if call(self.first, self.at(0)).status != 200:
                         failed.append("status")
                 except OSError as problem:
                     failed.append(repr(problem))
@@ -533,7 +547,7 @@ class Files(Case):
         self.engine()
         self.inside()
         for reply in (call(self.first, "/"), call(self.first, "/no"), call(self.first, "/api/hello"), call(self.first, "/", Host="example.com"),
-                      call(self.first, "/", method="PUT"), call(self.first, "/api/forget", b"")):
+                      call(self.first, "/", method="PUT"), call(self.first, "/api/sign-out", b"")):
             self.assertEqual(reply.headers["Content-Security-Policy"], answers.POLICY)
             self.assertEqual(reply.headers["X-Content-Type-Options"], "nosniff")
             self.assertEqual(reply.headers["Referrer-Policy"], "no-referrer")
@@ -544,68 +558,172 @@ class TheEngine(Case):
     def test_every_command_and_only_its_fields(self):
         engine = self.engine()
         self.inside()
-        own = f"/api/s/{self.first}/"
-        state = call(self.first, own + "state").data
+        state = call(self.first, self.at(0)).data
         self.assertEqual((state["state"], state["players"]), ("lobby", 0))
         lobby = {"serverName": "Neuer Name ü ☃ 😀"}
-        saved = call(self.first, own + "save", {"lobby": lobby, "revision": state["revision"], "command": "stop", "path": "/etc"})
+        more = {"command": "stop", "server": self.game + 1, "path": "/etc"}
+        saved = call(self.first, self.at(0, "save"), {"lobby": lobby, "revision": state["revision"], **more})
         self.assertEqual(saved.data["saved"]["serverName"], lobby["serverName"])
-        self.assertEqual(engine.asked[-1], {"lobby": lobby, "revision": state["revision"], "command": "save"})
-        self.refused(call(self.first, own + "save", {"lobby": lobby, "revision": state["revision"]}), 409, "changed_elsewhere")
-        reply = call(self.first, own + "save", {"lobby": {"serverName": ""}, "revision": saved.data["revision"]})
+        self.assertEqual(engine.asked[-1], {"lobby": lobby, "revision": state["revision"], "server": self.game, "command": "save"})
+        self.refused(call(self.first, self.at(0, "save"), {"lobby": lobby, "revision": state["revision"]}), 409, "changed_elsewhere")
+        reply = call(self.first, self.at(0, "save"), {"lobby": {"serverName": ""}, "revision": saved.data["revision"]})
         self.assertEqual((reply.status, reply.data["error"]), (422, "Server name is empty."))
-        engine.players = 2
-        self.assertTrue(call(self.first, own + "stop", {"when": "empty"}).data["stops_when_empty"])
-        self.assertFalse(call(self.first, own + "keep_running", {}).data["stops_when_empty"])
-        self.assertTrue(call(self.first, own + "restart", {"when": "empty"}).data["restart_asked"])
-        self.assertFalse(call(self.first, own + "keep_running", {}).data["restart_asked"])
-        self.assertEqual({mod["latest"] is None for mod in call(self.first, own + "check_mods", {}).data["mods"]}, {False})
-        self.assertEqual(call(self.first, own + "mod", {"id": "3811913066", "mode": "pin", "version": 26}).data["mods"][0]["mode"], "pin")
-        self.assertEqual(call(self.first, own + "stop", {"when": "now"}).data["state"], "stopping")
-        wait_until(lambda: call(self.first, own + "state").data["state"] == "stopped")
-        self.assertEqual(call(self.first, own + "start", {}).data["state"], "starting")
-        wait_until(lambda: call(self.first, own + "state").data["state"] == "lobby")
-        self.assertEqual(call(self.first, own + "restart", {}).data["state"], "starting")
+        engine.servers[0].players = 2
+        self.assertTrue(call(self.first, self.at(0, "stop"), {"when": "empty"}).data["stops_when_empty"])
+        self.assertFalse(call(self.first, self.at(0, "keep_running"), {}).data["stops_when_empty"])
+        self.assertTrue(call(self.first, self.at(0, "restart"), {"when": "empty"}).data["restart_asked"])
+        self.assertFalse(call(self.first, self.at(0, "keep_running"), {}).data["restart_asked"])
+        self.assertEqual({mod["latest"] is None for mod in call(self.first, self.at(0, "check_mods"), {}).data["mods"]}, {False})
+        self.assertEqual(call(self.first, self.at(0, "mod"), {"id": "3811913066", "mode": "pin", "version": 26}).data["mods"][0]["mode"], "pin")
+        self.assertEqual(call(self.first, self.at(0, "stop"), {"when": "now"}).data["state"], "stopping")
+        wait_until(lambda: call(self.first, self.at(0)).data["state"] == "stopped")
+        self.assertEqual(call(self.first, self.at(0, "start"), {}).data["state"], "starting")
+        wait_until(lambda: call(self.first, self.at(0)).data["state"] == "lobby")
+        self.assertEqual(call(self.first, self.at(0, "restart"), {}).data["state"], "starting")
+        self.assertEqual({message["server"] for message in engine.asked}, {self.game})
+
+    def test_nickname_and_auto_start_leave_the_server_alone(self):
+        engine = self.engine("match", "lobby")
+        self.inside()
+        before = call(self.first, self.at(1)).data
+        after = call(self.first, self.at(1, "about"), {"nickname": " Größe 😀 ", "auto_start": False, "revision": "x"}).data
+        self.assertEqual(engine.asked[-1], {"nickname": " Größe 😀 ", "auto_start": False, "server": self.game + 1, "command": "about"})
+        self.assertEqual({name for name in before if before[name] != after[name]}, {"nickname", "auto_start"})
+        self.assertEqual((after["nickname"], after["auto_start"]), ("Größe 😀", False))
+        self.assertTrue(call(self.first, self.at(1, "about"), {"auto_start": True}).data["auto_start"])
+        self.assertEqual([(tile["nickname"], tile["auto_start"]) for tile in self.all()["servers"][:2]], [("", True), ("Größe 😀", True)])
+        for bad in ({"nickname": "x" * 41}, {"nickname": "a\u202eb"}, {"nickname": "a\nb"}, {"nickname": 5}, {"auto_start": "yes"}, {"auto_start": 1}, {}):
+            self.assertEqual(call(self.first, self.at(1, "about"), bad).status, 422, bad)
+        self.assertEqual(call(self.first, self.at(1)).data["nickname"], "Größe 😀")
+        self.refused(call(self.first, self.at(1, "about"), {"nickname": "\ud800"}), 400, "unreadable")
+
+    def test_setting_up_an_empty_slot(self):
+        engine = self.engine("lobby", "held")
+        self.inside()
+        empty = call(self.first, self.at(3))
+        self.assertEqual((empty.status, empty.data["state"], empty.data["saved"], empty.data["running"], empty.data["mods"]), (200, "empty", None, None, []))
+        for command, body in (("start", {}), ("stop", {"when": "now"}), ("about", {"nickname": "x"}), ("save", {"lobby": {}, "revision": ""})):
+            self.refused(call(self.first, self.at(3, command), body), 422, "not_set_up")
+        self.refused(call(self.first, self.at(1, "create"), {}), 422, "not_set_up")
+        made = call(self.first, self.at(3, "create"), {}).data
+        self.assertEqual((made["state"], made["example"], made["auto_start"], made["saved"]["map"]), ("stopped", True, False, "_2x2_Hesse_2vs2_CONQ"))
+        self.assertEqual(self.states(), ["lobby", "closed", "empty", "stopped", "empty"])
+        saved = call(self.first, self.at(3, "save"), {"lobby": {"serverName": "Mine"}, "revision": made["revision"]}).data
+        self.assertEqual((saved["example"], saved["saved"]["serverName"]), (False, "Mine"))
+        self.assertEqual(call(self.first, self.at(3, "create"), {}).data["saved"], saved["saved"], "it must not begin anew")
+        engine.servers[2].be("taken")
+        self.refused(call(self.first, self.at(2, "create"), {}), 422, "port")
+        self.assertEqual(self.all()["servers"][2]["problem_code"], "port")
 
     def test_slow_broken_and_missing(self):
-        engine = self.engine()
+        engine = self.engine("lobby", "stopped", "empty", "held")
         self.inside()
-        own = f"/api/s/{self.first}/state"
         engine.mood = "slow"
-        self.assertEqual(call(self.first, own).status, 200)
-        with mock.patch.dict(control.SECONDS, state=0.5):
+        self.assertEqual(call(self.first, self.at(0)).status, 200)
+        engine.mood = "good"
+        good = self.all()
+        self.assertEqual([tile["state"] for tile in good["servers"]], ["lobby", "stopped", "empty", "closed", "empty"])
+        last = {**good, "servers": [tile if tile["state"] in ("empty", "closed") else {**tile, "state": "no_answer"} for tile in good["servers"]]}
+        with mock.patch.dict(control.SECONDS, state=0.5, servers=0.5, about=0.5):
             engine.mood = "silent"
-            self.refused(call(self.first, own), 504, "silent")
+            silent = call(self.first, self.at(0))
+            self.refused(silent, 504, "silent")
+            self.assertNotIn("change", silent.data["error"])
+            changed = call(self.first, self.at(0, "about"), {"auto_start": False})
+            self.refused(changed, 504, "silent")
+            self.assertIn("the change may still happen", changed.data["error"])
+            self.assertEqual(self.all(), last)
         for mood in ("cut", "nonsense", "other", "huge"):
             engine.mood = mood
-            self.refused(call(self.first, own), 502, "nonsense")
+            self.refused(call(self.first, self.at(0)), 502, "nonsense")
+            self.assertEqual(self.all(), last, mood)
         engine.mood = "refuse"
-        self.assertEqual(call(self.first, own).data["error"], "The disk is full.")
-        self.assertEqual(self.tiles()[0]["state"], "no_answer")
+        self.assertEqual(call(self.first, self.at(0)).data["error"], "The disk is full.")
+        self.assertEqual(self.all(), last)
         engine.close()
-        self.refused(call(self.first, own), 503, "no_engine")
-        self.assertEqual(self.tiles()[0]["state"], "no_answer")
+        gone = call(self.first, self.at(0))
+        self.refused(gone, 503, "no_engine")
+        self.assertIn("stops all its servers", gone.data["error"])
+        self.assertEqual(self.all(), last)
         self.assertEqual(call(self.first, "/").status, 200)
-        self.engine(state="stopped")
-        self.assertEqual(self.tiles()[0]["state"], "stopped")
+        self.engine("stopped")
+        self.assertEqual(self.states(), ["stopped", *["empty"] * 4], "news must take the place of what was kept")
 
-    def test_a_silent_engine_does_not_hold_up_the_other_tiles(self):
+    def test_without_a_first_answer_there_is_no_list(self):
+        """An empty list would look as if all servers were gone."""
+        self.page()
+        self.refused(call(self.first, "/api/servers"), 503, "no_engine")
+        engine = self.engine()
+        for mood in ("silent", "cut", "nonsense", "other", "huge"):
+            engine.mood = mood
+            reply = call(self.first, "/api/servers")
+            self.refused(reply, 503, "silent" if mood == "silent" else "nonsense")
+        engine.mood = "refuse"
+        self.assertEqual((call(self.first, "/api/servers").status, call(self.first, "/api/servers").data["error"]), (503, "The disk is full."))
+        engine.mood = "good"
+        self.assertEqual(self.states()[0], "lobby")
+
+    def test_a_silent_engine_does_not_look_like_a_page_that_is_gone(self):
         """After six seconds without an answer the browser takes the whole page for gone."""
-        self.engine().mood = "silent"
-        self.engine(1)
-        self.page(0)
-        self.page(1)
-        self.wait_for_tile(1, "lobby")
+        engine = self.engine("lobby", "empty")
+        self.page()
+        self.all()
+        engine.mood = "silent"
         begin = time.monotonic()
-        self.assertEqual({number: tile["state"] for number, tile in self.tiles().items()}, {0: "no_answer", 1: "lobby"})
+        self.assertEqual(self.states(), ["no_answer", *["empty"] * 4])
         self.assertLess(time.monotonic() - begin, 4)
+
+    def test_a_list_of_servers_that_cannot_be_right(self):
+        engine = self.engine("lobby", "stopped")
+        self.inside()
+        good = engine.all()
+        one, two = good["servers"][:2]
+        for wrong in ({"servers": []}, {"servers": {}}, {"servers": None}, {"servers": [1]}, {"servers": [one] * 2}, {"servers": [*good["servers"], {**one, "port": 1}]},
+                      {"servers": [{**one, "port": str(self.game)}, two]}, {"servers": [{**one, "port": True}]}, {"servers": [{**one, "state": "dancing"}]},
+                      {"servers": [{**one, "state": ["lobby"]}]}, {"servers": [{**one, "lobby": None}]}, {"layout": "two"}, {"layout": None}, {"left_out": None},
+                      {"left_out": [5]}, {"strays": [{"folder": 5}]}, {"strays": "x"}, {"ok": 1}):
+            engine.more = wrong
+            self.refused(call(self.first, "/api/servers"), 503, "nonsense")
+        engine.more = {"left_out": [{"port": 1, "folder": "1/settings"}], "strays": [{"folder": "x", "why": "link"}], "layout": "one", "others": "not PID 1's to say"}
+        self.assertEqual(self.all(), {**good, **engine.more, "others": []})
+
+    def test_five_restarts_at_the_same_time_do_not_hold_up_the_tiles(self):
+        """Each can take minutes, while new mods are looked up."""
+        engine = self.engine(*["lobby"] * 5)
+        self.page()
+        for one in engine.servers:
+            one.mood = "looking"
+        answers = [None] * 5
+
+        def restart(number):
+            answer = call(self.first, self.at(number, "restart"), {}).data
+            answers[number] = answer.get("state") or answer["error_code"]
+        crowd = [threading.Thread(target=restart, args=(number,)) for number in range(5)]
+        for one in crowd:
+            one.start()
+        wait_until(lambda: [tile["restarting"] for tile in self.all()["servers"]] == [True] * 5)
+        took = []
+        for _ in range(20):
+            begin = time.monotonic()
+            self.assertEqual(self.states(), ["lobby"] * 5)
+            self.assertEqual(call(self.first, self.at(2)).data["restarting"], True)
+            took.append(time.monotonic() - begin)
+        self.assertLess(statistics.median(took), 0.5)
+        self.assertEqual(call(self.first, self.at(4, "stop"), {"when": "now"}).data["state"], "stopping", "another server's restart must not hold up a stop")
+        self.assertEqual(answers, [None] * 5)
+        for one in engine.servers:
+            one.mood = "good"
+        for one in crowd:
+            one.join()
+        self.assertEqual(answers, [*["starting"] * 4, "called_off"])
 
     def test_the_log_stays_short_and_keeps_secrets(self):
         self.engine().mood = "nonsense"
-        page = self.page(0, PASSWORD)
+        page = self.page(PASSWORD)
         cookie = self.sign_in()
         for _ in range(30):
-            call(self.first, f"/api/s/{self.first}/state", cookie=cookie)
+            call(self.first, self.at(0), cookie=cookie)
+            call(self.first, "/api/servers", cookie=cookie)
             call(self.first, "/secret-address")
         raw_call(self.first, b"\x00\r\n\r\n", finish=True)
         said = self.end(page)
@@ -619,11 +737,53 @@ class TheEngine(Case):
         leaving = pid_1_control.refusal("The container is being stopped.", "called_off")
         pid_1_control.Control(path, None, {os.getuid()}, lambda request: request.answer(leaving))
         with mock.patch.object(log, "say", lines.append), mock.patch.object(log, "_last", {}):
-            for servers in (None, []):
-                with self.assertRaises(control.Trouble) as refused:
-                    control.Control(path).neighbours(servers)
-                self.assertEqual((str(refused.exception), refused.exception.code), ("The container is being stopped.", "called_off"))
+            with self.assertRaises(control.Trouble) as refused:
+                control.Control(path).servers()
+            self.assertEqual((str(refused.exception), refused.exception.code), ("The container is being stopped.", "called_off"))
+            self.assertEqual(control.Control(path).ask("state", self.game), leaving)
         self.assertEqual(lines, [])
+
+    def test_pid_1_knows_every_command_with_its_fields(self):
+        """The two lists are kept by hand, on both sides of the socket."""
+        self.assertEqual({name: set(fields) for name, fields in control.COMMANDS.items()},
+                         {name: set(fields) - {"server"} for name, fields in pid_1_control.COMMANDS.items() if name not in ("servers", "state")})
+
+    def test_no_more_questions_at_once_than_pid_1_takes(self):
+        self.assertLess(control.MOST_AT_ONCE, pid_1_control.MOST_VISITORS)
+        self.assertGreater(control.SECONDS["restart"], pid_1_control.ANSWER_TIME)
+
+    def test_a_question_waits_for_its_turn(self):
+        self.engine().mood = "slow"
+        with mock.patch.object(control, "MOST_AT_ONCE", 1):
+            asker = control.Control(str(self.folder / "0.sock"))
+        begin = time.monotonic()
+        two = [threading.Thread(target=asker.ask, args=("state", self.game)) for _ in range(2)]
+        [one.start() for one in two], [one.join() for one in two]
+        self.assertGreater(time.monotonic() - begin, 2.9)
+
+    def test_a_crowd_of_questions_that_hang_leaves_the_tiles_an_answer(self):
+        """More at once than the page may ask. The tiles find no turn, say so in time, and come back."""
+        engine = self.engine(*["lobby"] * 5)
+        self.inside()
+        self.all()
+        for one in engine.servers:
+            one.mood = "looking"
+        crowd = [threading.Thread(target=call, args=(self.first, self.at(number % 5, "restart"), {})) for number in range(control.MOST_AT_ONCE + 5)]
+        for one in crowd:
+            one.start()
+
+        def restarts():
+            return sum(message["command"] == "restart" for message in list(engine.asked))
+        wait_until(lambda: restarts() == control.MOST_AT_ONCE)
+        begin = time.monotonic()
+        self.assertEqual(self.states(), ["no_answer"] * 5)
+        self.assertLess(time.monotonic() - begin, 4)
+        self.assertEqual(restarts(), control.MOST_AT_ONCE)
+        for one in engine.servers:
+            one.mood = "good"
+        for one in crowd:
+            one.join()
+        self.assertNotIn("no_answer", self.states())
 
     def test_one_line_per_kind_and_minute(self):
         now, lines = [0], []
@@ -654,7 +814,7 @@ class InTheImage(Case):
         self.addCleanup(self.end, page)
         wait_until(lambda: self.is_up(80))
         cookie = call(80, "/api/sign-in", {"password": PASSWORD}, Host="tower", Origin="http://tower").cookie
-        self.assertEqual(call(80, "/api/s/80/state", cookie=cookie).data["state"], "lobby")
+        self.assertEqual(call(80, self.at(0), cookie=cookie).data["state"], "lobby")
         rights = dict(line.split(":\t", 1) for line in pathlib.Path(f"/proc/{page.pid}/status").read_text().splitlines())
         self.assertEqual((set(rights["Uid"].split()), set(rights["Gid"].split()), rights["Groups"].strip()), ({str(user.pw_uid)}, {str(user.pw_gid)}, ""))
         self.assertEqual((int(rights["CapEff"], 16), int(rights["CapPrm"], 16)), (0, 0))
@@ -670,12 +830,11 @@ class InTheImage(Case):
 
 
 class Program(http.server.BaseHTTPRequestHandler):
-    """Some other program on a port where a neighbour could be."""
-    answers = {}
+    """Some program on a port where another container's page could be."""
 
     def do_GET(self):
-        self.server.seen.append((self.path, dict(self.headers)))
-        status, body = self.server.answers.get(self.path, (404, b'{"error": "Not found."}'))
+        self.server.seen.append((self.command, self.path, dict(self.headers)))
+        status, body = self.server.answer
         if callable(body):
             body = body()
         self.send_response(status)
@@ -690,172 +849,188 @@ class Program(http.server.BaseHTTPRequestHandler):
 
 
 class Others(Case):
-    def program(self, number, answers=(), name="other"):
+    def program(self, number, status=404, body=b"Not found.", name="other"):
         kind = type("Named", (Program,), {"server_version": name})
         program = http.server.ThreadingHTTPServer(("127.0.0.1", self.first + number), kind)
-        program.answers, program.seen, program.daemon_threads = dict(answers), [], True
+        program.answer, program.seen, program.daemon_threads = (status, body), [], True
         threading.Thread(target=program.serve_forever, args=(0.05,), daemon=True).start()
         self.addCleanup(program.server_close)
         self.addCleanup(program.shutdown)
         return program
 
-    def says_hello(self, number, password=False):
-        return {"/api/hello": (200, json.dumps({"warhost": "1.30", "port": self.first + number, "password": password}).encode())}
+    def says_hello(self, number, version="1.30"):
+        return json.dumps({"warhost": version, "port": self.first + number, "password": True}).encode()
+
+    def look(self, page):
+        page.site.others.look()
+        return self.all()["others"]
 
     def test_none(self):
         self.engine()
+        self.assertEqual(self.look(self.inside()), [])
+
+    def test_two_containers_see_each_other_and_no_more_than_that(self):
+        ours, theirs = self.engine("lobby"), self.engine("match", container=1)
+        self.page(PASSWORD, container=1)
         self.page()
-        self.assertEqual(list(self.tiles()), [0])
+        wait_until(lambda: self.all()["others"])
+        found = self.all()
+        self.assertEqual(found["others"], [{"page_port": self.first + 1, "older": False}])
+        self.assertEqual([tile["port"] for tile in found["servers"]], [self.game + number for number in range(5)])
+        self.assertEqual(theirs.asked, [])
+        # The game ports of the other one begin one higher here, and its fifth is none of ours.
+        self.refused(call(self.first, self.at(5, "stop"), {"when": "now"}), 404, "unknown_server")
+        self.assertEqual((theirs.asked, ours.asked[-1]["server"]), ([], self.game + 5))
 
-    def test_five_servers_and_a_sixth(self):
-        engines = [self.engine(number, "lobby" if number == 0 else "stopped") for number in range(6)]
-        for number in range(6):
-            self.page(number, PASSWORD, wait=False)
-        for number in range(6):
-            wait_until(lambda: self.is_up(self.first + number))
-        cookie = self.sign_in(4)
-        wait_until(lambda: [tile["state"] for tile in self.tiles(cookie).values()] == ["lobby"] + ["stopped"] * 4, 20)
-        tiles = self.tiles(cookie)
-        self.assertEqual([number for number, tile in tiles.items() if tile["self"]], [0])
-        self.assertEqual(tiles[2]["lobby"]["players"], 20)
-        self.assertEqual(tiles[2]["game_port"], self.first + 2 - 1000)
-        started = call(self.first, f"/api/s/{self.first + 2}/start", {}, cookie)
-        self.assertEqual((started.status, started.data["state"]), (200, "starting"))
-        self.assertIn(self.tiles(cookie)[2]["state"], ("starting", "lobby"), "the tile must follow at once")
-        self.assertEqual([entry["command"] for entry in engines[1].asked if entry["command"] != "state"], [])
-        full = call(self.first, f"/api/s/{self.first + 2}/state", cookie=cookie).data
-        self.assertEqual(full["ports"]["page"], self.first + 2)
-        self.refused(call(self.first, f"/api/s/{self.first + 2}/save", {"lobby": {}, "revision": "old"}, cookie), 409, "changed_elsewhere")
-        # The other one checks for itself, and hands nothing on a second time.
-        self.refused(call(self.first + 2, f"/api/s/{self.first + 1}/state", cookie=cookie, X_WARHOST_Passed_On="1"), 404, "unknown")
-
-    def test_one_that_goes_away_is_remembered_and_can_be_forgotten(self):
-        engine, _ = self.engine(0), self.engine(1)
-        first, second = self.page(0), self.page(1)
-        self.wait_for_tile(1, "lobby")
-        self.end(second)
-        self.assertEqual(self.tiles()[1]["state"], "lobby", "a page that is only started again is not worth a word")
-        self.refused(call(self.first, f"/api/s/{self.first + 1}/start", {}), 503, "away")
-        tile = self.wait_for_tile(1, "away", seconds=25)
-        self.assertEqual((tile["lobby"]["serverName"], tile["game_port"]), ("Quick 2v2 | Jungle Law", self.first + 1 - 1000))
-        self.assertNotIn("players", tile)
-        self.end(first)
-        self.page(0)
-        self.assertEqual(self.wait_for_tile(1, "away")["lobby"]["map"], "RDPort_JungleLaw_2v2_CONQ")
-        self.refused(call(self.first, "/api/forget", {"port": "x"}), 400, "unreadable")
-        self.refused(call(self.first, "/api/forget", {"port": self.first}), 404, "unknown")
-        self.assertEqual(call(self.first, "/api/forget", {"port": self.first + 1}).status, 200)
-        self.assertEqual(list(self.tiles()), [0])
-        self.assertEqual(engine.neighbours, [])
-        self.page(1)
-        self.wait_for_tile(1, "lobby", seconds=20)
-
-    def test_an_older_warhost(self):
+    def test_an_older_one(self):
         self.engine()
-        self.program(1, name="WARHOST")
-        page = self.inside()
-        page.site.neighbours.scan([])
-        self.assertEqual(self.tiles()[1]["state"], "older")
-        self.refused(call(self.first, f"/api/s/{self.first + 1}/state"), 409, "older")
+        self.program(3, name="WARHOST"), self.program(4, 401, name="WARHOST"), self.program(5, name="nginx")
+        self.assertEqual(self.look(self.inside()), [{"page_port": self.first + number, "older": True} for number in (3, 4)])
 
-    def test_slow(self):
+    def test_one_that_goes_away(self):
+        self.engine()
+        program, page = self.program(1, 200, self.says_hello(1)), self.inside()
+        self.assertEqual(len(self.look(page)), 1)
+        program.answer = (200, b"something else")
+        self.assertEqual(self.look(page), [])
+
+    def test_nobody_waits_for_a_slow_one(self):
         self.engine()
         gate = threading.Event()
         self.addCleanup(gate.set)
-        self.program(1, {**self.says_hello(1), f"/api/s/{self.first + 1}/state": (200, lambda: gate.wait(20) and b"{}")})
+        slow = self.program(1, 200, lambda: gate.wait(20) and b"{}")
+        self.program(2, 200, self.says_hello(2))
         page = self.inside()
-        threading.Thread(target=page.site.neighbours.scan, args=([],), daemon=True).start()
-        wait_until(lambda: page.site.neighbours.known)
-        begin = time.monotonic()
-        self.assertEqual(self.tiles()[1]["state"], "asking")
-        self.assertEqual(self.tiles()[0]["state"], "lobby")
-        self.assertLess(time.monotonic() - begin, 3, "one slow server must not hold up the page")
-        with mock.patch.dict(control.SECONDS, state=-1):
-            self.refused(call(self.first, f"/api/s/{self.first + 1}/state"), 504, "no_answer")
-        self.wait_for_tile(1, "no_answer")
+        looking = threading.Thread(target=page.site.others.look)
+        looking.start()
+        wait_until(lambda: slow.seen)
+        for _ in range(5):
+            begin = time.monotonic()
+            self.assertEqual(self.all()["others"], [])
+            self.assertLess(time.monotonic() - begin, 1)
+        looking.join(6)
+        self.assertEqual(self.all()["others"], [{"page_port": self.first + 2, "older": False}], "one slow program must not hide the next")
+
+    def test_a_program_that_sends_byte_by_byte(self):
+        self.engine()
+        page = self.inside()
+        with socket.socket() as slow:
+            slow.bind(("127.0.0.1", self.first + 1))
+            slow.listen()
+
+            def drip():
+                with contextlib.suppress(OSError):
+                    visitor, _ = slow.accept()
+                    with visitor:
+                        for byte in b"HTTP/1.1 200 OK\r\nX-Slow: " + b"y" * 400:
+                            visitor.sendall(bytes([byte]))
+                            time.sleep(0.05)
+            threading.Thread(target=drip, daemon=True).start()
+            begin = time.monotonic()
+            self.assertEqual(self.look(page), [])
+            self.assertLess(time.monotonic() - begin, others.SECONDS + 1.5)
 
     def test_nonsense(self):
         self.engine()
-        state = f"/api/s/{self.first + 1}/state"
-        good = json.dumps(self.engine(1).snapshot()).encode()
-        program = self.program(1, {**self.says_hello(1), state: (200, good)})
-        for number, hello in enumerate((b"<html>", b"[]", b"[" * 100000, b'{"warhost": "1.30"}', b'{"warhost": 1, "port": %d, "password": true}' % (self.first + 4),
-                                        b'{"warhost": "1.30", "port": 1, "password": true}'), 2):
-            self.program(number, {"/api/hello": (200, hello)})
-        page = self.inside()
-        page.site.neighbours.scan([])
-        self.assertEqual({number: tile["state"] for number, tile in self.tiles().items()}, {0: "lobby", 1: "lobby"}, "other programs are not servers")
-        with mock.patch.object(neighbours, "PATIENCE", -1):
-            for status, body in ((200, b"<html>"), (200, b"[]"), (200, b'{"ok": true, "state": 5}'), (500, b""), (200, b"x" * neighbours.LIMIT * 2), (200, b"[" * 100000)):
-                program.answers[state] = (status, body)
-                self.refused(call(self.first, state), 502, "nonsense")
-                page.site.neighbours.refresh([], 0, 5)
-                self.assertEqual(self.tiles()[1]["state"], "no_answer")
-        odd = {"ok": True, "state": "lobby", "running": [], "saved": {"serverName": {"a": 1}, "map": "x" * 9999, "players": 4, "mods": [1, "2"], "extra": 1}, "ports": 5}
-        program.answers[state] = (200, json.dumps(odd).encode())
-        page.site.neighbours.refresh([], 0, 5)
-        self.assertEqual(self.tiles()[1]["lobby"], {"serverName": None, "map": None, "players": 4, "mods": ["2"]})
+        good = self.says_hello(1)
+        program, page = self.program(1, 200, good), self.inside()
+        self.assertEqual(len(self.look(page)), 1)
+        for body in (b"", b"<html>", b"[]", b"[" * 60000, b"[" * 200000, b"\xff", b"5", b'{"warhost": "1.30"}', good.replace(b'"1.30"', b"1"), good.replace(b"true", b"1"),
+                     self.says_hello(2), good + b" " * others.LIMIT):
+            program.answer = (200, body)
+            self.assertEqual(self.look(page), [], body[:40])
+        for status in (201, 302, 404, 500):
+            program.answer = (status, good)
+            self.assertEqual(self.look(page), [], status)
+        with socket.socket() as no_http:
+            no_http.bind(("127.0.0.1", self.first + 6))
+            no_http.listen()
 
-    def test_the_cookie_goes_only_where_it_is_needed(self):
+            def answer():
+                with contextlib.suppress(OSError):
+                    visitor, _ = no_http.accept()
+                    visitor.sendall(b"220 mail.example.com\r\n")
+                    visitor.close()
+            threading.Thread(target=answer, daemon=True).start()
+            self.assertEqual(self.look(page), [])
+
+    def test_it_only_asks_for_hello_and_never_sends_a_cookie(self):
         self.engine()
-        open_one, closed_one = self.program(1, self.says_hello(1, False)), self.program(2, self.says_hello(2, True))
-        page = self.inside(PASSWORD)
+        programs, page = [self.program(number, 200, self.says_hello(number)) for number in (1, 2)], self.inside(PASSWORD)
         cookie = self.sign_in()
-        page.site.neighbours.scan([cookie.partition("=")[2]])
-        for number in (1, 2):
-            call(self.first, f"/api/s/{self.first + number}/stop", {"when": "now"}, f"unraid_session=private; {cookie}")
-        self.assertEqual({headers.get("Cookie") for _, headers in open_one.seen}, {None})
-        self.assertEqual({headers.get("Cookie") for _, headers in closed_one.seen}, {None, cookie})
-        last = closed_one.seen[-1][1]
-        self.assertEqual((last["Origin"], last["X-WARHOST-Request"], last["Content-Type"]), (f"http://127.0.0.1:{self.first + 2}", "1", "application/json"))
+        page.site.others.look()
+        for path, body in (("/api/servers", None), (f"/api/s/{self.first + 1}/state", None), (f"/api/s/{self.first + 1}/stop", {"when": "now"})):
+            call(self.first, path, body, f"unraid_session=private; {cookie}")
+        self.assertEqual(len(self.all(cookie)["others"]), 2)
+        for program in programs:
+            self.assertEqual([(method, path) for method, path, _ in program.seen], [("GET", "/api/hello")])
+            self.assertEqual(set(program.seen[0][2]), {"Host", "Connection"})
 
-    def test_a_late_answer_does_not_bring_back_the_old_state(self):
-        others = neighbours.Neighbours(self.first, False, ())
-        one, engine = neighbours.Neighbour(self.first + 1), self.engine(1)
-        others._note_answer(one, engine.do({"command": "stop", "when": "now"}), 10)
-        others._note_answer(one, {**engine.snapshot(), "state": "lobby"}, 9)
-        self.assertEqual(one.shown(20)["state"], "stopping")
+    def test_it_does_not_look_at_itself_and_only_where_it_should(self):
+        self.assertEqual(others.Others(11403).ports, [port for port in range(11400, 11410) if port != 11403])
+        for text in ("", "x", "1-", "11400-11409 ", "-5-6"):
+            self.assertEqual(others.ports_from(text), others.USUAL_PORTS)
+        self.assertEqual(list(others.ports_from("5-7")), [5, 6, 7])
 
-    def test_an_open_page_does_not_show_what_another_protects(self):
-        self.engine(0), self.engine(1)
-        self.page(1, PASSWORD)
-        cookie = self.sign_in(1)
+    def test_it_goes_on_looking(self):
+        self.engine()
         page = self.inside()
-        page.site.neighbours.scan([cookie.partition("=")[2]])
-        self.assertEqual(self.tiles(cookie)[1], {"port": self.first + 1, "self": False, "state": "locked"})
-        self.refused(call(self.first, f"/api/s/{self.first + 1}/state", cookie=cookie), 403, "locked")
+        with mock.patch.object(others, "EVERY", 0.1):
+            threading.Thread(target=page.site.others.look_for_ever, daemon=True).start()
+            self.program(1, 200, self.says_hello(1))
+            wait_until(lambda: self.all()["others"])
 
-    def test_what_pid_1_remembers_is_not_lost_while_it_cannot_be_asked(self):
-        others = neighbours.Neighbours(self.first, False, (), control.Control(str(self.folder / "0.sock")))
-        others.scan([])
-        others._note_answer(others.known.setdefault(self.first + 2, neighbours.Neighbour(self.first + 2)), {"state": "stopped", "saved": {}, "ports": {}}, 1)
-        engine = self.engine()
-        engine.neighbours = [{"port": self.first + 1, "lobby": {"map": "x"}}]
-        others._remember()
-        self.assertEqual(len(engine.neighbours), 1, "it was written over before it was read")
-        others.scan([])
-        others._remember()
-        self.assertEqual([entry["port"] - self.first for entry in engine.neighbours], [1, 2])
-        self.assertTrue(all(memory.is_neighbour(entry) for entry in engine.neighbours), "PID 1 would refuse this")
 
-    def test_no_more_questions_at_once_than_pid_1_takes(self):
-        self.assertLess(control.MOST_AT_ONCE, pid_1_control.MOST_VISITORS)
-        self.assertGreater(control.SECONDS["restart"], pid_1_control.ANSWER_TIME)
-        self.engine().mood = "slow"
-        with mock.patch.object(control, "MOST_AT_ONCE", 1):
-            asker = control.Control(str(self.folder / "0.sock"))
-        begin = time.monotonic()
-        two = [threading.Thread(target=asker.ask, args=("state",)) for _ in range(2)]
-        [one.start() for one in two], [one.join() for one in two]
-        self.assertGreater(time.monotonic() - begin, 2.9)
+class ByHand(Case):
+    """The stand-in as a program of its own, as tests/ui/ and a person use it."""
+
+    def start(self, *arguments):
+        self.process = subprocess.Popen([sys.executable, "-B", str(REPO / "tests/fake_engine.py"), "--port", str(self.first), "--step", "0.05", *arguments],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(self.process.communicate)
+        self.addCleanup(self.process.terminate)
+
+    def tell(self, **wish):
+        self.process.stdin.write(json.dumps(wish) + "\n")
+        self.process.stdin.flush()
+        return self.process.stdout.readline().strip()
+
+    def test_everything_it_can_be_told(self):
+        self.start("--servers", "4", "--states", "lobby,example,match", "--players", "3")
+        self.assertEqual([self.process.stdout.readline().partition(":")[0] for _ in range(4)], ["lobby", "example", "match", "stopped"])
+        wait_until(lambda: self.is_up(self.first))
+        self.assertEqual((self.states(), self.all()["servers"][0]["players"]), (["lobby", "stopped", "match", "stopped", "empty"], 3))
+        for number, state, code in ((3, "taken", "port"), (2, "held", "held"), (1, "double", "double"), (4, "bring", "settings"), (1, "crashed", "ended"), (0, "eugen", "eugen")):
+            self.assertEqual(self.tell(server=number, state=state), "done")
+            self.assertEqual(self.all()["servers"][number]["problem_code"], code, state)
+        self.assertEqual(self.tell(server=0, do={"command": "about", "nickname": "Friday", "auto_start": False}), "done")
+        self.assertEqual((self.all()["servers"][0]["nickname"], json.loads(self.tell(server=0, show=True))["had"][-1]["auto_start"]), ("Friday", False))
+        self.tell(server=0, more={"players": 77}), self.tell(more={"left_out": [{"port": 1, "folder": "1"}]})
+        self.assertEqual((self.all()["servers"][0]["players"], self.all()["left_out"]), (77, [{"port": 1, "folder": "1"}]))
+        self.assertEqual(self.tell(others=["newer", "older"]), "done")
+        wait_until(lambda: self.is_up(self.first) and self.all()["others"])
+        self.assertEqual(self.all()["others"], [{"page_port": self.first + 1, "older": False}, {"page_port": self.first + 2, "older": True}])
+        self.tell(layout="one"), self.tell(server=0, mood="refuse")
+        self.assertEqual((len(self.all()["servers"]), json.loads(self.tell(show=True))["layout"]), (1, "one"))
+        self.assertEqual(call(self.first, self.at(0)).status, 422)
+        self.tell(page="off")
+        self.assertFalse(self.is_up(self.first))
+        self.tell(fresh=True), self.tell(server=0, fresh=True, state="lobby")
+        wait_until(lambda: self.is_up(self.first) and not self.all()["others"])
+        first = self.all()["servers"][0]
+        self.assertEqual((len(self.states()), first["nickname"], first["players"], call(self.first, self.at(0)).status), (5, "", 0, 200))
+        for wrong in ({"server": 7, "state": "lobby"}, {"server": 0, "state": "away"}, {"server": 0, "page": "older"}, {"players": 5}, {"mood": "sad"}, {"layout": "two"},
+                      {"server": 0, "do": {"command": "dance"}}, {"server": 4, "do": {"command": "start"}}, {"server": 0, "save": {"serverName": ""}}):
+            self.assertRegex(self.tell(**wrong), "^not done: ", wrong)
 
 
 def measure():
-    """Numbers for docs/EVIDENCE.md. The visitor and the stand-ins for PID 1 are other processes than the pages."""
+    """Numbers for docs/EVIDENCE.md. The visitors and the stand-in for PID 1 are other processes than the page."""
     first = free_block()
+    game = first - 1000
 
     def memory(pid):
-        """What this page costs on its own, in MB. Swap counts, because a busy machine moves idle pages there."""
+        """What the page costs on its own, in MB. Swap counts, because a busy machine moves idle pages there."""
         text = pathlib.Path(f"/proc/{pid}/smaps_rollup").read_text()
         return sum(int(line.split()[1]) for line in text.splitlines() if line.startswith(("Private_Clean:", "Private_Dirty:", "SwapPss:"))) / 1024
 
@@ -878,35 +1053,31 @@ def measure():
             Case.end(page)
         print(f"start-up to the first answer: middle {statistics.median(starts) * 1000:.0f} ms, worst {max(starts) * 1000:.0f} ms")
 
-        engines = os.fork()
-        if not engines:
-            for number in range(5):
-                Engine(pathlib.Path(folder, f"{number}.sock"), number, "lobby" if number < 2 else "stopped", page_port=first + number)
+        engine = os.fork()
+        if not engine:
+            Engine(pathlib.Path(folder, "0.sock"), "lobby", "match", "stopped", "stopped", "stopped", page_port=first)
             signal.pause()
-        pages = [start_page(first + number, pathlib.Path(folder, f"{number}.sock"), PASSWORD,
-                            WARHOST_PAGE_PORTS=f"{first}-{first + 9}") for number in range(5)]
+        page = start_page(first, pathlib.Path(folder, "0.sock"), PASSWORD, WARHOST_PAGE_PORTS=f"{first}-{first + 9}")
         try:
-            for number in range(5):
-                wait_until(lambda: Case.is_up(first + number))
-            time.sleep(7)
-            print("memory at rest, MB each:", *(f"{memory(page.pid):.1f}" for page in pages))
+            wait_until(lambda: Case.is_up(first))
+            time.sleep(3)
+            print(f"memory at rest: {memory(page.pid):.1f} MB")
             cookie = call(first, "/api/sign-in", {"password": PASSWORD}).cookie
-            before, begin, took = [cpu(page.pid) for page in pages], time.monotonic(), []
-            browsers = [http.client.HTTPConnection("127.0.0.1", first + number) for number in range(5)]
+            before, begin, took = cpu(page.pid), time.monotonic(), []
+            browsers = [http.client.HTTPConnection("127.0.0.1", first) for _ in range(5)]
             while time.monotonic() - begin < 30:
                 for number, browser in enumerate(browsers):
-                    for path in ("/api/servers", f"/api/s/{first + number}/state"):
+                    for path in ("/api/servers", f"/api/s/{game + number}/state"):
                         start = time.monotonic()
                         status, _ = fetch(browser, path, cookie)
                         took.append(time.monotonic() - start)
                         assert status == 200
                 time.sleep(2)
-            spent = [cpu(page.pid) - old for page, old in zip(pages, before)]
-            print(f"five servers, one open page each, two requests every 2 s for 30 s: {len(took)} requests, middle {statistics.median(took) * 1000:.1f} ms, "
-                  f"worst {max(took) * 1000:.0f} ms, {100 * sum(spent) / 30 / 5:.2f} % of a core each")
-            print("memory while polled, MB each:", *(f"{memory(page.pid):.1f}" for page in pages))
+            print(f"five servers, five open pages, two requests each every 2 s for 30 s: {len(took)} requests, middle {statistics.median(took) * 1000:.1f} ms, "
+                  f"worst {max(took) * 1000:.0f} ms, {100 * (cpu(page.pid) - before) / 30:.2f} % of a core")
+            print(f"memory while polled: {memory(page.pid):.1f} MB")
 
-            for path in ("/api/hello", "/api/servers", f"/api/s/{first}/state", f"/api/s/{first + 1}/state", "/scenarios.json"):
+            for name, path in (("hello", "/api/hello"), ("servers", "/api/servers"), ("state", f"/api/s/{game}/state"), ("scenarios.json", "/scenarios.json")):
                 counts = []
 
                 def visitor():
@@ -920,13 +1091,12 @@ def measure():
                     one.start()
                 for one in crowd:
                     one.join()
-                print(f"{path.replace(str(first + 1), '<neighbour>').replace(str(first), '<own>')}: {sum(counts) / 4:.0f} requests per second, 8 connections")
-            print(f"memory after that: {memory(pages[0].pid):.1f} MB")
+                print(f"{name}: {sum(counts) / 4:.0f} requests per second, 8 connections")
+            print(f"memory after that: {memory(page.pid):.1f} MB")
         finally:
-            for page in pages:
-                Case.end(page)
-            os.kill(engines, signal.SIGKILL)
-            os.waitpid(engines, 0)
+            Case.end(page)
+            os.kill(engine, signal.SIGKILL)
+            os.waitpid(engine, 0)
 
 
 if __name__ == "__main__":

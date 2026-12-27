@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The WebUI of one server. PID 1 starts it with
+"""The WebUI of one container, for all its servers. PID 1 starts it with
 
     python3 -I -B -X utf8 /server/webui/server.py
 
@@ -9,7 +9,7 @@ and starts it again when it ends. It takes everything from its environment:
     WARHOST_VERSION       such as 1.30
     WARHOST_CONTROL       PID 1's socket, /run/warhost/control.sock when unset
     WARHOST_SIGN_IN_FD    the number of an open pipe with the values of warhost/sign_in.py. Unset means no password
-    WARHOST_PAGE_PORTS    for tests: where to look for other servers instead of 11400-11409
+    WARHOST_PAGE_PORTS    for tests: where to look for other containers instead of 11400-11409
 
 Started as root it takes the port, so that one below 1024 works, and then becomes warhost-web for good.
 Exit code 3 means that the port is in use.
@@ -23,7 +23,7 @@ import threading
 # At the end, so that nothing beside this package can take the place of a standard module.
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from webui import auth, control, files, handler, log, neighbours, routes  # noqa: E402
+from webui import auth, control, files, handler, log, others, routes  # noqa: E402
 
 USER = "warhost-web"
 SECRETS = ("EUGEN_LOGIN", "EUGEN_DEDICATED_KEY", "WEB_PASSWORD")
@@ -73,13 +73,9 @@ def build(environment, port):
     except ValueError as problem:
         raise CannotStart(str(problem)) from None
     engine = control.Control(environment.get("WARHOST_CONTROL") or "/run/warhost/control.sock")
-    others = neighbours.Neighbours(port, sign_in.has_password, neighbours.ports_from(environment.get("WARHOST_PAGE_PORTS", "")), engine)
+    containers = others.Others(port, others.ports_from(environment.get("WARHOST_PAGE_PORTS", "")))
     return routes.Site(port, environment.get("WARHOST_VERSION") or "unknown", files.load(pathlib.Path(__file__).resolve().parent), sign_in,
-                       engine, others)
-
-
-def own_cookies(sign_in):
-    return [sign_in.new_cookie()] if sign_in.has_password else []
+                       engine, containers)
 
 
 def run(environment):
@@ -96,7 +92,7 @@ def run(environment):
     server.site = build(environment, port)
     # Not before everything is ready, because PID 1 says that the page is there as soon as somebody can connect.
     server.server_activate()
-    threading.Thread(target=server.site.neighbours.scan_for_ever, args=(lambda: own_cookies(server.site.auth),), daemon=True).start()
+    threading.Thread(target=server.site.others.look_for_ever, daemon=True).start()
     # The number is how often it looks whether it should stop, and it never should.
     server.serve_forever(poll_interval=3600)
     return 0

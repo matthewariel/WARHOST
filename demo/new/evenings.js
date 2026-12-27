@@ -25,7 +25,8 @@ export const EVENINGS = [
     2: { state: "lobby", players: 20, minutes: 9 }, 4: { state: "starting" } } },
   { key: "wrong", label: "Something is wrong", now: { 0: { state: "failed", minutes: 18, code: "ended",
     problem: "The game server ended by itself 3 times within 10 minutes, the last time with signal 11. Press Start to try again." },
-  1: { state: "away" }, 2: { state: "lobby", players: 0, minutes: 4, code: "eugen", problem: "The server cannot reach Eugen's matchmaking, so nobody can find it." } } },
+  1: { state: "closed", code: "held", problem: "Another container runs this server. WARHOST looks every 30 seconds whether it is free." },
+  2: { state: "lobby", players: 0, minutes: 4, code: "eugen", problem: "The server cannot reach Eugen's matchmaking, so nobody can find it." } } },
 ];
 
 export const evening = (key) => EVENINGS.find((one) => one.key === key) || EVENINGS[0];

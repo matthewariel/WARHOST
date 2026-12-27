@@ -13,7 +13,6 @@ sys.path[:0] = [str(REPO), str(REPO / "tests"), str(REPO / "scripts")]
 
 import build_demo  # noqa: E402
 import fake_engine  # noqa: E402
-from webui.neighbours import short  # noqa: E402
 
 # One look at every server of every evening, as the page would get it.
 LOOK = """
@@ -23,8 +22,8 @@ import fs from "node:fs";
 const lists = JSON.parse(fs.readFileSync("../scenarios.json", "utf8")), found = {};
 for (const evening of EVENINGS) {
   const machine = { servers: serversOf(evening, Date.now()), version: "1.30", lists }, ask = async (address) => await answerFor(machine, address, null, null);
-  const [, { servers }] = await ask("servers");
-  found[evening.key] = { tiles: servers, states: await Promise.all(servers.map((tile) => ask("s/" + tile.port + "/state"))) };
+  const [, all] = await ask("servers");
+  found[evening.key] = { all, states: await Promise.all(all.servers.map((tile) => ask("s/" + tile.port + "/state"))) };
 }
 console.log(JSON.stringify(found));
 """
@@ -68,28 +67,29 @@ class Demo(unittest.TestCase):
     def test_the_example_servers_answer_like_pid_1(self):
         done = subprocess.run(["node", "--input-type=module", "-e", LOOK], cwd=self.folder / "demo/example", capture_output=True, text=True, check=True)
         with tempfile.TemporaryDirectory() as folder:
-            engine = fake_engine.Engine(pathlib.Path(folder) / "sock", 1)
-            real = engine.do({"command": "state"})
+            engine = fake_engine.Engine(pathlib.Path(folder) / "sock", "lobby", "held")
+            real, closed, all_of_them = engine.snapshot(), engine.snapshot(1), {**engine.all(), "others": []}
             engine.close()
         catalog = fake_engine.CATALOG
         for evening, found in json.loads(done.stdout).items():
-            self.assertEqual(len(found["tiles"]), 5)
-            for tile, (status, state) in zip(found["tiles"], found["states"], strict=True):
+            tiles = found["all"]["servers"]
+            self.assertEqual((len(tiles), set(found["all"]), found["all"]["layout"]), (5, set(all_of_them), "many"))
+            for tile, (status, state) in zip(tiles, found["states"], strict=True):
                 with self.subTest(evening=evening, server=tile["port"]):
+                    self.assertEqual((status, set(state), set(tile)), (200, set(real), set(all_of_them["servers"][0])))
+                    self.assertEqual((tile["port"], tile["state"]), (state["ports"]["game"], state["state"]))
+                    if tile["state"] == "closed":
+                        empty = ("saved", "running", "revision", "mods", "last_mod_check", "nickname", "auto_start", "example", "problem_code")
+                        self.assertEqual(({name: state[name] for name in empty}, tile["lobby"]), ({name: closed[name] for name in empty}, {}))
+                        continue
                     lobby = tile["lobby"]
                     self.assertIn(lobby["map"], catalog.maps)
                     self.assertIn(catalog.maps[lobby["map"]].pack, [*lobby["mods"], "", None])
-                    if tile["state"] == "away":
-                        self.assertEqual(status, 503)
-                        continue
-                    self.assertEqual(status, 200)
-                    self.assertEqual(set(state), set(real))
                     self.assertEqual(set(state["saved"]), set(real["saved"]))
                     self.assertEqual({name for mod in state["mods"] for name in mod}, set(real["mods"][0]))
                     self.assertEqual([mod["id"] for mod in state["mods"]], list(catalog.mods))
                     for part in ("versions", "ports"):
                         self.assertEqual(set(state[part]), set(real[part]))
-                    self.assertEqual(set(tile), {*short(real), "port", "self"})
                     # The real rules for a lobby take it, too.
                     engine_lobby = {name: value for name, value in state["saved"].items() if name not in ("ai", "other")}
                     fake_engine.lobbies.save(engine_lobby, None, None, catalog, fake_engine.SAMPLE)
