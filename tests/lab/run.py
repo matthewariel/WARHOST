@@ -22,6 +22,8 @@ from rig import REPO, Rig, docker  # noqa: E402
 
 # 1.20 is the release whose mods stopped updating. The digest keeps the upgrade checks on that exact image.
 UPGRADE_FROM = "ghcr.io/matthewariel/warhost:1.20@sha256:ac820b8bb43fcfbbd47b6b445f8e1dbe5c3cd7948471ffa9c323d58e34cf4a83"
+# The last release with one server for each container. Most owners come from it, and it is the way back.
+LAST_SINGLE = "ghcr.io/matthewariel/warhost:1.22@sha256:0ac0ef5bc92e7b80abe5526aff372d6733f26fae1d73bd916c9f1a752de97217"
 WORDS = {"pass": "PASS ", "fail": "FAIL ", "known": "KNOWN", "infra": "INFRA", "skip": "SKIP "}
 
 
@@ -115,7 +117,8 @@ def markdown(report):
              f"- Image `{image['ref']}`, id `{image['id']}`" + (f", {', '.join(image['digests'])}" if image["digests"] else ""),
              f"- Image built from commit `{image['revision'] or 'not recorded'}` on Eugen's image `{image['upstream'] or 'not recorded'}`",
              f"- Lab from commit `{commit['commit']}` on `{commit['branch']}`{', with uncommitted changes' if commit['dirty'] else ''}",
-             f"- Upgrades from `{report['upgrade_from']}`", f"- {report['counts']}", ""]
+             f"- Upgrades from `{report['upgrade_from']}` and `{report['last_single']}`" + (", every Settings Folder is that of one server" if report["layout"] == "one" else ""),
+             f"- {report['counts']}", ""]
     lines += [f"> {text}" for text in report["warnings"]] + ([""] if report["warnings"] else [])
     lines += ["| Result | Check | Time | What it shows |", "| --- | --- | ---: | --- |"]
     for item in report["checks"]:
@@ -142,6 +145,9 @@ def main():
     parser.add_argument("--part", metavar="N/M", help="share N of M of the suite, for several machines beside each other")
     parser.add_argument("--needs-browser", action="store_true", help="say yes or no for these checks, and stop")
     parser.add_argument("--upgrade-from", default=UPGRADE_FROM, metavar="REF", help="the old release for the upgrade checks")
+    parser.add_argument("--last-single", default=LAST_SINGLE, metavar="REF", help="the last release with one server for each container")
+    parser.add_argument("--layout", choices=("many", "one"), default="many",
+                        help="what Settings Folder is where a check does not care: the folder for five servers, or that of one as before 1.30")
     parser.add_argument("--list", action="store_true", help="name every check and stop")
     options = parser.parse_args()
     if options.list:
@@ -157,14 +163,19 @@ def main():
     started = datetime.datetime.now().astimezone()
     run = started.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
     out = REPO / "build" / "lab" / started.strftime("%Y%m%d-%H%M%S")
-    while out.exists():
-        out = out.with_name(out.name + "x")
-    out.mkdir(parents=True)
+    # Several parts may run beside each other on one machine.
+    while True:
+        try:
+            out.mkdir(parents=True)
+            break
+        except FileExistsError:
+            out = out.with_name(out.name + "x")
     signal.signal(signal.SIGALRM, on_alarm)
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, on_stop)
     begin = time.monotonic()
     report = {"suite": options.suite, "only": options.only, "part": options.part or "", "started": started.isoformat(timespec="seconds"), "upgrade_from": options.upgrade_from,
+              "last_single": options.last_single, "layout": options.layout,
               "image": {"ref": options.image, "id": "", "digests": [], "revision": "", "upstream": ""}, "warnings": [], "checks": [],
               "git": {"commit": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD"), "dirty": bool(git("status", "--porcelain"))},
               "machine": {"cpus": os.cpu_count(), "load": os.getloadavg()[0]}}
@@ -172,14 +183,14 @@ def main():
     try:
         chosen = pick(options.suite, options.only, options.part)
         report["image"] = image_facts(options.image)
-        old = image_facts(options.upgrade_from)["id"] if any(item.needs_old for item in chosen) else ""
+        old, single = [image_facts(ref)["id"] if any(item.needs_old for item in chosen) else "" for ref in (options.upgrade_from, options.last_single)]
         revision = report["image"]["revision"]
         if revision and revision != report["git"]["commit"]:
             report["warnings"].append(f"The image was built from {revision[:12]}, not from the commit this lab is at.")
         for name in Rig.sweep():
             print(f"removed {name}, left by a lab run that was killed")
         # The ids, because somebody may build the same tag again while the lab runs.
-        rig = Rig(report["image"]["id"], old, run, out)
+        rig = Rig(report["image"]["id"], old, single, run, out, options.layout)
         print(f"WARHOST lab: {options.suite}, {len(chosen)} checks, {options.image} {report['image']['id'][:19]}, output {out}")
         rig.open()
         for item in chosen:

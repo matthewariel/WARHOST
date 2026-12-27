@@ -30,7 +30,9 @@ class Reply:
 
 
 class Page:
-    """The page of one server, as one visitor sees it. After sign_in() he keeps his cookie, as a browser does."""
+    """The page of one container, as one visitor sees it. After sign_in() he keeps his cookie, as a browser does.
+
+    Its servers are known by their game ports. `port` is the first one, and is meant wherever none is given."""
 
     def __init__(self, base, port, cookie=""):
         self.base, self.port, self.cookie = base, port, cookie
@@ -55,7 +57,7 @@ class Page:
     def answers(self):
         return self.get("/api/hello").ok
 
-    # This server, or a neighbour of it when a port is given.
+    # One server
 
     def address(self, command, port=None):
         return f"/api/s/{port or self.port}/{command}"
@@ -69,9 +71,9 @@ class Page:
     def do(self, command, port=None, **fields):
         return self.post(self.address(command, port), fields)
 
-    def lobby(self):
+    def lobby(self, port=None):
         """The saved lobby under neutral names."""
-        state = self.state()
+        state = self.state(port)
         return {**{name: state["saved"][field] for name, field in FIELDS.items()},
                 "game_port": state["ports"]["game"], "web_port": state["ports"]["page"]}
 
@@ -85,16 +87,17 @@ class Page:
     def save_and_restart(self, port=None, **changes):
         return self._with("restart", changes, port)
 
-    # All servers of the machine
+    # All of them
 
-    def servers(self):
-        """Page port -> tile."""
+    def overview(self):
+        """The tiles, and what stands beside them: other containers, folders that are no server, and so on."""
         reply = self.get("/api/servers")
         expect(reply.ok, f"the page gave no servers: {reply.status} {reply.text[:200]}")
-        return {tile["port"]: tile for tile in reply.data["servers"]}
+        return reply.data
 
-    def forget(self, port):
-        return self.post("/api/forget", {"port": port})
+    def servers(self):
+        """Game port -> tile."""
+        return {tile["port"]: tile for tile in self.overview()["servers"]}
 
     # Signing in
 
@@ -117,7 +120,7 @@ class Page:
 
 
 class OldPage:
-    """The page of the release that the upgrade checks start from, v1.20. It has one address for everything and asks before a restart."""
+    """The page of the releases that the upgrade checks start from, v1.20 and v1.22. It has one address for everything and asks before a restart."""
 
     def __init__(self, base, port, cookie=""):
         self.base, self.cookie = base, ""
