@@ -118,7 +118,7 @@ h1:focus-visible, h2:focus-visible { outline: 0; } /* headings only take the foc
 .tile.bad .t-foot .glyph { stroke: var(--bad); } .tile.bad .go .glyph { stroke: none; }
 .tile.away .t-foot { border-top-style: dashed; border-top-color: var(--line); }
 /* a slot without a server is a place on the table where no sheet lies */
-.tile.empty { background: transparent; border-style: dashed; color: var(--ink-2); } .tile.empty:hover { background: var(--tint); }
+.tile.empty { background: transparent; border-style: dashed; color: var(--ink-2); } .tile.empty:not(.current):hover { background: var(--tint); }
 .tile.empty .t-map { background: transparent; outline: 1px dashed var(--line); outline-offset: -4px; } .tile.empty .t-map > * { visibility: hidden; }
 .tile.current { margin-bottom: -2px; padding-bottom: 2px; background: var(--bar); color: var(--on-bar); border: 2px solid var(--rule); border-top-width: 4px; border-bottom: 0; --ink-2: var(--bar-2); --hair: var(--bar-line); --line: var(--bar-line); --focus: var(--on-bar); --rev: var(--on-bar); }
 .tile.current:not(.live):not(.bad):not(.busy) .go { background: transparent; border-color: var(--on-bar); color: var(--on-bar); }
@@ -212,7 +212,7 @@ h1:focus-visible, h2:focus-visible { outline: 0; } /* headings only take the foc
 .about .text { min-height: 40px; padding-block: 5px; } .about .calm { margin-top: 3px; line-height: 1.35; }
 .tick { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: var(--t-s); font-weight: 700; cursor: pointer; }
 .tick input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--key); }
-.about .text:disabled, .tick:has(:disabled) { color: var(--ink-2); cursor: default; } .about .text:disabled { border-color: var(--hair); }
+.about .text:disabled, .tick:has(:disabled) { color: var(--ink-2); cursor: default; } .about .text:disabled { border-style: dashed; }
 .memo { font-size: var(--t-s); padding: 8px 0; border-bottom: 1px solid var(--hair); display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; overflow-wrap: anywhere; }
 .memo.said p { color: var(--rev); font-weight: 600; }
 .memo .link { min-height: 28px; }
