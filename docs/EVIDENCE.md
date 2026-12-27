@@ -60,6 +60,14 @@ Measured by the lab in the image of `3643108`, on a machine with 12 cores and ot
 - Eight mods that were never looked up and a Steam that never answers, when the limit for waiting was 80 seconds: 81.5 s to the open lobby at load 19, and 100.3 s at load 28.
 - 5 starts, 15 restarts, and 5 idle minutes: memory from 24.8 to 27.4 MiB over the restarts, and 4.6 MiB more over the idle minutes. In a second run of 15 idle minutes it went down by 5.3 MiB.
 
+## Five servers in one container, 2026-12-27
+
+Measured with Eugen's real server in a container without a network. Each of the five ran in a folder of its own, with a link to the program and links to its settings.
+
+- There were five TCP and five UDP ports. Each server had its own name and wrote its own status file.
+- About 7 MB of memory for each server.
+- The server creates `banned_clients.ini` when it is missing, also through a link that leads nowhere yet: the file then is where the link points to. It wrote nothing else into its settings folder.
+
 ## DepotDownloader measurements
 
 DepotDownloader 3.4.0 without a Steam account, 2026-10-10:
@@ -107,6 +115,7 @@ DepotDownloader 3.4.0 without a Steam account, 2026-10-10:
 - Apply on an Add Container tab that was already open writes that tab back over a newer file (seen 2026-10-09).
 - Unraid 6.10 removed the Template Repositories field, says the [author of Community Applications](https://forums.unraid.net/topic/112170-allow-template-repositories-to-be-hosted-from-other-sources/).
 - Community Applications ignores `<Description>` when `<Overview>` is there ([template schema thread](https://forums.unraid.net/topic/38619-docker-template-xml-schema/)).
+- The plugin CA Cleanup Appdata lists each folder that a saved template names and no installed container mounts under exactly that path. A container that mounts the folder above does not take it off the list ([exec.php](https://github.com/Squidly271/ca.cleanup.appdata/blob/master/source/ca.cleanup.appdata/usr/local/emhttp/plugins/ca.cleanup.appdata/include/exec.php), `getOrphanAppdata`, read 2026-12-27, not tried on Unraid). So it offers `/mnt/user/appdata/warno/10401/settings` for deletion once the old container is removed.
 - On 2026-10-13 the maintainer reported that the install from the template works (container up, key only in the settings files, Hesse running) and that the listing is published.
 
 ## The old account name
