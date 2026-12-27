@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from webui import log
 from webui.answers import Answer, as_bytes, refusal
+from webui.control import IF_IT_STAYS
 from webui.wire import Reader
 
 BODY_LIMIT = 256 * 1024
@@ -61,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
             raise
         except Exception as problem:
             log_error(problem)
-            answer = refusal(500, "page_error", "Something went wrong in this page. Reload it. If it stays, restart this container.")
+            answer = refusal(500, "page_error", f"Something went wrong in this page. Reload it. {IF_IT_STAYS}")
         self.send(answer)
 
     do_POST = do_HEAD = do_GET

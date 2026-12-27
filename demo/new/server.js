@@ -11,8 +11,7 @@ export const aiPlayers = (lobby) => Math.min(lobby.players, 19); // Eugen's serv
 
 // `now` is an entry of EVENINGS, or nothing for a stopped server.
 export function newServer(number, lobby, now = { state: "stopped" }, time) {
-  const port = 11400 + number;
-  const server = { port, container: number ? "WARHOST-" + (number + 1) : "WARHOST", saved: lobby, pins: {}, revision: 1,
+  const server = { port: 10400 + number, nickname: "", autoStart: now.state !== "closed" && number < 2, saved: lobby, pins: {}, revision: 1,
     running: null, behind: 0, versions: null, players: 0, next: null, nextAt: null, visitAt: null };
   turn(server, now.state, time - (now.minutes || 0) * MINUTE);
   if (now.state === "starting") begin(server, time);

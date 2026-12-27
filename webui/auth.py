@@ -96,7 +96,7 @@ class Auth:
         return hmac.new(self.key, expiry.encode(), hashlib.sha256).hexdigest()
 
     def new_cookie(self):
-        """The value alone. It is good for every server with the same password and Eugen key."""
+        """The value alone. It is good for every WARHOST container with the same password and Eugen key."""
         expiry = str(int(self.clock()) + LASTS)
         return f"{expiry}.{self._signature(expiry)}"
 

@@ -4,22 +4,18 @@ import re
 from webui import auth, control
 from webui.answers import of_file, of_json, refusal, short_page
 from webui.handler import read_json
-from webui.neighbours import Trouble as NeighbourTrouble
-from webui.neighbours import short
 
 SET_A_PASSWORD = "Set a WebUI password to use this address."
 UNREADABLE = "The page sent something this server cannot read. Reload the page, then try again."
-
-
-# The other servers' tiles wait for this one's own state, and the browser takes a page that says nothing for 6 seconds for gone.
-TILE_SECONDS = 2.5
+# What PID 1 says no to with a status of its own. Everything else is a 422.
+STATUS = {"changed_elsewhere": 409, "silent": 504, "unknown_server": 404}
 
 
 class Site:
-    def __init__(self, port, version, files, sign_in, engine, neighbours):
+    def __init__(self, port, version, files, sign_in, engine, others):
         self.port, self.version, self.files = port, version, files
-        self.auth, self.engine, self.neighbours = sign_in, engine, neighbours
-        self.last_tile = {}
+        self.auth, self.engine, self.others = sign_in, engine, others
+        self.last_servers = None
 
     def answer(self, request):
         is_api = request.path.startswith("/api/")
@@ -53,8 +49,8 @@ class Site:
             return refusal(401, "sign_in", "Sign in first.")
         try:
             done = change(self, request, body, cookies, *where) if change else look(self, request, cookies, *where)
-        except (NeighbourTrouble, control.Trouble) as trouble:
-            done = refusal(trouble.status, trouble.kind if isinstance(trouble, NeighbourTrouble) else trouble.code, str(trouble))
+        except control.Trouble as trouble:
+            done = refusal(trouble.status, trouble.code, str(trouble))
         if renew and "Set-Cookie" not in done.headers:
             done.headers["Set-Cookie"] = auth.set_cookie(self.auth.new_cookie())
         return done
@@ -72,22 +68,17 @@ class Site:
     def hello(self, _request, _cookies):
         return of_json(200, {"warhost": self.version, "port": self.port, "password": self.auth.has_password})
 
-    def servers(self, _request, cookies):
+    def servers(self, _request, _cookies):
         try:
-            state = self.engine.ask("state", seconds=TILE_SECONDS)
-            if not state["ok"]:
-                raise control.Trouble(state["error"], "no_engine", 503)
-            self.last_tile = short(state)
-            own = self.last_tile
-        except control.Trouble:
-            own = {**self.last_tile, "state": "no_answer"}
-        tiles = [{**own, "port": self.port, "self": True}, *self.neighbours.tiles(cookies)]
-        return of_json(200, {"ok": True, "servers": sorted(tiles, key=lambda tile: tile["port"])})
+            found = self.last_servers = self.engine.servers()
+        except control.Trouble as trouble:
+            if self.last_servers is None:
+                raise control.Trouble(str(trouble), trouble.code, 503) from None
+            found = {**self.last_servers, "servers": [silent(tile) for tile in self.last_servers["servers"]]}
+        return of_json(200, {**found, "others": self.others.found()})
 
-    def state(self, request, cookies, port, _command):
-        if port == self.port:
-            return self.from_engine("state")
-        return self.from_neighbour(request, port, "state", b"", cookies)
+    def state(self, _request, _cookies, port, _command):
+        return self.from_engine("state", port)
 
     # Addresses that change something.
 
@@ -101,37 +92,17 @@ class Site:
     def sign_out(self, _request, _body, _cookies):
         return of_json(200, {"ok": True}, **{"Set-Cookie": auth.set_cookie("")})
 
-    def forget(self, _request, body, _cookies):
-        port = body.get("port")
-        if type(port) is not int:
-            return refusal(400, "unreadable", UNREADABLE)
-        self.neighbours.forget(port)
-        return of_json(200, {"ok": True})
+    def command(self, _request, body, _cookies, port, name):
+        return self.from_engine(name, port, {field: body[field] for field in control.COMMANDS[name] if field in body})
 
-    def command(self, request, body, cookies, port, name):
-        fields = {field: body[field] for field in control.COMMANDS[name] if field in body}
-        if port == self.port:
-            return self.from_engine(name, fields)
-        try:
-            passed_on = control.one_line(fields)
-        except (ValueError, RecursionError):
-            return refusal(400, "unreadable", UNREADABLE)
-        return self.from_neighbour(request, port, name, passed_on, cookies)
-
-    # Who answers.
-
-    def from_engine(self, command, fields=None):
-        answer = self.engine.ask(command, fields)
-        if answer["ok"]:
-            return of_json(200, answer)
-        return of_json({"changed_elsewhere": 409, "silent": 504}.get(answer.get("error_code"), 422), answer)
-
-    def from_neighbour(self, request, port, command, body, cookies):
-        if request.header("X-WARHOST-Passed-On"):
-            # Only ever one step, so that two servers cannot send a request round and round.
-            raise NeighbourTrouble("unknown")
-        status, answer = self.neighbours.pass_on(port, command, body, cookies)
-        return of_json(status, answer)
+    def from_engine(self, command, port, fields=None):
+        answer = self.engine.ask(command, port, fields)
+        return of_json(200 if answer["ok"] else STATUS.get(answer.get("error_code"), 422), answer)
 
     looks = {"/api/hello": hello, "/api/servers": servers}
-    changes = {"/api/sign-in": sign_in, "/api/sign-out": sign_out, "/api/forget": forget}
+    changes = {"/api/sign-in": sign_in, "/api/sign-out": sign_out}
+
+
+def silent(tile):
+    """The last that is known of a server while PID 1 does not answer. A slot without a server has nothing that could be out of date."""
+    return tile if tile["state"] in ("empty", "closed") else {**tile, "state": "no_answer"}
