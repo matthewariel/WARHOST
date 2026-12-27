@@ -465,16 +465,17 @@ if ! grep -q 'RELEASE_TOKEN' .claude/skills/publish/SKILL.md; then
   exit 1
 fi
 
-# What a push, a release, and the daily run do with the image. Nothing outside a temporary folder is touched.
-# And the weekly look at Steam and the rest, without them.
-python3 scripts/run_together.py 'python3 tests/pipeline_test.py' 'python3 -B tests/outside_test.py'
-# The clean-up command for Unraid is one of these, with a stand-in for Docker in a temporary folder.
-python3 scripts/run_together.py 'python3 -B tests/clean_test.py' 'python3 tests/lobby_test.py' 'python3 tests/engine_test.py' 'python3 tests/places_test.py' 'python3 tests/supervisor_test.py'
-# These four take up to a minute each and spend most of it waiting, so they run at the same time.
-python3 scripts/run_together.py 'python3 -B tests/page_backend_test.py' 'sh tests/entrypoint_test.sh' 'python3 tests/side_by_side.py 4 tests/start_code_test.py' 'python3 tests/differential.py --fast'
-python3 webui/make_catalog.py --check
-python3 -B tests/page_files_test.py
-python3 -B tests/demo_test.py
+# These run at the same time, because the long ones take up to a minute each and spend most of it waiting. None touches anything
+# outside a temporary folder:
+# - what a push, a release and the daily run do with the image, and the weekly look at Steam and the rest, without them
+# - the start code against v1.22, as a real process, and in one process
+# - the clean-up command for Unraid, with a stand-in for Docker
+# - the page's own server, its files and its demo
+python3 scripts/run_together.py 'python3 tests/pipeline_test.py' 'python3 -B tests/outside_test.py' \
+  'python3 tests/differential.py --fast' 'sh tests/entrypoint_test.sh' 'python3 tests/side_by_side.py 4 tests/start_code_test.py' \
+  'python3 tests/lobby_test.py' 'python3 tests/engine_test.py' 'python3 tests/places_test.py' 'python3 tests/supervisor_test.py' \
+  'python3 -B tests/clean_test.py' \
+  'python3 -B tests/page_backend_test.py' 'python3 webui/make_catalog.py --check' 'python3 -B tests/page_files_test.py' 'python3 -B tests/demo_test.py'
 # What the page does needs a browser: scripts/check_page.sh and the lab, see docs/TESTING.md. Here only its syntax is read.
 if command -v node > /dev/null; then
   for script in webui/look.js webui/js/*.js demo/new/*.js tests/ui/*.mjs tests/*.mjs; do
