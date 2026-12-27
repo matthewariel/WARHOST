@@ -215,10 +215,14 @@ While PID 1 does not answer, `/api/servers` is the last answer with `no_answer` 
 HTML, CSS, and JavaScript modules, without a framework, a build step, or anything from the internet. The content policy forbids scripts and styles in the markup.
 
 - **News.** While the tab is visible it asks every 2 seconds for the tiles and for the open server, and nothing while it is hidden.
-- **No contact.** After 6 seconds without any answer, or 4 from one server, the page says so, shows no numbers, and offers nothing that cannot work.
+- **No contact.** After 6 seconds without any answer, or 4 from one server, the page says so, shows no numbers, and offers nothing that cannot work. When PID 1 is silent, that is one notice for all servers. None of them leaves the page, and neither do its unsaved changes.
+- **Slots.** An empty slot offers Set up, and opening it changes nothing. On a phone all empty slots share one row. A slot whose port is taken and a server that WARHOST leaves alone say why and offer nothing. Counts such as "2 of 3 running" are about servers that are set up, and there is none for a single one.
+- **A first visit** opens the first server that runs, else the first one that is set up.
+- **The example.** Its first Start leads to the name field. A second one starts it as it is.
 - **Mods.** Before Steam was asked, a mod is shown with the version and the game build of `scenarios.json`. When somebody opens the Mods tab or picks a map of another pack, the page sends `check_mods`.
 - **Nothing moves under the finger.** The same place takes no second press for 0.6 seconds after Start or Stop. When notices come or go above the maps, the page corrects its scroll position for somebody who is down among them (`holdStill` in `js/main.js`).
-- **Nickname and Auto start** are saved at once through `about`, outside the unsaved changes. A nickname is only for the page. What people need to find the server always has the server name.
+- **Nickname and Auto start** are saved at once through `about`, outside the unsaved changes. The page shows what the owner wants until the answer is there, and the last of several quick changes counts. After a lost answer it reads the state again, and says so when the change did not arrive. A nickname is only for the page. What people need to find the server always has the server name.
+- **Notices about the container** (`js/container.js`), such as how to get five servers, can be closed for good in this browser. They come back when they have something else to say.
 - **Unsaved changes** live in the tab (`sessionStorage`) and survive a reload and a sign-in.
 - **Somebody else saved.** The page lists both sides and offers "Take theirs" or "Keep mine". Nothing is overwritten before that.
 - **Computer players.** With `counts_ai` nobody knows who is in, so the page shows no "2 of 4" and says why.
