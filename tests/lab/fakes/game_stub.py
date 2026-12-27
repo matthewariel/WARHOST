@@ -1,7 +1,7 @@
 """Stands in for warno-server when a check needs players.
 
 The real server never has a player while it is offline. This one writes the same
-status file, with the numbers it finds in /lab-stub-state/state.json. The check
+status file, with the numbers it finds in /lab-stub-state/<game port>.json. The check
 stub-matches-real compares its keys, layout and timing with the real server's.
 """
 import json
@@ -36,7 +36,7 @@ print("Entering in matchmaking state", flush=True)
 wrote = 0
 while True:
     try:
-        state = json.load(open("/lab-stub-state/state.json"))
+        state = json.load(open(f"/lab-stub-state/{port}.json"))
     except (OSError, ValueError):
         state = {}
     now = int(time.time())

@@ -78,12 +78,14 @@ for pid in os.listdir("/proc"):
                 seen[f"/proc/{pid}/{name}"] = open(f"/proc/{pid}/{name}").read().replace("\\0", " ")
             except OSError:
                 pass
-for folder, _, names in os.walk("/server/settings"):
-    for name in names:
-        try:
-            seen[os.path.join(folder, name)] = open(os.path.join(folder, name), errors="replace").read()
-        except OSError:
-            pass
+for top in ("/server/settings", "/run/warhost"):
+    for folder, _, names in os.walk(top):
+        for name in names:
+            path = os.path.join(folder, name)
+            try:
+                seen[path] = open(path, errors="replace").read() if os.path.isfile(path) else ""
+            except OSError:
+                pass
 print(json.dumps(seen))
 """, user=f"{process['uid']}:{process['gid']}"))
     expect("/proc/1/cmdline" in seen and any(name.endswith("variables.ini") for name in seen), f"the look around as the page's user saw too little to show anything: {list(seen)}")
@@ -93,13 +95,15 @@ print(json.dumps(seen))
     expect("webui/server.py" in given and f"WARHOST_WEB_PORT={server.web_port}" in given, f"the page was started with {given}")
     clean(given, "what the page was started with")
     server.stop()
-    clean(server.logs(), "the container log")
-    for name in server.files():
-        if name != "login.ini":
-            clean(server.read(name) or "", f"{name} in the settings folder")
+    clean(server.log(), "the container log")
+    # Whatever the place, only login.ini may have them.
+    own = f"{server.home()}/login.ini"
+    holders = rig.sh(f"cd {server.host} && grep -rlF -e {LOGIN} -e {KEY[-5:]} -e {password} . || true").split("\n")[:-1]
+    expect(holders == [f"./{own}"], f"these files in the settings folder have a secret in them: {holders}, and only {own} should")
 
 
-@check("page-commands", "Everything the page can ask for works from the page: save, stop, start, stop when empty and calling that off, following and pinning a mod", BOTH)
+@check("page-commands", "Everything the page can ask for works from the page: save, stop, start, stop when empty and calling that off, following and pinning a mod, "
+       "a nickname and Auto start", BOTH)
 def page_commands(rig):
     server = rig.server(stub=True, env={"HOST_CONTAINERNAME": "WARHOST-7"})
     server.play(1)
@@ -124,7 +128,12 @@ def page_commands(rig):
     server.becomes("stopped")
     expect(look.do("start").data.get("state") == "starting", "Start did not start")
     server.ready()
-    expect(look.do("dance").status == 404 and look.do("neighbours").status == 404, "a command nobody has was not refused")
+    about = look.do("about", nickname="Friday", auto_start=False).data
+    expect((about.get("nickname"), about.get("auto_start"), about.get("state")) == ("Friday", False, "lobby"), f"the nickname and Auto start got {about}")
+    for command in ("dance", "servers", "neighbours"):
+        expect(look.do(command).status == 404, f"the command {command} was not refused")
+    reply = look.do("stop", server.web_port, when="now")
+    expect((reply.status, reply.code) == (404, "unknown_server") and server.game(), f"Stop for a port that is no server got {reply.status} {reply.text[:200]}")
 
 
 @check("sign-in", "With a password nothing is shown before the sign-in, wrong tries get slower and lock nobody out, and a sign-in lasts through a new container "

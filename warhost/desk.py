@@ -5,13 +5,14 @@ import json
 from warhost import folder, ini, lobby, mods, settings
 from warhost.engine import OFFLINE, RUNNING, STARTING, STOPPING
 from warhost.form import is_number
-from warhost.log import Refused, say
+from warhost.log import Refused, for_the_page, say
+from warhost.memory import LONGEST_NICKNAME, clean_nickname
 
 CHANGED = "Somebody else has changed these settings since this page was loaded. Look at them, then save again."
 # Far more than anybody uses. The page must not be able to fill the disk.
 MOST_MODS = 200
 OWN_ERROR = {"ok": False, "error": "WARHOST ran into an error of its own. The container log has more.", "error_code": "own"}
-NOT_SAVED = ("WARHOST cannot write into the settings folder, so after a restart of the container this server may not be in the state you left it in. "
+NOT_SAVED = ("WARHOST cannot write into the settings folder, so Auto start and the nickname may be forgotten when the container restarts. "
              "Check that the disk has free space. WARHOST goes on trying.")
 
 
@@ -20,10 +21,26 @@ def whole(text):
     return int(text) if text and is_number(text) else None
 
 
+def about_all(form, page, version, catalog):
+    """What the page wants to know and is the same for every server of this container."""
+    return {"address": page.where if page else "", "host": "unraid" if form.unraid else "docker", "container": form.container,
+            "versions": {"warhost": version, "game": whole(catalog.game), "game_name": catalog.game_name}}
+
+
+def without_server(port, state, problem, code, since, page, about):
+    """The state of a slot that is `empty` or `closed`: every field is there, and nothing in it."""
+    return {"ok": True, "state": state, "nickname": "", "auto_start": False, "example": False, "since": since, "step": "", "restarting": False,
+            "problem": problem, "problem_code": code, "problem_mod": "", "starts_again_at": None, "stops_when_empty": False,
+            "restarts_when_empty": False, "restart_asked": False, "players": 0, "players_known": False, "counts_ai": False, "matchmaking": "unknown",
+            "running": None, "saved": None, "revision": "", "unsaved_note": "", "mods": [], "last_mod_check": None,
+            "ports": {"game": port, "page": page.port if page else None}, **about}
+
+
 class Desk:
-    def __init__(self, form, engine, memory, clock, catalog, page, version, sample):
+    def __init__(self, form, engine, memory, clock, catalog, page, about, sample, still_there=lambda: None):
+        """`about` is what about_all() gives. `still_there` raises a Refused when the folder has become something else."""
         self.form, self.engine, self.memory, self.clock, self.catalog, self.page = form, engine, memory, clock, catalog, page
-        self.version, self.sample = version, sample
+        self.about_all, self.sample, self.still_there = about, sample, still_there
 
     def handle(self, request):
         """Answers a control.Request, now or when a restart has been prepared."""
@@ -31,7 +48,7 @@ class Desk:
             if getattr(self, request.command)(request, **request.fields) is not ANSWERED:
                 request.answer(self.picture())
         except Refused as problem:
-            request.answer({"ok": False, "error": str(problem), "error_code": problem.code})
+            request.answer({"ok": False, "error": for_the_page(problem, "try again"), "error_code": problem.code})
         except Exception:
             request.answer(OWN_ERROR)
             raise
@@ -40,6 +57,22 @@ class Desk:
 
     def state(self, _):
         pass
+
+    def create(self, _):
+        """The slot has a server by now, from another window or a second tap. It stays as it is."""
+
+    def about(self, _, nickname=None, auto_start=None):
+        """What is only about the server and not in Eugen's files. It counts at once, and touches nothing that runs."""
+        self.still_there()
+        if nickname is not None:
+            kept = clean_nickname(nickname)
+            if kept is None:
+                raise Refused(f"A nickname has at most {LONGEST_NICKNAME} characters, and no line breaks or marks that cannot be seen.", "settings")
+            self.memory.nickname = kept
+        if auto_start is not None and auto_start is not self.memory.auto_start:
+            self.memory.auto_start = auto_start
+            say(f"Auto start is {'on' if auto_start else 'off'} now, as asked on the page.")
+        self.memory.save()
 
     def start(self, _):
         self.engine.start()
@@ -76,11 +109,12 @@ class Desk:
                     raise
             else:
                 goes_on = "" if problem.code == "called_off" else "The restart was not made, and the server goes on as it is. "
-                request.answer({"ok": False, "error": f"{kept}{goes_on}{problem}", "error_code": problem.code})
+                request.answer({"ok": False, "error": f"{kept}{goes_on}{for_the_page(problem, 'try again')}", "error_code": problem.code})
         self.engine.restart(answer)
         return ANSWERED
 
     def mod(self, _, id, mode, version=None):
+        self.still_there()
         text, _ = self._files()
         on = dict(mods.split(ini.read(text or "")[0].get("ModList", "")))
         if id not in self.memory.mods and len(self.memory.mods) >= MOST_MODS:
@@ -104,14 +138,6 @@ class Desk:
             about.pop("pin", None)
         self.memory.save()
 
-    def neighbours(self, request, servers=None):
-        """The page may not write into the settings folder, and /run is lost with the container. So it keeps the other servers here."""
-        if servers is not None:
-            self.memory.neighbours = servers
-            self.memory.save()
-        request.answer({"ok": True, "servers": self.memory.neighbours})
-        return ANSWERED
-
     # The files
 
     def _files(self):
@@ -124,6 +150,7 @@ class Desk:
 
     def _save(self, new, revision):
         """Returns whether anything was written."""
+        self.still_there()
         for name in ("variables.ini", settings.DECKS):
             folder.is_kept(settings.path_of(self.form, name))
         text, decks = self._files()
@@ -135,7 +162,7 @@ class Desk:
         if changed:
             self._write(new_text if new_text != text else None, new_decks, text, decks)
             say("The page saved new lobby settings. They are used at the next start.")
-        self.memory.other_setup = other
+        self.memory.other_setup, self.memory.example = other, False
         self.memory.save()
         return changed
 
@@ -170,19 +197,17 @@ class Desk:
             problem, code, mod = NOT_SAVED, "settings", ""
         checked = [about["checked"] for about in self.memory.mods.values() if about.get("checked")]
         return {
-            "ok": True, "state": engine.phase(), "since": engine.since, "step": engine.step, "restarting": engine.is_restarting(),
+            "ok": True, "state": engine.phase(), "nickname": self.memory.nickname, "auto_start": self.memory.auto_start,
+            "example": self.memory.example, "since": engine.since, "step": engine.step, "restarting": engine.is_restarting(),
             "problem": problem, "problem_code": code, "problem_mod": mod, "starts_again_at": engine.starts_again_at,
-            "stops_when_empty": self.memory.stopping_when_empty, "restarts_when_empty": engine.restarts_when_empty(),
+            "stops_when_empty": engine.stopping_when_empty, "restarts_when_empty": engine.restarts_when_empty(),
             "restart_asked": engine.restart_asked,
             "players": report.players if report else 0, "players_known": bool(report and report.fresh and not running.counts_ai),
             "counts_ai": bool(running and running.counts_ai), "matchmaking": engine.matchmaking,
             "running": running.lobby if running else None, "saved": lobby.read(text, decks, self.memory.other_setup),
             "revision": self.revision(text, decks), "unsaved_note": lobby.kept_unseen(text, decks),
             "mods": self._mods(text, running), "last_mod_check": int(max(checked)) if checked else None,
-            "versions": {"warhost": self.version, "game": whole(self.catalog.game), "game_name": self.catalog.game_name},
-            "ports": {"game": self.form.port, "page": self.page.port if self.page else None},
-            "address": self.page.where if self.page else "", "host": "unraid" if self.form.unraid else "docker",
-            "container": self.form.container,
+            "ports": {"game": self.form.port, "page": self.page.port if self.page else None}, **self.about_all,
         }
 
     def _mods(self, text, running):

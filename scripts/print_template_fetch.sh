@@ -31,9 +31,10 @@ usage = (
     "--private saves the repository filename where the Apps tab lists private templates.\n"
     "A non-default branch then uses that filename with -NAME before .xml.\n"
     "--clean prints a script that removes those containers, their template files,\n"
-    "and their /mnt/user/appdata/warno/<port>/settings folders.\n"
+    "and their /mnt/user/appdata/warno/<port>/settings folders. For a container with\n"
+    "/mnt/user/appdata/warno itself that is every such folder in it, never the parent.\n"
     "It removes the template image only when no container is still using it.\n"
-    "A settings folder still mounted by another container is left in place."
+    "A settings folder that another container still uses is left in place."
 )
 
 args = sys.argv[2:]
@@ -236,13 +237,23 @@ def emit_clean():
     lines = [
         "# Removes these containers, their template files, and their settings folders.",
         "# Removes the image only when no container is still using it.",
-        "# Removes only /mnt/user/appdata/warno/<port>/settings for these containers.",
-        "# A settings folder still mounted by another container is left in place.",
+        "# Removes only /mnt/user/appdata/warno/<port>/settings folders. A container with",
+        "# /mnt/user/appdata/warno itself has all of them.",
+        "# A settings folder that another container still uses is left in place.",
         f"image={quote(repository)}",
         "settings_list=$(mktemp) || settings_list=",
         "add_settings() {",
         "  path=${1%/}",
         '  case "$path" in',
+        "    /mnt/user/appdata/warno)",
+        '      for folder in "$path"/*; do',
+        '        if [ -d "$folder/settings" ]; then',
+        '          add_settings "$folder/settings"',
+        '        elif [ -f "$folder/login.ini" ]; then',
+        "          printf '%s\\n' \"left settings path in place: $folder\" >&2",
+        "        fi",
+        "      done",
+        "      return ;;",
         "    /mnt/user/appdata/warno/*/settings) ;;",
         "    '') return ;;",
         "    *) printf '%s\\n' \"left settings path in place: $path\" >&2; return ;;",
@@ -253,9 +264,35 @@ def emit_clean():
         "    printf '%s\\n' \"left settings path in place: $path\" >&2",
         "    return",
         "  }",
+        "  # Behind a link the files are somewhere else, and perhaps somebody else's.",
+        '  if [ -L "${path%/settings}" ]; then',
+        "    printf '%s\\n' \"left settings path in place: $path\" >&2",
+        "    return",
+        "  fi",
         '  if [ -n "$settings_list" ]; then',
         "    printf '%s\\n' \"$path\" >> \"$settings_list\"",
         "  fi",
+        "}",
+        "# The same folder has several names on Unraid, such as /mnt/user/x and /mnt/cache/x.",
+        "without_pool() {",
+        '  case "$1" in',
+        "    /mnt/*/*) printf '%s' \"${1#/mnt/*/}\" ;;",
+        "    *) printf '%s' \"$1\" ;;",
+        "  esac",
+        "}",
+        "# Whether one of the mounts in $1 is the folder $2, holds it, or lies in it.",
+        "uses() {",
+        '  wanted=$(without_pool "$2/")',
+        "  printf '%s\\n' \"$1\" | (",
+        "    while IFS= read -r mount; do",
+        '      [ -n "$mount" ] || continue',
+        '      mount=$(without_pool "${mount%/}/")',
+        '      case "$mount" in /|/mnt/) exit 0 ;; esac',
+        '      case "$wanted" in "$mount"*) exit 0 ;; esac',
+        '      case "$mount" in "$wanted"*) exit 0 ;; esac',
+        "    done",
+        "    exit 1",
+        "  )",
         "}",
         f"add_settings {quote(settings_path)}",
         f"for name in {names}; do",
@@ -348,9 +385,7 @@ def emit_clean():
         "        holder=$other",
         "        break",
         "      fi",
-        "      src=$(printf '%s\\n' \"$src\" | head -n 1)",
-        "      src=${src%/}",
-        '      if [ "$src" = "$path" ]; then',
+        '      if uses "$src" "$path"; then',
         "        holder=$other",
         "        break",
         "      fi",

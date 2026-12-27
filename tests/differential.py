@@ -44,6 +44,8 @@ RED_DRAGON, OSLO, RAMSTEIN, ARSENAL = "3811913066", "3474588989", "3705706772", 
 UNLISTED = "3999999998"
 HESSE, JUNGLE = "_2x2_Hesse_2vs2_CONQ", "RDPort_JungleLaw_2v2_CONQ"
 CACHE = "warhost-workshop-versions.txt"
+# Any of these says that a server has been here, see warhost/places.py.
+TRACES = ("variables.ini", "params_for_ai.json", "login.ini", CACHE, ".warhost-status.log")
 
 # Everything that is meant to be different in every case. It is taken out of both sides before they are compared.
 INTENDED = (
@@ -64,14 +66,17 @@ INTENDED = (
     r"^SETTINGS_DIR=.*/server/settings\n",
     # The folder PID 1 is in. It no longer moves into the server's one.
     r"^OLDPWD=.*\n",
+    # One container has all the servers now.
+    r"^Next container on this host: .*\n",
 )
 # The page comes before the settings now, so that a refused start leaves it up. Its lines are compared without their place.
 PAGE_LINES = re.compile(r"^(?:WebUI is off|warning: WebUI ).*\n", re.M)
 # Files that only one of the two leaves in the settings folder. WARHOST removes the ones of v1.22.
 INTENDED_FILES = ("warhost.json", ".warhost-status", ".warhost-supervisor.pid", ".warhost-upstream.pid", ".warhost-webui.pid", ".warhost-webui.ready",
                   ".warhost-webui.log")
-# Which advice follows a pin that is behind: the page can do it now, and saving the mod again no longer does.
-SAME_ADVICE = re.compile(r"((?:To follow updates, remove /[0-9]+ from ModList in variables\.ini)|(?:That pin is behind the Red Dragon pack\.)).*")
+# What the advice after it says has changed. The page can let a mod follow, and nobody needs another container for another server.
+SAME_ADVICE = re.compile(r"((?:To follow updates, remove /[0-9]+ from ModList in variables\.ini)|(?:That pin is behind the Red Dragon pack\.)"
+                         r"|(?:Game port [0-9]+ is already in use)|(?:This settings folder is already used by a running container\.)).*")
 
 # In place of the page of v1.22, which is not in this repository any more.
 OLD_PAGE = """#!/bin/sh
@@ -448,7 +453,7 @@ def form_differs(case, new):
     if address:
         return new["codes"] == [0] and f"warning: Public WAN IP {address} is not the address of an internet connection." in said
     if case.env["EXPOSEDPORT"] == "32767":
-        return new["codes"] == [0] and "Next container on this host: a free Game Port" in said
+        return new["codes"] == [0] and "on port 32767." in said
     return new["codes"] == [1] and "Game port must be from 1 to 32767." in said
 
 
@@ -466,9 +471,9 @@ def spelling_differs(case, new):
 def ports_differ(case, new):
     text = new["log"][0] + new["log"][1]
     if case.env.get("EXPOSEDPORT") == "010400":
-        return "Game Port 10401, WebUI Port 11401" in text
+        return "on port 10400." in text and "Nothing is listening on port 11400." in text
     if case.env.get("WEB_PORT") == "011400":
-        return "WebUI Port 11401" in text and "Nothing is listening on port 11400." in text
+        return "Nothing is listening on port 11400." in text
     return "Game port must be from 1 to 32767." in text and new["codes"] == [1]
 
 
@@ -555,6 +560,9 @@ class Side:
         (self.steam / "bin").mkdir(parents=True)
         (folder / "ports").mkdir()
         plant(self.settings, case.files, case.modes)
+        if not self.settings.exists() or not any((self.settings / name).exists() for name in TRACES):
+            # A container of v1.22 has run here. A folder with nothing in it is a new install, which starts nothing by itself now.
+            plant(self.settings, {".warhost-status.log": ""})
         self.set_steam(case.steam)
         for name, text in (("wget", WGET), ("DepotDownloader", DEPOT_DOWNLOADER)):
             if name not in case.without:

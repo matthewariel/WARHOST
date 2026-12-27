@@ -13,7 +13,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO), str(REPO / "tests")]
 
 import fake_engine  # noqa: E402
-from warhost import catalog, control, desk, engine as machine, form as unraid, log, memory as memory_module, mods, settings, supervisor  # noqa: E402
+from warhost import catalog, control, desk, engine as machine, form as unraid, log, memory as memory_module, mods, server, settings  # noqa: E402
 from warhost.log import Refused  # noqa: E402
 from warhost.memory import Memory  # noqa: E402
 from warhost.status import Report  # noqa: E402
@@ -120,7 +120,7 @@ class Job:
         self.done(self)
 
 
-class World(supervisor.Parts):
+class World(server.Parts):
     """The real files, with a Steam, a port and a status file the test holds."""
 
     def __init__(self, folder, clock, memory, page):
@@ -151,7 +151,7 @@ class Test(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(prefix="warhost-engine-")
         self.addCleanup(folder.cleanup)
         self.folder, self.clock, self.game, self.said = pathlib.Path(folder.name), Clock(), Game(), []
-        for module in (machine, settings, mods, desk, memory_module, supervisor, supervisor.advice, supervisor.unraid):
+        for module in (machine, settings, mods, desk, memory_module, server, server.advice, server.unraid):
             for name in ("say", "complain"):
                 if hasattr(module, name):
                     self.patch(module, name, self.said.append)
@@ -167,11 +167,13 @@ class Test(unittest.TestCase):
         """A container on the same folder. The game server of the one before is gone."""
         self.game.lives = False
         (self.folder / "settings").mkdir(exist_ok=True)
-        self.memory = Memory(str(self.folder / "settings"))
+        self.memory = Memory(str(self.folder / "settings"), 10400)
+        self.memory.save()
         self.world = World(self.folder, self.clock, self.memory, self.has_page)
         self.steam = self.world.on_steam = self.steam or self.world.on_steam
         self.engine = self.world.engine = machine.Engine(self.clock, self.memory, self.game, self.world, self.has_page)
-        self.desk = desk.Desk(self.world.form, self.engine, self.memory, self.clock, CATALOG, None, "1.30", SAMPLE)
+        self.desk = desk.Desk(self.world.form, self.engine, self.memory, self.clock, CATALOG, None,
+                              desk.about_all(self.world.form, None, "1.30", CATALOG), SAMPLE)
 
     @property
     def file(self):
@@ -219,7 +221,7 @@ class Test(unittest.TestCase):
             self.engine.tick()
 
     def ask(self, command, **fields):
-        request = control.Request(*control.check({"command": command, **fields}))
+        request = control.Request(*control.check({"command": command, "server": 10400, **fields}))
         self.desk.handle(request)
         return request
 
@@ -261,30 +263,38 @@ class StartAndStop(Test):
         self.boot()
         self.assertEqual(self.answer("stop", when="now")["state"], "stopping")
         self.engine.tick()
-        self.assertEqual((self.engine.state, self.game.lives, self.saved()["wanted"]), ("stopped", False, "stopped"))
+        self.assertEqual((self.engine.state, self.game.lives), ("stopped", False))
         self.go(DAY, step=600)
         self.assertEqual((self.engine.state, self.game.runs, self.steam.asked), ("stopped", 1, 0))
         self.assertEqual(self.answer("start")["state"], "starting")
         self.work()
         self.opened()
-        self.assertEqual((self.engine.state, self.game.runs, self.saved()["wanted"]), ("running", 2, "running"))
+        self.assertEqual((self.engine.state, self.game.runs), ("running", 2))
 
-    def test_stopped_survives_a_new_container_and_docker_stop_does_not_count_as_stopped(self):
-        self.boot()
-        self.engine.shut_down()
-        self.engine.tick()
-        self.assertEqual(self.engine.exit_code, 143)
-        self.new_container()
-        self.boot()
-        self.assertEqual(self.engine.state, "running")
-        self.answer("stop", when="now")
-        self.engine.tick()
-        self.engine.shut_down()
-        self.assertEqual(self.engine.exit_code, 143)
-        self.new_container()
-        self.boot()
-        self.assertEqual((self.engine.state, self.game.lives, self.world.jobs), ("stopped", False, []))
-        self.assertIn("This server is stopped, as you left it.", self.log())
+    def test_auto_start_alone_decides_what_a_new_container_starts(self):
+        for auto_start, state, words in ((True, "running", "It starts again with the container, because Auto start is on."),
+                                         (False, "stopped", "It stays off until you press Start.")):
+            for stopped in (True, False):
+                with self.subTest(auto_start=auto_start, stopped=stopped):
+                    runs = self.game.runs
+                    self.boot()
+                    if self.engine.state == "stopped":
+                        self.answer("start")
+                        self.work()
+                        self.opened()
+                    self.assertEqual(self.answer("about", auto_start=auto_start)["state"], "lobby", "the mark changed something about the server that runs")
+                    self.assertEqual((self.game.runs, self.saved()["auto_start"]), (runs + 1, auto_start))
+                    if stopped:
+                        self.answer("stop", when="now")
+                        self.engine.tick()
+                        self.assertIn(f"The dedicated server is stopped. {words}", self.said)
+                    self.engine.shut_down()
+                    self.engine.tick()
+                    self.assertEqual(self.engine.exit_code, 143)
+                    self.new_container()
+                    self.boot()
+                    self.assertEqual((self.engine.state, self.game.lives), (state, auto_start))
+        self.assertIn("Auto start is off, so it stays off until you press Start on its page.", self.log())
 
     def test_a_stop_while_the_mods_are_looked_up_calls_the_start_off(self):
         self.engine.boot()
@@ -330,7 +340,6 @@ class WhenEveryoneHasLeft(Test):
         self.boot()
         self.go(60, report=TWO_IN)
         self.assertTrue(self.answer("stop", when="empty")["stops_when_empty"])
-        self.assertEqual((self.saved()["wanted"], self.saved()["stopping_when_empty"]), ("stopped", True))
         self.go(600, report=MATCH)
         self.go(60, report=(0, True))
         self.assertEqual(self.engine.state, "running")
@@ -379,16 +388,16 @@ class WhenEveryoneHasLeft(Test):
         self.answer("stop", when="empty")
         self.assertFalse(self.answer("keep_running")["stops_when_empty"])
         self.go(600, report=EMPTY)
-        self.assertEqual((self.engine.state, self.saved()["wanted"]), ("running", "running"))
+        self.assertEqual(self.engine.state, "running")
 
-    def test_a_reboot_in_between_leaves_it_stopped(self):
+    def test_a_reboot_in_between_forgets_it(self):
         self.boot()
         self.go(60, report=TWO_IN)
         self.answer("stop", when="empty")
         self.engine.shut_down()
         self.new_container()
         self.boot()
-        self.assertEqual((self.engine.state, self.answer("state")["stops_when_empty"]), ("stopped", False))
+        self.assertEqual((self.engine.state, self.answer("state")["stops_when_empty"]), ("running", False), "Auto start is on")
 
     def test_with_computer_players_nobody_knows(self):
         self.lobby(CoopVsAI=1)
@@ -400,7 +409,6 @@ class WhenEveryoneHasLeft(Test):
         self.assertIn("cannot tell when everyone has left", answer["error"])
         state = self.answer("state")
         self.assertEqual((state["counts_ai"], state["players_known"], state["stops_when_empty"]), (True, False, False))
-        self.assertEqual(self.memory.wanted, "running")
 
     def test_a_crash_while_it_waits_leaves_it_stopped(self):
         self.boot()
@@ -424,7 +432,7 @@ class WhenEveryoneHasLeft(Test):
         self.world.report = Report(int(self.clock.now()), False, 1, True)
         self.work()
         self.assertFalse(request._answer["ok"])
-        self.assertEqual((self.answer("state")["stops_when_empty"], self.saved()["wanted"]), (True, "stopped"))
+        self.assertTrue(self.answer("state")["stops_when_empty"])
         self.go(60, report=TWO_IN)
         self.assertEqual(self.engine.state, "running")
         self.go(20, report=EMPTY)
@@ -444,7 +452,7 @@ class WhenEveryoneHasLeft(Test):
                 self.engine.tick()
                 self.opened()
                 self.go(60, report=EMPTY)
-                self.assertEqual((self.engine.state, self.answer("state")["stops_when_empty"], self.saved()["wanted"]), ("running", False, "running"))
+                self.assertEqual((self.engine.state, self.answer("state")["stops_when_empty"]), ("running", False))
 
 
 class RestartWhenEveryoneHasLeft(Test):
@@ -503,7 +511,7 @@ class RestartWhenEveryoneHasLeft(Test):
         self.go(10, report=TWO_IN)
         self.answer("stop", when="empty")
         state = self.answer("restart", when="empty")
-        self.assertEqual((state["stops_when_empty"], state["restart_asked"], self.saved()["wanted"]), (False, True, "running"))
+        self.assertEqual((state["stops_when_empty"], state["restart_asked"]), (False, True))
         state = self.answer("stop", when="empty")
         self.assertEqual((state["stops_when_empty"], state["restart_asked"]), (True, False))
         self.go(60, report=EMPTY)
@@ -580,7 +588,7 @@ class WhatIsKnownOfMods(Test):
 
     def test_a_stopped_server_learns_the_newest_versions_when_the_page_asks(self):
         self.lobby()
-        self.memory.wanted = "stopped"
+        self.memory.auto_start = False
         self.engine.boot()
         for number, mod in enumerate(CATALOG.mods):
             self.steam.mods[mod] = (1000 + number, 50 + number)
@@ -771,15 +779,14 @@ class Failures(Test):
         room = self.full_disk()
         self.answer("stop", when="now")
         self.engine.tick()
-        state = self.answer("state")
+        state = self.answer("about", auto_start=False, nickname="Friday")
         self.assertEqual((state["state"], state["problem_code"]), ("stopped", "settings"))
-        self.assertIn("may not be in the state you left it in", state["problem"])
-        self.assertNotIn("also after a reboot", self.log())
+        self.assertIn("Auto start and the nickname may be forgotten", state["problem"])
         self.go(HOUR)
         self.assertEqual(self.log().count("Could not save warhost.json"), 1)
         room()
         self.go(31)
-        self.assertEqual((self.answer("state")["problem"], self.saved()["wanted"]), ("", "stopped"))
+        self.assertEqual((self.answer("state")["problem"], self.saved()["auto_start"], self.saved()["nickname"]), ("", False, "Friday"))
         self.new_container()
         self.boot()
         self.assertEqual(self.engine.state, "stopped")
@@ -817,11 +824,11 @@ class Failures(Test):
         self.boot()
         self.patch(desk.lobby, "kept_unseen", broken)
         for ask in (lambda: self.ask("state"), lambda: self.ask("start")):
-            request = control.Request("state", {})
+            request = control.Request("state", 10400, {})
             with self.assertRaises(ValueError):
                 self.desk.handle(request)
             self.assertEqual(request._answer["error_code"], "own")
-        request = control.Request("restart", {})
+        request = control.Request("restart", 10400, {})
         self.desk.handle(request)
         with self.assertRaises(ValueError):
             self.work()
@@ -846,13 +853,18 @@ class Failures(Test):
 class WithoutPage(Test):
     has_page = False
 
-    def test_what_is_wanted_is_ignored(self):
-        self.memory.wanted, self.memory.stopping_when_empty = "stopped", True
-        self.memory.save()
-        self.new_container()
-        self.boot()
-        self.go(600, report=EMPTY)
-        self.assertEqual(self.engine.state, "running")
+    def test_auto_start_does_not_count_for_the_first_server_and_an_example_never_starts(self):
+        for example, always, auto_start, state in ((False, True, False, "running"), (False, False, False, "stopped"), (False, False, True, "running"),
+                                                   (True, True, False, "stopped"), (True, True, True, "stopped")):
+            with self.subTest(example=example, always=always, auto_start=auto_start):
+                self.memory.auto_start, self.memory.example = auto_start, example
+                self.memory.save()
+                self.new_container()
+                self.engine.boot(always=always)
+                self.work()
+                self.opened()
+                self.go(600, report=EMPTY)
+                self.assertEqual((self.engine.state, self.engine.exit_code), (state, None))
 
     def test_a_dead_server_ends_the_container_with_its_exit_code(self):
         self.boot()
@@ -860,6 +872,13 @@ class WithoutPage(Test):
         self.engine.tick()
         self.assertEqual(self.engine.exit_code, 7)
         self.assertIn("The dedicated server ended by itself with exit code 7, so this container stops too.", self.log())
+
+    def test_where_others_run_on_the_log_does_not_say_that_the_container_stops(self):
+        self.boot()
+        self.world.form = self.world.form._replace(many=True)
+        self.game.die()
+        self.engine.tick()
+        self.assertIn("The dedicated server ended by itself with exit code 7. Without the WebUI it stays off until the container restarts.", self.log())
 
     def test_a_refused_start_ends_the_container(self):
         self.lobby("none")
@@ -952,7 +971,7 @@ class SaveAndRestart(Test):
         self.engine.tick()
         self.assertEqual(self.restart(serverName="New")._answer["state"], "starting")
         self.work()
-        self.assertEqual((self.game.runs, self.saved()["wanted"]), (2, "running"))
+        self.assertEqual(self.game.runs, 2)
 
     def test_an_old_tab_changes_nothing(self):
         self.boot()
@@ -1293,18 +1312,41 @@ class Files(Test):
         self.assertIn("No space left on device", answer["error"])
         self.assertEqual({path.name: path.read_bytes() for path in (self.folder / "settings").iterdir()}, before)
 
-    def test_a_stopped_server_that_v1_22_has_run_since_runs(self):
-        self.boot()
-        self.answer("stop", when="now")
-        self.engine.tick()
-        for name, wanted in ((".warhost-status", "running"), ("nothing of it", "stopped")):
-            (self.folder / "settings" / name).write_text("GameState=0\n")
-            memory = Memory(str(self.folder / "settings"))
-            memory.clear_older_release(supervisor.LEFT_OVER)
-            self.assertEqual(memory.wanted, wanted)
-            self.assertFalse((self.folder / "settings/.warhost-status").exists())
-            memory.wanted = "stopped"
-            memory.save()
+    def test_what_auto_start_is_where_nobody_has_set_it(self):
+        """The first start of 1.30 decides, writes it down, and nothing changes it afterwards but the owner."""
+        path, left = self.folder / "settings/warhost.json", self.folder / "settings/.warhost-status"
+        stopped, running = '{"wanted": "stopped"}', '{"wanted": "running"}'
+        for text, files_of_1_22, one, many in (
+                (None, False, True, False), (None, True, True, False), (running, False, True, False), (stopped, False, False, False), (stopped, True, True, False),
+                ("{", False, False, False), ("{", True, True, False), ('{"auto_start": 1}', False, True, False),
+                ('{"auto_start": true}', False, True, True), ('{"auto_start": false}', False, False, False), ('{"auto_start": false}', True, False, False)):
+            for alone, wanted in ((True, one), (False, many)):
+                with self.subTest(text=text, files_of_1_22=files_of_1_22, alone=alone):
+                    path.unlink(missing_ok=True)
+                    if text:
+                        path.write_text(text)
+                    if files_of_1_22:
+                        left.write_text("GameState=0\n")
+                    memory = Memory(str(self.folder / "settings"), 10400, ran_before=alone)
+                    memory.clear_older_release(server.LEFT_OVER)
+                    memory.save()
+                    self.assertEqual((memory.auto_start, self.saved()["auto_start"], self.saved()["port"]), (wanted, wanted, 10400))
+                    self.assertFalse(left.exists())
+                    left.write_text("GameState=0\n")
+                    memory = Memory(str(self.folder / "settings"), 10400, ran_before=True)
+                    memory.clear_older_release(server.LEFT_OVER)
+                    self.assertIs(memory.auto_start, wanted, "decided once and for all")
+
+    def test_a_new_server_has_its_auto_start_on_the_disk_before_anything_else(self):
+        """Memory takes what it reads for saved. A new server without a file would then never get one, and look like an old one at the next start."""
+        memory = Memory(str(self.folder / "settings"), 10401, new=True, ran_before=True)
+        memory.save()
+        self.assertEqual({name: self.saved()[name] for name in ("auto_start", "example", "port")}, {"auto_start": False, "example": True, "port": 10401})
+        again = Memory(str(self.folder / "settings"), 10401, ran_before=True)
+        self.assertEqual((again.auto_start, again.example), (False, True))
+        before = (self.folder / "settings/warhost.json").stat().st_mtime_ns
+        again.save()
+        self.assertEqual((self.folder / "settings/warhost.json").stat().st_mtime_ns, before, "a start that changes nothing writes nothing")
 
     def test_a_lobby_against_ai_of_v1_22_is_known_as_one_without(self):
         """Its page saved decks for one side only, and then Eugen's server opens a lobby for people."""
@@ -1332,17 +1374,58 @@ class Files(Test):
         self.assertEqual((self.folder / "settings/variables.ini.bak").read_text(), before)
         self.nothing_staged()
 
-    def test_the_page_keeps_the_other_servers_here(self):
-        servers = [{"port": 11401, "game_port": 10401, "container": "WARHOST-2", "lobby": {"serverName": "Friday", "players": 6, "mods": [OSLO]}}, {"port": 11402}]
-        self.assertEqual(self.answer("neighbours"), {"ok": True, "servers": []})
-        self.assertEqual(self.answer("neighbours", servers=servers)["servers"], servers)
+    def test_nickname_and_auto_start_count_at_once_and_touch_nothing_else(self):
+        self.boot()
+        before = self.answer("state")
+        for fields in ({"nickname": "  PvE nights \U0001f1e9\U0001f1ea "}, {"auto_start": False}, {"nickname": "", "auto_start": True}, {"nickname": "\u540d" * 40}):
+            state = self.answer("about", **fields)
+            for name, value in fields.items():
+                self.assertEqual((state[name], self.saved()[name]), (value.strip() if name == "nickname" else value,) * 2)
+            self.assertEqual({**state, "nickname": "", "auto_start": True}, before)
+        self.assertEqual(self.game.runs, 1)
         self.new_container()
-        self.assertEqual(self.answer("neighbours")["servers"], servers)
-        for bad in ({}, [1], [{}], [{"port": "11401"}], [{"port": 0}], [{"port": True}], [{"port": 5, "lobby": 5}], [{"port": 5, "path": "/etc"}],
-                    [{"port": 5, "lobby": {"map": {"a": 1}}}], [{"port": 5, "container": "x" * 501}], [{"port": 5, "lobby": {"mods": ["x" * 41]}}],
-                    [{"port": port} for port in range(1, 22)]):
-            with self.assertRaises(control.Senseless, msg=str(bad)[:60]):
-                control.check({"command": "neighbours", "servers": bad})
+        self.assertEqual(self.answer("state")["nickname"], "\u540d" * 40)
+        self.assertNotIn("PvE nights", self.log() + self.file.read_text(), "a nickname is for the page alone")
+        for bad in ("x" * 41, "a\nb", "a\u202eb", "\u2066a", "a\x00", "\ud800", "\ufeffx"):
+            answer = self.answer("about", nickname=bad, auto_start=False)
+            self.assertEqual((answer["ok"], answer["error_code"]), (False, "settings"), ascii(bad))
+        self.assertEqual((self.saved()["nickname"], self.saved()["auto_start"]), ("\u540d" * 40, True), "a refused message changes nothing at all")
+        for bad in ({}, {"nickname": 5}, {"auto_start": 1}, {"auto_start": "true"}, {"auto_start": None}, {"auto_start": True, "port": 5}):
+            with self.assertRaises(control.Senseless, msg=str(bad)):
+                control.check({"command": "about", "server": 10400, **bad})
+
+    def test_every_message_says_for_which_server_it_is(self):
+        for command in set(control.COMMANDS) - {"servers"}:
+            for bad in ({}, {"server": "10400"}, {"server": True}, {"server": None}, {"server": 10400.0}):
+                with self.assertRaises(control.Senseless, msg=f"{command} {bad}"):
+                    control.check({"command": command, "nickname": "x", **bad})
+        self.assertEqual(control.check({"command": "servers"}), ("servers", None, {}))
+        with self.assertRaises(control.Senseless):
+            control.check({"command": "servers", "server": 10400})
+
+    def test_an_example_is_one_until_somebody_saves_or_starts_it(self):
+        def example():
+            self.memory.example = True
+            self.memory.save()
+            self.new_container()
+            self.memory.auto_start = False
+            self.engine.boot()
+            self.assertTrue(self.answer("state")["example"])
+        example()
+        self.assertEqual(self.engine.state, "stopped")
+        self.assertIn("This is the example server, so it stays off until you press Start on its page.", self.said)
+        self.answer("about", nickname="Mine")
+        self.assertTrue(self.answer("state")["example"])
+        # Set up in advance: it counts from the first save or start on, and until then nobody floods WARNO's list.
+        self.assertTrue(self.answer("about", auto_start=True)["example"])
+        self.new_container()
+        self.engine.boot()
+        self.assertEqual((self.engine.state, self.memory.auto_start, self.memory.example), ("stopped", True, True))
+        self.assertFalse(self.answer("save", lobby={"serverName": "Mine"}, revision=self.answer("state")["revision"])["example"])
+        self.assertFalse(self.saved()["example"])
+        example()
+        self.assertFalse(self.answer("start")["example"])
+        self.assertFalse(self.saved()["example"])
 
     def test_the_stand_in_of_the_page_s_tests_answers_like_this_one(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1364,8 +1447,8 @@ class Files(Test):
             self.new_container()
             self.boot()
             state = self.answer("state")
-            self.assertEqual((state["state"], self.game.lives, self.saved()["wanted"]), ("stopped", False, "stopped"), text[:30])
-            self.assertIn("does not know whether this server was running", state["problem"])
+            self.assertEqual((state["state"], self.game.lives, self.saved()["auto_start"]), ("stopped", False, False), text[:30])
+            self.assertIn("does not know whether this server starts by itself", state["problem"])
             self.assertEqual((self.folder / "settings/warhost.json.broken").read_text(), text)
         self.new_container()
         self.boot()
@@ -1375,13 +1458,13 @@ class Files(Test):
     def test_a_warhost_json_with_senseless_fields(self):
         """json.loads takes NaN and numbers without an end, and a hand edit can hold anything."""
         path = self.folder / "settings/warhost.json"
-        for text in ('{"wanted": 5, "mods": {"x": 1, "5": {"pin": "a", "checked": "b"}}, "restarts": [1, {"time": "x"}], "other_setup": [], "neighbours": [1, {"port": 0}]}',
+        for text in ('{"wanted": 5, "mods": {"x": 1, "5": {"pin": "a", "checked": "b"}}, "restarts": [1, {"time": "x"}], "other_setup": [], "nickname": ["x"], "example": 5}',
                      '{"mods": {"%s": {"checked": NaN}}, "restarts": [{"time": NaN, "mod": "5", "version": "1"}]}' % OSLO,
                      '{"mods": {"%s": {"checked": 1e999, "version": "%s"}}, "restarts": [{"time": -1, "mod": "5", "version": "1"}]}' % (OSLO, "9" * 3000)):
             path.write_text(text)
             self.new_container()
             self.boot()
-            self.assertEqual((self.memory.wanted, self.memory.pins(), self.memory.restarts, self.memory.neighbours), ("running", {}, [], []))
+            self.assertEqual((self.memory.auto_start, self.memory.pins(), self.memory.restarts, self.memory.nickname, self.memory.example), (True, {}, [], "", False))
             self.assertTrue(self.answer("state")["ok"])
 
     def nothing_staged(self):

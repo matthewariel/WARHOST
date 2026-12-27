@@ -1,6 +1,6 @@
 # Architecture
 
-WARHOST puts a settings wrapper and a web page around Eugen Systems' official WARNO dedicated-server image, `eugensystems/warno`. This is how version 1.30 behaves.
+WARHOST puts a settings wrapper and a web page around Eugen Systems' official WARNO dedicated-server image, `eugensystems/warno`. One container runs up to five servers. This is how version 1.30 behaves.
 
 | Question | Where |
 | --- | --- |
@@ -11,6 +11,32 @@ WARHOST puts a settings wrapper and a web page around Eugen Systems' official WA
 | Why it is like this, how it was measured, what is still open | [DECISIONS.md](DECISIONS.md), [EVIDENCE.md](EVIDENCE.md), [ROADMAP.md](ROADMAP.md) |
 
 "The wrapper" and "PID 1" are the Python package `warhost/`. "The page" is `webui/`.
+
+## One container, five servers
+
+- `warhost/places.py` finds the servers in the Settings Folder and makes folders for new ones.
+- `warhost/server.py` is one server with everything of its own: its folder and lock, its memory (`warhost.json`), its engine, and its desk, which answers the page.
+- `warhost/supervisor.py` has what there is once: the signals, the page, the socket, and the list of servers. Every event goes through it to the server it is about, and an error in one server ends there.
+
+**A slot** is one of the five places on the page and is known by its game port. The slots are the servers that were found, filled up with the free ports from `EXPOSEDPORT` on. The page's own port is skipped.
+
+**Two layouts** of the Settings Folder:
+
+| | Many | One |
+| --- | --- | --- |
+| The folder holds | a folder for each server, `10400/settings/` (WARHOST makes these) or `10400/`, and the file `warhost-servers.txt` | the files of one server, as in every container before 1.30 |
+| Slots | five | one, on the form's Game Port |
+| Eugen's server runs in | `/run/warhost/10400/` | `/server` |
+| Status file | `/run/warhost/10400/status` | `/run/warhost/status` |
+| Lines in the log | start with `[10400] `, except those about the container or the page | as they are |
+
+`warhost-servers.txt` is what tells them apart when an old release has left files at the top of a folder for many.
+
+**Which folder is which server.** The `port` in its `warhost.json` counts first, then the name of the folder. `settings/` right below the Settings Folder is the first game port. A folder with another name and no port, a link, and a folder with several servers of its own are not used, and the page names them. When two folders have one port, the one that is named after it is the server, and the other one is taken for a copy and named on the page. When neither is, or both are (`10400/` and `10400/settings/`), both are left alone. Of more than five servers the ones used are the one on the first game port, then those with Auto start, then those in the form's range, then by number.
+
+**The run folder.** Eugen's script goes into `settings` and starts `../warno-server`, and the server reads its files from where it stands. So `/run/warhost/10400/` has a link to the program, and its `settings/` has links to the files in the server's own folder. WARHOST's own files and the `.bak` copies are not linked. `banned_clients.ini` always is, because the server makes it ([EVIDENCE.md](EVIDENCE.md#five-servers-in-one-container-2026-12-27)). The links are made new at every start. Nothing is copied, so nothing has to be copied back.
+
+**The container's arguments** go to every server. An own `-statusfile` counts for the first one only.
 
 ## Images and releases
 
@@ -37,6 +63,8 @@ The labels `org.opencontainers.image.revision`, `.version`, `.created`, and `war
 | `WEB_UI` | `true` | off |
 | `WEB_PORT` | `11400` | Game Port plus 1000 |
 
+`EXPOSEDPORT` is the first of the five game ports. A server that exists keeps its port when that changes. All fields count for every server.
+
 `WEB_PASSWORD` gives the page a password. It is a container variable like the others.
 
 What `warhost/form.py` does with the values:
@@ -50,7 +78,7 @@ How Unraid treats the template, read in its [webgui](https://github.com/unraid/w
 
 - Each field description is printed under its input. `Display="advanced"` fields are behind Show more settings ([CreateDocker.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/CreateDocker.php)).
 - In the Overview `[` and `]` become tags, `<br>` becomes a newline, tags are stripped, and the basic view turns newlines into line breaks (same file).
-- The Docker button opens the address in Advanced View, WebUI. On host networking `[PORT:11400]` stays 11400 ([DockerClient.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/DockerClient.php), `getControlURL`), so a second server needs that box changed by hand.
+- The Docker button opens the address in Advanced View, WebUI. On host networking `[PORT:11400]` stays 11400 ([DockerClient.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/DockerClient.php), `getControlURL`), so a container with another WebUI Port needs that box changed by hand.
 - On host networking a `Type="Port"` field becomes a variable instead of `-p`, and a blank field gets its `Default` back ([Helpers.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/Helpers.php), `xmlToCommand` and `xmlToVar`).
 - Every container gets `HOST_OS=Unraid` and its own name in `HOST_CONTAINERNAME` (same file). Elsewhere the log leaves out Unraid's folders and buttons.
 
@@ -60,16 +88,23 @@ How Unraid treats the template, read in its [webgui](https://github.com/unraid/w
 
 1. installs its signal handlers, so that `docker stop` works at every moment
 2. checks the form
-3. takes an exclusive lock on `warhost.lock` in the settings folder and holds it until the container ends. A second container on the same folder stops here
-4. removes leftover `.warhost-stage.*` folders and reads `warhost.json`
-5. opens the control socket and starts the page, when `WEB_UI` is on. A refused start leaves it up
-6. starts the game server, unless the owner has stopped it
+3. looks into the Settings Folder. In a folder for many servers it leaves `warhost-servers.txt`
+4. opens the control socket and starts the page, when `WEB_UI` is on
+5. opens each server: takes an exclusive lock on `warhost.lock` in its folder and holds it until the container ends, removes leftover `.warhost-stage.*` folders, reads `warhost.json`, and writes down what is new in it
+6. makes the example when there is no server at all
+7. starts the servers with Auto start
+
+A folder that cannot be used closes only its own slot. In a folder for many it is looked at every 30 seconds, so a server whose old container is stopped comes in by itself.
+
+**Auto start** in `warhost.json` alone decides whether a server starts with the container. Start and Stop do not change it. When it is missing, the server of a folder for one gets it on, because it ran with its container before 1.30. One in a folder for many gets it off, because nobody can tell whether its container was running. Whatever is decided is written down at once. So an update in the old containers brings each server's Auto start along.
+
+**The example** is the first lobby on a new install, with `example` in its `warhost.json`. It never starts by itself. The first save or start, or a change of `variables.ini` by hand, makes it an ordinary server.
 
 A start of the game server checks the Game Port, looks up the mods, writes the settings, and runs `/server/entrypoint2.sh` in a session of its own with `-statusfile`. The container's own arguments go on to it. The page never gets the Eugen login, the key, or `WEB_PASSWORD`.
 
-**The Game Port** is taken when `/proc/net` shows a listening TCP socket or any UDP socket on it. Closing TCP connections do not count.
+**A game port** is taken when `/proc/net` shows a listening TCP socket or any UDP socket on it. Closing TCP connections do not count.
 
-### Files in the settings folder
+### Files in a server's folder
 
 | File | Written |
 | --- | --- |
@@ -78,7 +113,8 @@ A start of the game server checks the Game Port, looks up the mods, writes the s
 | `params_for_ai.json` | two empty deck lists when it is missing, then only by a save |
 | `*.bak` | the file before the last save |
 | `warhost-workshop-versions.txt` | the mod numbers of the last start, see [Workshop mods](#workshop-mods) |
-| `warhost.json` | what WARHOST has to remember: stopped or running, pins, what is known of the mods, restarts of the last day, the other servers. `warhost/memory.py` lists the fields |
+| `warhost.json` | what WARHOST has to remember: Auto start, the nickname, whether it is the example, the game port, pins, what is known of the mods, restarts of the last day. `warhost/memory.py` lists the fields |
+| `banned_clients.ini` | by Eugen's server |
 | `.warhost-status.log`, `.1` | changes of the lobby line with their local time, up to 1 MB each |
 
 The first lobby is `SEED` in `warhost/lobby.py`, the same as `samples/variables.ini.example`: Hesse 2v2 Conquest, no mods.
@@ -86,8 +122,8 @@ The first lobby is `SEED` in `warhost/lobby.py`, the same as `samples/variables.
 - Files are written in a private mode-`700` folder `.warhost-stage.*` and renamed into place. A link at the final name is replaced and never followed. A folder at the name of one of the three Eugen files stops the start.
 - With the page on, `variables.ini` and `params_for_ai.json` get mode `644`, for the owner on a network share. The page does not read them.
 - A start that changes nothing writes nothing, so it also works on a full disk.
-- `WRITE_CONFIG=false` leaves the owner's three files as they are, sets `login.ini` to `600`, looks up no mods, and refuses a start when one of the three is missing.
-- A `warhost.json` that cannot be read means "stopped", and its text is kept as `warhost.json.broken`. A missing one means "running". When run files of v1.22 are in the folder, that release has run the server since, so the server starts.
+- `WRITE_CONFIG=false` leaves the owner's three files as they are, sets `login.ini` to `600`, looks up no mods, and refuses a start when one of the three is missing. New servers cannot be set up on the page then, and there is no example.
+- A `warhost.json` that cannot be read means that Auto start is off, and its text is kept as `warhost.json.broken`.
 
 ### Hints in the log
 
@@ -97,24 +133,25 @@ None of these stops a start (`warhost/advice.py`): a map that is not from the ba
 
 `warhost/engine.py` is a state machine: `stopped`, `starting`, `running`, `stopping`, `failed`.
 
-- **Stop and Start.** What the owner last chose is kept in `warhost.json` and survives restarts and updates. `docker stop` does not change it.
+- **Stop and Start** are for now. What happens at the next start of the container is up to Auto start.
+- **`docker stop`** and every restart or update of the container stop all servers at the same time.
 - **When everyone has left** stops the server after two fresh reports in a row with no match and nobody in. Only reports from after the press count. A restart can wait for the same moment. Both are refused with computer players, whom Eugen's server counts like people.
 - **Save and restart** looks up and writes everything while the old server runs, and only then stops it. A refusal leaves the match running and the settings saved.
 - **Stopping** is `SIGTERM`, then `SIGKILL` after 2.5 seconds, to everything in the server's session. After `docker stop` the exit code is 143.
 - **A server that ends by itself** is named in the log and starts again after 5, 20, and 60 seconds. After three ends within 10 minutes it stays `failed` until Start. After an hour of running the pauses are short again.
 - **A refused start** is `failed` with a sentence on the page. A taken game port and a full disk are looked at every 30 seconds, and the server starts once that is over.
-- **The container ends by itself** with exit code 1 for a bad form field or a settings folder that is in use or cannot be written.
-- **Without a page** nobody could press Start. So the owner's last choice is ignored, a refused start ends the container with 1, and a dead server ends it with its own exit code.
+- **The container ends by itself** with exit code 1 for a bad form field, and in a folder for one also when that folder is in use or cannot be written.
+- **Without a page** nobody could press Start. So the server on the first game port, or the only one, always starts, and the others when they have Auto start. The example does not. A server that ends or is refused stays off, and when none is left the container ends, with 1 or the server's own exit code.
 
 ## Server status
 
 Eugen documents a [status file](https://hub.docker.com/r/eugensystems/warno) with `Timestamp`, `GameState` (`0` while no game is in progress), and `NbPlayersAndIA` (players and computer players). No other `GameState` is documented, so WARHOST calls every other number a match.
 
-WARHOST passes `-statusfile=/run/warhost/status`, inside the container, so that the owner's disks can sleep. Where that folder cannot be written the file is `.warhost-status` in the settings folder. An owner's own `-statusfile` argument is kept, and that file is watched.
+WARHOST passes `-statusfile` with a file under `/run/warhost`, inside the container, so that the owner's disks can sleep. Where that folder cannot be written, a container with a folder for one uses `.warhost-status` in it, and one with a folder for many does not start. An owner's own `-statusfile` argument is kept, and that file is watched.
 
 The wrapper reads it every 5 seconds and prints a line when it changes, and again every 5 minutes. Only changes go into `.warhost-status.log`. A file that has not moved for 30 seconds gives one warning. So does a matchmaking that has not answered for a minute, and the log says when it is back.
 
-The server's output goes into the container log byte for byte. `warhost/output.py` reads along for matchmaking, the open lobby, and `Fatal error`.
+The server's output goes into the container log byte for byte, with the game port in front of each line when there are several. `warhost/output.py` reads along for matchmaking, the open lobby, and `Fatal error`.
 
 ## Workshop mods
 
@@ -130,51 +167,48 @@ A joining game compares the number in `ModList` with `Version` in the mod's `Con
 
 ## The page as a process
 
-PID 1 starts `webui/server.py`, which takes its port and then becomes `warhost-web` for good. If it cannot give up root, it does not run. When it ends, it is started again after 1, 2, 5, 10, 20, and then every 30 seconds. The game server is not touched. A taken page port is tried again every 30 seconds.
+PID 1 starts `webui/server.py`, which takes its port and then becomes `warhost-web` for good. If it cannot give up root, it does not run. When it ends, it is started again after 1, 2, 5, 10, 20, and then every 30 seconds. The game servers are not touched. A taken page port is tried again every 30 seconds.
 
-A `WEB_PORT` that is no port, or the same as the Game Port, means no page, and the game server still starts. The log names the page's address in the home network.
+A `WEB_PORT` that is no port, or the same as the Game Port, means no page, and the game servers still start. The log names the page's address in the home network.
 
 With a password, PID 1 hands over a check value and a cookie key through a pipe (`warhost/sign_in.py`).
 
 ## WebUI backend
 
-It only checks who asks and passes the request on, to PID 1's socket or to the page of another server on this machine. It never opens the settings folder.
+It only checks who asks and passes the request on, to PID 1's socket. It never opens the settings folder.
 
 | Address | Answer |
 | --- | --- |
 | `GET /api/hello` | `{"warhost", "port", "password"}`, without a sign-in |
 | `POST /api/sign-in` `{password}`, `POST /api/sign-out` | `{"ok": true}` and the cookie |
-| `GET /api/servers` | `{"ok": true, "servers": [tile, ...]}`, at most five, by port |
-| `GET /api/s/<page port>/state`, `POST /api/s/<page port>/<command>` | PID 1's own answer, from this server or from a neighbour |
-| `POST /api/forget` `{port}` | `{"ok": true}` |
+| `GET /api/servers` | PID 1's answer to `servers`, see [CONTROL.md](CONTROL.md#the-state), and `others`: `[{"page_port": 11401, "older": false}]` |
+| `GET /api/s/<game port>/state`, `POST /api/s/<game port>/<command>` | PID 1's own answer. The commands are `save`, `start`, `stop`, `keep_running`, `restart`, `mod`, `check_mods`, `create`, and `about` |
 
-**A tile** has `port` (the page's), `self`, `game_port`, `container`, `lobby` (what runs, or what is saved when nothing runs), and from the state `state`, `since`, `step`, `restarting`, `problem`, `problem_code`, `starts_again_at`, `players`, `players_known`, `counts_ai`, `stops_when_empty`, and `restarts_when_empty`.
-
-Besides PID 1's states a tile can be `away` (its container is off), `older` (a WARHOST before 1.30), `locked` (another password, or it has one and this server has none), `no_answer`, or `asking` (no answer yet since this page started). Such a tile has only its ports, `container`, and the last known `lobby`. A server that has answered before is shown as `away` or `no_answer` only after 10 seconds.
+While PID 1 does not answer, `/api/servers` is the last answer with `no_answer` as the state of every server. `empty` and `closed` stay. Without a last answer it is a 503, never an empty list.
 
 **A refusal** is `{"ok": false, "error", "error_code"}`:
 
 | Status | `error_code` |
 | --- | --- |
 | 401 | `sign_in`, `wrong_password` |
-| 403 | `needs_password`, `not_from_page`, `locked` |
-| 404 | `not_found`, `unknown` |
+| 403 | `needs_password`, `not_from_page` |
+| 404 | `not_found`, `unknown_server` |
 | 405 | `wrong_method` |
-| 409 | `changed_elsewhere`, `older` |
+| 409 | `changed_elsewhere` |
 | 400, 408, 413, 415 | `unreadable` |
 | 422 | whatever else PID 1 refused, with its sentence |
 | 500, 502 | `page_error`, `nonsense` |
-| 503 | `no_engine`, `away` |
-| 504 | `silent`, `no_answer`. Nobody knows whether the change happened, so read the state before repeating it |
+| 503 | `no_engine` |
+| 504 | `silent`. Nobody knows whether the change happened, so read the state before repeating it |
 
 **Who may ask:**
 
 - Without a password the page answers only to IP addresses and to names of a home network (`OWN_ENDINGS` in `webui/auth.py`). Any other name gets one sentence.
 - A change needs the header `X-WARHOST-Request: 1` and an `Origin` that matches `Host`. A proxy in front of the page must therefore pass `Host` on unchanged.
 - Wrong passwords make the next answer slower, up to 5 seconds, and lock nobody out. The cookie lasts 30 days.
-- Servers with the same `WEB_PASSWORD` and Eugen key accept each other's sign-in. A browser sends the cookie to every port of a host name, so two servers with different passwords under one name sign each other out.
+- One sign-in is for all servers of the container. Two containers with the same `WEB_PASSWORD` and Eugen key accept each other's. A browser sends the cookie to every port of a host name, so two containers with different passwords under one name sign each other out.
 
-**Neighbours** are looked for on `127.0.0.1`, ports 11400 to 11409. PID 1 remembers them for the page in `warhost.json`.
+**Other containers.** Every 60 seconds the page asks `/api/hello` on `127.0.0.1`, ports 11400 to 11409, without a cookie. What answers is in `others`, and the page says how to bring them into this container. `older` is a WARHOST up to 1.22. Nothing is passed on to them.
 
 ## WebUI
 
@@ -184,6 +218,7 @@ HTML, CSS, and JavaScript modules, without a framework, a build step, or anythin
 - **No contact.** After 6 seconds without any answer, or 4 from one server, the page says so, shows no numbers, and offers nothing that cannot work.
 - **Mods.** Before Steam was asked, a mod is shown with the version and the game build of `scenarios.json`. When somebody opens the Mods tab or picks a map of another pack, the page sends `check_mods`.
 - **Nothing moves under the finger.** The same place takes no second press for 0.6 seconds after Start or Stop. When notices come or go above the maps, the page corrects its scroll position for somebody who is down among them (`holdStill` in `js/main.js`).
+- **Nickname and Auto start** are saved at once through `about`, outside the unsaved changes. A nickname is only for the page. What people need to find the server always has the server name.
 - **Unsaved changes** live in the tab (`sessionStorage`) and survive a reload and a sign-in.
 - **Somebody else saved.** The page lists both sides and offers "Take theirs" or "Keep mine". Nothing is overwritten before that.
 - **Computer players.** With `counts_ai` nobody knows who is in, so the page shows no "2 of 4" and says why.
@@ -195,7 +230,7 @@ HTML, CSS, and JavaScript modules, without a framework, a build step, or anythin
 
 Eugen recommends the host network and one port, forwarded as TCP and UDP ([Starting docker container](https://hub.docker.com/r/eugensystems/warno)). `10400` is this repository's default, not Eugen's. Players join by server name. RCON is not on the form.
 
-One more server is one more container from the same template, with its own name, settings folder, Game Port, and WebUI Port. One login and key run at most five servers ([Obtaining access key](https://hub.docker.com/r/eugensystems/warno)).
+All servers of a container share its network, each on its own port. One login and key run at most five servers ([Obtaining access key](https://hub.docker.com/r/eugensystems/warno)), so a second container is only for a second login. Its Settings Folder has to be outside the first one, because every server of a container gets the login of its form.
 
 ## Test seams
 

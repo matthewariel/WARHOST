@@ -20,6 +20,17 @@ class Report(NamedTuple):
     fresh: bool
 
 
+def without_own_file(arguments):
+    """The container's arguments go to every server, but one file cannot be the status of several."""
+    kept, skip = [], False
+    for argument in arguments:
+        if skip or argument == "-statusfile":
+            skip = not skip
+        elif not argument.startswith("-statusfile="):
+            kept.append(argument)
+    return kept
+
+
 def arrange(form, arguments, place):
     """Which status file to watch, or None, and the argument the game server needs for it.
 
@@ -37,7 +48,8 @@ def arrange(form, arguments, place):
         if not given:
             say("warning: -statusfile needs a path, so lobby status is not reported.")
             return None, []
-        return os.path.join(form.settings, given), []
+        # From where the server runs, see game.py.
+        return os.path.join(f"{place}/settings" if form.many else form.settings, given), []
     if place:
         folder.remove_file(f"{place}/status")
         return f"{place}/status", [f"-statusfile={place}/status"]

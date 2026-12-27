@@ -59,9 +59,20 @@ export class ServerPage {
   async mainButton() { return this.text("#go-big"); }
   // Whether anything on the page still offers to start, stop or save.
   async canAct() { return await this.page.locator("#go-big, .go:visible, #restart").count() > 0 || await this.canSave(); }
-  async tileButton(port) { return await this.page.locator("#go-" + port).isVisible() ? this.text("#go-" + port) : ""; }
-  // What stands instead of the maps when this page cannot change the open server.
-  async whatToDo() { return await this.page.locator("#shut").isVisible() ? this.text("#shut") : ""; }
+  // A free place: opens it and makes a server there.
+  async setUp(port) {
+    await this.openServer(port);
+    await this.page.locator("#shut").getByRole("button", { name: "Set up" }).click();
+    await this.page.locator("#shut").waitFor({ state: "hidden" });
+    await this.page.waitForSelector("body:not(.unread) #strip");
+  }
+  async nickname() { return this.page.locator("#nickname").inputValue(); }
+  async setNickname(text) {
+    await this.page.locator("#nickname").fill(text);
+    await this.page.locator("#nickname").press("Enter");
+  }
+  async autoStart() { return this.page.locator("#auto-start").isChecked(); }
+  async setAutoStart(on) { if (await this.autoStart() !== on) await this.page.locator("label:has(#auto-start)").click(); }
 
   // Messages
 

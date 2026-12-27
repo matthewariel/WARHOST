@@ -128,14 +128,36 @@ WRITTEN = {
         "- Switching on a mod from the WebUI's lists while Steam cannot be reached no longer stops the container. It starts on the version the image knows and checks again on the next start.\n"
         "- The list of modded maps can be scrolled on laptop screens."
     ),
-    "v1.30": """This is the biggest WARHOST update so far. The page is completely new, and the part behind it that starts and watches the game server was rewritten too. Your server name, map, mods, rules and ports all stay the way they are, so there is nothing to fill in again after the update.
+    "v1.30": """This is the biggest WARHOST update so far. One container now runs all five of your servers, the page is completely new, and the part behind it that starts and watches the game servers was rewritten too. Your server name, map, mods, rules and ports all stay the way they are, so there is nothing to fill in again after the update.
 
 ![The new page with five example servers](https://raw.githubusercontent.com/matthewariel/WARHOST/main/docs/images/page.png)
 
-### All your servers on one page
+### One container for all your servers
 
-- One page now shows up to five servers on the same machine, and each one has its own Start and Stop. You can keep different setups ready, like a 2v2, a 10v10 and one against the AI, and just start the one you want that evening. It doesn't matter which server's page you open, they all show the same thing.
-- A server you stop stays stopped, also after an update or a reboot of Unraid.
+Before this, every server needed its own container, with the same login and key typed in again, its own folder, two ports, and the WebUI box changed by hand. One Eugen key is good for five servers, so now one container just runs all five and there's one page for all of them.
+
+- Every server has its own Start and Stop. You can keep different setups ready, like a 2v2, a 10v10 and one against the AI, and just start the one you want that evening.
+- To add a server, open an empty place on the page and press Set up. Then forward its game port. They use 10400 to 10404, one each.
+- Auto start decides which servers come back after an update or a reboot, the same idea as Autostart on Unraid's Docker tab. With it off, a server stays off until you press Start.
+- You can give each server a nickname. Only your page shows it, players still see the server name.
+- On a new install nothing starts by itself anymore. You get an example server that is off. Name it, pick a map, press Save and start. That way WARNO's server list doesn't fill up with default servers nobody plays on.
+- One server crashing or having bad settings doesn't touch the others. Restarting or updating the container does stop all of them though, so do that when nobody is playing.
+
+### If you already have WARHOST
+
+If you have one container, update it like always. Your server comes back with Auto start on and keeps running the way it did. If you want the other four places too, edit the container and change Settings Folder from `/mnt/user/appdata/warno/10400/settings` to `/mnt/user/appdata/warno`.
+
+If you have several containers, you can move them into one. Nothing gets copied or moved, the new container just looks one folder higher and finds them all:
+
+1. Update all of them, and let each one start once.
+2. Stop all but the first one.
+3. Edit the first one, change Settings Folder to `/mnt/user/appdata/warno`, make sure WebUI is `true`, and Apply.
+4. Open the page. When all your servers are there, remove the other containers.
+
+The servers keep their ports, so there's nothing to change on the router. You don't have to do this right away, your old containers keep working next to each other like before. If you use the CA Cleanup Appdata plugin, don't let it delete the folders of the containers you removed, your servers still use them. [The install guide](https://github.com/matthewariel/WARHOST/blob/main/docs/INSTALL-UNRAID.md#upgrading-from-an-older-version) has every step, also for folders with other names and for more than one Eugen login.
+
+### The new page
+
 - If people are in, Stop and Restart ask first and tell you how many. Both can also wait until everyone has left. So you can pick the next map during a match, and the server restarts with it once the last player is gone.
 - You see who has room, how long a match has been going, and whether the server has reached WARNO's online service. If it hasn't, the page says that nobody can find the server and what to check.
 - When two people change the same server at the same time, nothing gets overwritten. The page shows both sides and you pick.
@@ -150,14 +172,14 @@ WRITTEN = {
 
 ### Mods that stay up to date
 
-- WARHOST looks on Steam about every 30 minutes while the server runs. When a mod has a new version, the server restarts by itself once nobody has been in for 2 minutes. It never does that with people in. With AI players in the lobby it can't tell (Eugen's server counts the AI as players), so there you press Restart yourself.
+- WARHOST looks on Steam about every 30 minutes while a server runs. When a mod has a new version, that server restarts by itself once nobody has been in for 2 minutes. It never does that with people in. With AI players in the lobby it can't tell (Eugen's server counts the AI as players), so there you press Restart yourself.
 - If you don't want that for a mod, pin it to a version on the page. A number you typed into variables.ini yourself still counts as a pin.
 - The page now says when a mod is made for an older WARNO. Red Dragon and Galactic Divide are at the moment, so friends have to switch WARNO to that version in Steam before they can join, and there's a button that copies the steps for them.
 - If Steam doesn't answer or a mod can't be looked up, you get a sentence about which mod it is and a button to start without it, instead of a container that just stops.
 
 ### Password
 
-- There's a new optional field, WebUI Password. Use the same one on all your servers and you sign in once for all of them. It lasts 30 days and survives restarts and updates.
+- There's a new optional field, WebUI Password. One password for the page and all your servers. A sign-in lasts 30 days and survives restarts and updates.
 - Without a password, anybody in your home network can open the page, the same as before. Either way, don't forward the page's port to the internet.
 - Unraid doesn't add new fields to a container you already have. [The install guide](https://github.com/matthewariel/WARHOST/blob/main/docs/INSTALL-UNRAID.md#add-the-password-to-an-existing-container) shows how to add it, it takes a minute.
 
@@ -166,23 +188,22 @@ WRITTEN = {
 - Five looks to pick from under Appearance, each with a light and a dark version. Signal is the default and has the red of PACT, Chart is the blue NATO one, and then there's Olive, Field and Graphite.
 - New icon, a Hind in front of a sunset with a stack of servers in it. With the Chart look the page has an Apache instead.
 
-### The server itself
+### The servers themselves
 
 - Save and restart checks the new settings first. If they can't start, the running server just goes on and the page tells you why.
-- If the game server crashes, it's started again. After three crashes within 10 minutes it stays off until you press Start, so it can't loop forever.
+- If a game server crashes, it's started again. After three crashes within 10 minutes it stays off until you press Start, so it can't loop forever.
 - A lobby against AI now opens with its AI players. One that was saved on the old page opened without them. If you have one like that, change anything on the Match rules tab and press Save and restart once.
 - An idle server needs a lot less CPU, 0.4% of one core instead of 6.8% in the test lab. It also doesn't write into the settings folder every few seconds anymore, so the disk can sleep.
 - Every new image now has to pass a long list of tests with Eugen's real server before anybody gets it, including the ones that are built when Eugen updates their server.
 
-### Updating and going back
+### Going back
 
-- Update the container like always. It restarts once, so don't do it in the middle of a match.
-- If you have more than one server, update all of them. One that isn't updated yet shows up on the page as Older WARHOST.
-- To go back, set Repository to `ghcr.io/matthewariel/warhost:1.22`. Your settings work there too, but that version has no password and no Stop, so a server you had stopped will start.
-- If something of yours reads the file `.warhost-status` in the settings folder, it's gone from there. It's `/run/warhost/status` inside the container now.
+- To go back, edit the container and set Repository to `ghcr.io/matthewariel/warhost:1.22`. If you changed Settings Folder, set it back to `/mnt/user/appdata/warno/10400/settings` in the same step, because 1.22 runs one server per container. Your settings work there too, but that version has no password, no Stop and no Auto start, so its server always runs.
+- If something of yours reads the file `.warhost-status` in the settings folder, it's gone from there. It's in the container now, `/run/warhost/status`, or `/run/warhost/10400/status` for each server once they share one container.
 
 ### Not tested yet
 
+- I haven't moved several containers into one on a real Unraid server yet, and I haven't had real players on more than one server of the same container.
 - I haven't seen a player join a Red Dragon or Galactic Divide server with the older WARNO yet. If you try it, let me know in the [forum thread](https://forums.unraid.net/topic/200981-support-warhost-game-server-for-warno/) how it went.""",
 }
 
@@ -210,7 +231,7 @@ REQUIRED = {
     "v1.20": "ghcr.io/matthewariel/warhost",
     "v1.21": "Workshop mods update again",
     "v1.22": "[EU] Friday Night",
-    "v1.30": "WebUI Password",
+    "v1.30": "/mnt/user/appdata/warno",
 }
 
 

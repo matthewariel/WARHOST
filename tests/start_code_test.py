@@ -51,6 +51,8 @@ class StartCode(unittest.TestCase):
                     "WARHOST_RUN_DIR": str(self.run_dir), "WARHOST_WEB_IP": "10.0.1.50",
                     "PATH": f"{self.bin}:{os.environ['PATH']}", "PIDS": str(self.pids)}
         self.script("server/entrypoint2.sh", STAYS)
+        # A server that was there before 1.30. The class Several has the others.
+        self.lobby()
         # Nothing here may reach the real Steam.
         self.script("bin/wget", "#!/bin/sh\nexit 4\n")
         self.script("bin/DepotDownloader", "#!/bin/sh\necho 'Error: InitializeSteam failed'\nexit 1\n")
@@ -215,7 +217,7 @@ class StartCode(unittest.TestCase):
         (self.work / "ports/tcp").write_text("head\n 0: 00000000:28A0 00000000:0000 0A x\n")
         self.ask("restart")
         self.until(lambda: self.ask("state")["state"] == "failed")
-        self.assertIn("Game port 10400 is already in use.", self.ask("state")["problem"])
+        self.assertIn("Game port 10400 is already in use by another container or program.", self.ask("state")["problem"])
         self.process.send_signal(signal.SIGTERM)
         self.assertEqual(self.ends(3), 143)
 
@@ -268,10 +270,12 @@ class StartCode(unittest.TestCase):
         path = str(self.run_dir / "control.sock")
         self.assertEqual(os.stat(path).st_mode & 0o777, 0o660)
         before = (self.settings / "variables.ini").read_bytes()
-        for line in (b"\n", b"x\n", b"[]\n", b"{}\n", b'{"command": 5}\n', b'{"command": "__init__"}\n', b'{"command": "picture"}\n', b'{"command": "stop"}\n',
-                     b'{"command": "stop", "when": "never"}\n', b'{"command": "state", "path": "/etc/passwd"}\n', b'{"command": "save", "lobby": {}}\n',
-                     b'{"command": "save", "lobby": [], "revision": ""}\n', b'{"command": "mod", "id": "../5", "mode": "pin", "version": 5}\n',
-                     b'{"command": "mod", "id": "5", "mode": "pin", "version": "5\\n6"}\n', b"[" * 100000 + b"\n", b"\xff\xfe\n"):
+        for line in (b"\n", b"x\n", b"[]\n", b"{}\n", b'{"command": 5}\n', b'{"command": "__init__"}\n', b'{"command": "picture"}\n', b'{"command": "stop", "when": "now"}\n',
+                     *(b'{"server": 10400, "command": ' + rest + b"}\n" for rest in (
+                         b'"stop"', b'"stop", "when": "never"', b'"state", "path": "/etc/passwd"', b'"save", "lobby": {}',
+                         b'"save", "lobby": [], "revision": ""', b'"mod", "id": "../5", "mode": "pin", "version": 5',
+                         b'"mod", "id": "5", "mode": "pin", "version": "5\\n6"', b'"about"', b'"servers"')),
+                     b'{"command": "state", "server": "../10400"}\n', b"[" * 100000 + b"\n", b"\xff\xfe\n"):
             with socket.socket(socket.AF_UNIX) as sock:
                 sock.settimeout(20)
                 sock.connect(path)
@@ -293,7 +297,7 @@ class StartCode(unittest.TestCase):
         self.until(lambda: self.ask("state") is not None)
         with socket.socket(socket.AF_UNIX) as sock:
             sock.connect(path)
-            sock.sendall(b'{"command": "state"}\n{"command": "state"}\n')
+            sock.sendall(b'{"command": "state", "server": 10400}\n' * 2)
             answers = sock.makefile("rb")
             self.assertEqual([json.loads(answers.readline())["state"] for _ in range(2)], ["lobby", "lobby"])
         self.assertEqual((self.settings / "variables.ini").read_bytes(), before)
@@ -306,7 +310,7 @@ class StartCode(unittest.TestCase):
                 self.with_page(**env)
                 self.assertIn(f"WebUI listening on {address.format(self.port)}.\n", self.log())
                 self.assertEqual(button in self.log(), unraid)
-                self.assertEqual("Unraid" in self.log() or "/mnt/user" in self.log(), unraid)
+                self.assertNotRegex(self.log(), "Unraid|/mnt/user|Next container")
                 self.clean_up()
 
     def test_what_is_still_an_example_is_named_and_not_repeated(self):
@@ -316,15 +320,14 @@ class StartCode(unittest.TestCase):
         self.assertNotIn(LOGIN, self.log())
         self.assertEqual(self.log().splitlines()[0], "This is WARHOST development build.")
 
-    def test_a_stopped_server_stays_stopped_and_says_where_its_page_is(self):
+    def test_a_server_without_auto_start_stays_off_and_says_where_its_page_is(self):
         self.with_page()
         self.runs()
-        self.ask("stop", when="now")
-        self.until(lambda: self.ask("state")["state"] == "stopped")
+        self.ask("about", auto_start=False)
         self.process.send_signal(signal.SIGTERM)
         self.assertEqual(self.ends(), 143)
         self.with_page()
-        self.assertIn(f"This server is stopped, as you left it. Press Start on its page: http://10.0.1.50:{self.port}/.", self.log())
+        self.assertIn(f"Auto start is off, so it stays off until you press Start on its page: http://10.0.1.50:{self.port}/.", self.log())
         self.assertEqual((self.ask("state")["state"], len(self.pids.read_text().split())), ("stopped", 1))
 
     def test_a_download_that_is_slow_but_goes_on_is_waited_for(self):
@@ -339,7 +342,7 @@ class StartCode(unittest.TestCase):
             self.start(WARHOST_STEAM_PATIENCE="2").runs()
             self.assertIn("ModList = 3999999998/14", (self.settings / "variables.ini").read_text())
             self.clean_up()
-            (self.settings / "warhost.json").unlink()
+            (self.settings / "warhost.json").unlink(missing_ok=True)
             self.pids.unlink()
 
     def test_a_bad_moment_of_the_disk_and_a_senseless_wait_do_not_end_the_server(self):
@@ -428,6 +431,257 @@ class StartCode(unittest.TestCase):
         after = used()
         self.assertLessEqual(after[0] - before[0], 1)
         self.assertLessEqual(after[1] - before[1], 5)
+
+
+class Several(StartCode):
+    """One container with a folder for each server. The mount is `settings` as before, and every server says who it is."""
+
+    # None of the tests about the only server.
+    for _name in [name for name in vars(StartCode) if name.startswith("test_")]:
+        locals()[_name] = None
+    del _name
+
+    def setUp(self):
+        super().setUp()
+        (self.settings / "variables.ini").unlink()
+        self.script("server/warno-server", "#!/bin/sh\n")
+        self.script("server/entrypoint2.sh", "#!/bin/sh\necho \"$EXPOSEDPORT $$\" >> \"$PIDS\"\ncd settings || exit 9\n"
+                    "echo \"runs in $(pwd -P) from $PWD with $(readlink -f ../warno-server) and $*\"\n"
+                    "grep -h ServerName variables.ini\necho Entering in matchmaking state\nexec sleep 1000\n")
+
+    def put(self, port, name="", folder="{}/settings", **remembered):
+        place = self.settings / folder.format(port)
+        place.mkdir(parents=True)
+        (place / "variables.ini").write_text(lobby(name=name or f"Server {port}"))
+        if remembered:
+            (place / "warhost.json").write_text(json.dumps(remembered))
+        return place
+
+    def game(self, port):
+        """The process of the latest start of this server, or None when it never started."""
+        lines = [line.split() for line in self.pids.read_text().splitlines()] if self.pids.exists() else []
+        return next((int(pid) for given, pid in reversed(lines) if given == str(port)), None)
+
+    def clean_up(self):
+        if self.pids.exists():
+            self.pids.write_text("".join(f"{line.split()[-1]}\n" for line in self.pids.read_text().splitlines()))
+        super().clean_up()
+
+    def states(self):
+        return {tile["port"]: tile["state"] for tile in self.ask("servers")["servers"]}
+
+    def lines_of(self, port):
+        return [line.partition("] ")[2] for line in self.log().splitlines() if line.startswith(f"[{port}] ")]
+
+    def end(self, code=143):
+        self.process.send_signal(signal.SIGTERM)
+        self.assertEqual(self.ends(), code, self.log())
+
+    def test_a_new_install_shows_an_example_that_never_starts_by_itself(self):
+        for turn in range(3):
+            self.with_page()
+            answer = self.ask("servers")
+            self.assertEqual({tile["port"]: tile["state"] for tile in answer["servers"]}, {10400: "stopped", 10401: "empty", 10402: "empty", 10403: "empty", 10404: "empty"})
+            self.assertEqual([(tile["example"], tile["auto_start"], tile["lobby"].get("serverName")) for tile in answer["servers"][:2]],
+                             [(True, False, "WARHOST - Default Server Name"), (False, False, None)])
+            self.assertEqual((answer["layout"], answer["folder"], answer["left_out"], answer["strays"], answer["page"]), ("many", "", [], [], self.port))
+            self.assertEqual(sorted(str(path.relative_to(self.settings)) for path in self.settings.rglob("*") if path.is_file()),
+                             ["10400/settings/params_for_ai.json", "10400/settings/variables.ini", "10400/settings/warhost.json", "10400/settings/warhost.lock", "warhost-servers.txt"])
+            self.assertIn("[10400] This is the example server, so it stays off until you press Start on its page", self.log())
+            self.end()
+            self.assertFalse(self.pids.exists(), "a game server was started")
+        self.with_page()
+        self.assertEqual(self.ask("start")["state"], "starting")
+        self.until(lambda: self.states()[10400] == "lobby")
+        self.assertFalse(self.ask("state")["example"])
+
+    def test_a_slot_is_set_up_on_request_and_only_then(self):
+        self.with_page()
+        for command, fields in (("start", {}), ("stop", {"when": "now"}), ("restart", {}), ("about", {"nickname": "x"}), ("check_mods", {}),
+                                ("save", {"lobby": {}, "revision": ""}), ("mod", {"id": "5", "mode": "follow"})):
+            self.assertEqual(self.ask(command, server=10402, **fields)["error_code"], "not_set_up", command)
+            self.assertEqual(self.ask(command, server=10405, **fields)["error_code"], "unknown_server", command)
+        empty = self.ask("state", server=10402)
+        self.assertEqual((empty["state"], empty["problem"], empty["saved"], empty["mods"], empty["ports"]["game"]), ("empty", "", None, [], 10402))
+        self.assertEqual(set(empty), set(self.ask("state")), "the page gets the same fields for every slot")
+        self.assertFalse((self.settings / "10402").exists())
+        made = self.ask("create", server=10402)
+        self.assertEqual((made["state"], made["example"], made["auto_start"], made["ports"]["game"]), ("stopped", True, False, 10402))
+        self.ask("save", server=10402, lobby={"serverName": "Mine"}, revision=made["revision"])
+        again = self.ask("create", server=10402)
+        self.assertEqual((again["saved"]["serverName"], again["example"]), ("Mine", False), "a second tap must not write over it")
+        self.assertIn("ServerName = Mine", (self.settings / "10402/settings/variables.ini").read_text())
+        self.assertNotIn("Mine", (self.settings / "10400/settings/variables.ini").read_text())
+        self.assertFalse(self.pids.exists())
+        self.assertEqual(self.states(), {10400: "stopped", 10401: "empty", 10402: "stopped", 10403: "empty", 10404: "empty"})
+
+    def test_a_slot_whose_port_is_taken_cannot_be_set_up(self):
+        (self.work / "ports/udp").write_text("head\n 0: 00000000:28A1 00000000:0000 07 x\n")
+        self.with_page()
+        state = self.ask("state", server=10401)
+        self.assertEqual((state["state"], state["problem_code"]), ("empty", "port"))
+        self.assertIn("Game port 10401 is already in use by another container or program.", state["problem"])
+        self.assertEqual(self.ask("create", server=10401)["error_code"], "port")
+        self.assertFalse((self.settings / "10401").exists())
+
+    def test_a_folder_that_came_later_is_not_written_over(self):
+        self.with_page()
+        self.put(10403, "Restored")
+        state = self.ask("create", server=10403)
+        self.assertEqual((state["state"], state["saved"]["serverName"], state["example"], state["auto_start"]), ("stopped", "Restored", False, False))
+
+    def test_five_servers_run_side_by_side_and_each_has_everything_of_its_own(self):
+        ports = range(10400, 10405)
+        for port in ports:
+            self.put(port, folder="{}" if port == 10403 else "{}/settings", auto_start=True)
+        (self.settings / "10401/settings/admins.ini").write_text("x")
+        (self.settings / "10401/settings/variables.ini.bak").write_text("x")
+        self.with_page(SETTINGS_DIR="/server/settings")
+        self.until(lambda: set(self.states().values()) == {"lobby"})
+        for port in ports:
+            place, own = self.run_dir / str(port), self.settings / (str(port) if port == 10403 else f"{port}/settings")
+            lines = self.lines_of(port)
+            self.assertIn(f"runs in {place}/settings from {place}/settings with {self.work}/server/warno-server and -statusfile={place}/status", lines)
+            self.assertIn(f"ServerName = Server {port}", lines)
+            self.assertIn(f"Kept variables.ini for Server {port} on port {port}.", " ".join(lines))
+            self.assertEqual({path.name: os.readlink(path) for path in (place / "settings").iterdir()},
+                             {name: f"{own}/{name}" for name in ("variables.ini", "login.ini", "params_for_ai.json", "banned_clients.ini", *(["admins.ini"] if port == 10401 else []))})
+            given = pathlib.Path(f"/proc/{self.game(port)}/environ").read_bytes().split(b"\0")
+            for name, value in (("EXPOSEDPORT", port), ("PWD", f"{place}/settings"), ("SETTINGS_DIR", own)):
+                self.assertIn(f"{name}={value}".encode(), given)
+        self.assertEqual([line for line in self.log().splitlines() if not line.startswith("[") and "WebUI" not in line and "This is WARHOST" not in line
+                          and "still has the example text" not in line], [])
+        others = [self.game(port) for port in ports if port not in (10401, 10402)]
+        os.kill(self.game(10401), signal.SIGKILL)
+        self.ask("stop", server=10402, when="now")
+        self.until(lambda: self.states() == {10400: "lobby", 10401: "failed", 10402: "stopped", 10403: "lobby", 10404: "lobby"})
+        self.assertIn("on signal 9 (SIGKILL). WARHOST starts it again in 5 seconds.", self.ask("state", server=10401)["problem"])
+        self.assertTrue(all(alive(pid) for pid in others))
+        begin = time.monotonic()
+        self.end()
+        self.assertLess(time.monotonic() - begin, 4)
+        self.assertFalse(any(alive(pid) for pid in others))
+
+    def test_a_server_that_ignores_the_stop_does_not_hold_up_the_others(self):
+        for port in (10400, 10401, 10402):
+            self.put(port, auto_start=True)
+        self.script("server/entrypoint2.sh", "#!/bin/sh\ntrap '' TERM\necho \"$EXPOSEDPORT $$\" >> \"$PIDS\"\necho Entering in matchmaking state\nwhile :; do sleep 0.1; done\n")
+        self.with_page()
+        self.until(lambda: list(self.states().values())[:3] == ["lobby"] * 3)
+        begin = time.monotonic()
+        self.end()
+        self.assertLess(time.monotonic() - begin, 6, "docker stop gives 10 seconds for all of them together")
+
+    def test_half_lines_of_two_servers_never_run_into_each_other(self):
+        for port in (10400, 10401):
+            self.put(port, auto_start=True)
+        self.script("server/entrypoint2.sh", "#!/bin/sh\necho \"$EXPOSEDPORT $$\" >> \"$PIDS\"\nfor i in 1 2 3 4 5 6 7 8 9; do printf \"$EXPOSEDPORT-\"; sleep 0.05; printf 'line\\n'; done\n"
+                    "head -c 200000 /dev/zero | tr '\\0' x\necho\nprintf 'last words'\nexit 3\n")
+        self.with_page()
+        self.until(lambda: all("last words" in self.lines_of(port) for port in (10400, 10401)))
+        for port in (10400, 10401):
+            lines = self.lines_of(port)
+            self.assertGreaterEqual(lines.count(f"{port}-line"), 9)
+            self.assertGreaterEqual("".join(lines).count("x"), 200000)
+
+    def test_an_own_status_file_counts_for_the_first_server_only(self):
+        for port in (10400, 10401):
+            self.put(port, auto_start=True)
+        self.with_page(arguments=["-statusfile", "own", "-more=1"])
+        self.until(lambda: list(self.states().values())[:2] == ["lobby"] * 2)
+        self.assertTrue(next(line for line in self.lines_of(10400) if line.startswith("runs in")).endswith(" and -statusfile own -more=1"))
+        self.assertTrue(next(line for line in self.lines_of(10401) if line.startswith("runs in")).endswith(f" and -more=1 -statusfile={self.run_dir}/10401/status"))
+        self.assertIn("The container's arguments go to every server", self.log())
+        (self.run_dir / "10400/settings/own").write_text(f"GameState=0\nNbPlayersAndIA=3\nTimestamp={int(time.time())}\n")
+        self.until(lambda: self.ask("state")["players"] == 3)
+
+    def test_files_from_a_visit_to_v1_22_are_no_server(self):
+        self.put(10400, auto_start=True)
+        (self.settings / "warhost-servers.txt").write_text("")
+        (self.settings / "variables.ini").write_text(lobby(name="WARHOST - Default Server Name"))
+        self.with_page()
+        self.until(lambda: self.states()[10400] == "lobby")
+        self.assertEqual(self.ask("state")["saved"]["serverName"], "Server 10400")
+        self.assertIn("note: There are settings of a server right in the Settings Folder", self.log())
+
+    def test_what_an_owner_should_know_about_his_folder(self):
+        self.put(10400)
+        self.put(10401)
+        (self.settings / "10401/variables.ini").write_text(lobby())
+        self.put(0, folder="warno-pve")
+        self.with_page()
+        answer = self.ask("servers")
+        self.assertEqual({tile["port"]: (tile["state"], tile["problem_code"]) for tile in answer["servers"]},
+                         {10400: ("stopped", ""), 10401: ("closed", "double"), 10402: ("empty", ""), 10403: ("empty", ""), 10404: ("empty", "")})
+        self.assertEqual(answer["strays"], [{"folder": "warno-pve", "why": "name"}])
+        self.assertIn("Two folders say that they are the server on game port 10401: 10401/settings and 10401.", self.ask("state", server=10401)["problem"])
+        self.assertEqual(self.ask("create", server=10401)["error_code"], "not_set_up")
+        self.assertIn("There is a server in warno-pve that is not used", self.log())
+
+    def test_the_form_s_files_are_the_owner_s_to_bring(self):
+        self.with_page(WRITE_CONFIG="false")
+        self.assertEqual({(tile["state"], tile["problem_code"]) for tile in self.ask("servers")["servers"]}, {("empty", "settings")})
+        self.assertEqual([path.name for path in self.settings.iterdir()], ["warhost-servers.txt"])
+        self.end()
+        self.start(WRITE_CONFIG="false")
+        self.assertEqual(self.ends(), 1)
+        self.assertIn(f"Put login.ini, variables.ini and params_for_ai.json into {self.settings}/10400/settings, then restart the container.", self.log())
+
+    def test_without_a_page_the_first_one_and_those_with_auto_start_run(self):
+        self.put(10400)
+        self.put(10401)
+        self.put(10402, auto_start=True)
+        self.start()
+        self.until(lambda: self.game(10400) and self.game(10402))
+        self.until(lambda: "[10401] Auto start is off, so this server was not started." in self.log())
+        self.assertIsNone(self.game(10401))
+        os.kill(self.game(10400), signal.SIGKILL)
+        self.until(lambda: "[10400] The dedicated server ended by itself on signal 9 (SIGKILL)" in self.log())
+        time.sleep(0.5)
+        self.assertIsNone(self.process.poll(), "one server still runs")
+        os.kill(self.game(10402), signal.SIGTERM)
+        self.assertEqual(self.ends(), 137)
+
+    def test_without_a_page_the_example_is_not_started_either(self):
+        self.start()
+        self.until(lambda: "This is a new server with example settings, so it was not started." in self.log())
+        time.sleep(0.5)
+        self.assertEqual((self.process.poll(), self.game(10400)), (None, None))
+        self.end()
+        file = self.settings / "10400/settings/variables.ini"
+        seed = file.read_text()
+        # What a power cut can leave, and what a later WARHOST may have as its example.
+        for other in ("", seed + "ScoreLimit = 1\n"):
+            file.write_text(other)
+            self.start()
+            self.until(lambda: "This is a new server with example settings, so it was not started." in self.log())
+            time.sleep(0.5)
+            self.assertIsNone(self.game(10400))
+            self.end()
+        file.write_text(seed.replace("Default Server Name", "Mine"))
+        self.start()
+        self.until(lambda: self.game(10400))
+
+    def test_a_container_that_can_write_nowhere_says_so(self):
+        self.run_dir.write_text("")
+        self.put(10400)
+        for web_ui in ("true", "false"):
+            self.start(WEB_UI=web_ui)
+            self.assertEqual(self.ends(), 1)
+            self.assertIn("WARHOST cannot write to /run/warhost in the container. Remove --user from Extra Parameters", self.log())
+
+    def test_a_folder_nobody_can_write_to_leaves_the_page_and_the_other_servers(self):
+        if os.geteuid() == 0:
+            self.skipTest("root may write anywhere")
+        self.put(10400, auto_start=True)
+        place = self.put(10401, auto_start=True)
+        place.chmod(0o500)
+        self.addCleanup(place.chmod, 0o700)
+        self.with_page()
+        self.until(lambda: self.states()[10400] == "lobby")
+        state = self.ask("state", server=10401)
+        self.assertEqual((state["state"], state["problem_code"]), ("closed", "folder"))
+        self.assertNotIn("start the container again", state["problem"])
 
 
 class CollectingTheDead(unittest.TestCase):

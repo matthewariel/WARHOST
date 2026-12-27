@@ -63,9 +63,9 @@ Any other field is refused.
 
 - `nickname` is the owner's own name for this server, at most 40 characters. Only the page shows it. Eugen's server, the log and `/api/hello` never do.
 - `auto_start` alone decides whether the server starts with the container. Start and Stop do not change it.
-- `example` is true for a server that still has the settings WARHOST made up, until its first save or start. It is off, and nobody can see it.
-- `empty` is a slot without a server. Its `saved` and `running` are null, `revision` is empty, `mods` is an empty list, and every other field is there. Without a `problem` it can be set up with `create`. With one it cannot: `port` when another program or container uses that game port, `settings` when Write Config From Form is off, so that the files are the owner's to bring.
-- `closed` is a server WARHOST must leave alone for now, with the same empty fields: `held` when another container runs it, `double` when two folders claim this game port, `folder` when its folder cannot be used. PID 1 looks every 30 seconds whether that is over, and `starts_again_at` stays null.
+- `example` is true for a server that still has the settings WARHOST made up, until its first save or start, or until its name in `variables.ini` is another one when the container starts. It is off, and nobody can see it. Auto start does not start it either, and counts as soon as it is no example any more.
+- `empty` is a slot without a server. Its `saved` and `running` are null, `revision` is empty, `mods` is an empty list, and every other field is there. Without a `problem` it can be set up with `create`. With one it cannot: `port` when another program or container uses that game port, `settings` when Write Config From Form is off, so that the files are the owner's to bring, `folder` when nobody can write into the Settings Folder.
+- `closed` is a server WARHOST must leave alone for now, with the same empty fields: `held` when another container runs it, `double` when two folders claim this game port and nobody can tell which one it is, `folder` when its folder cannot be used. PID 1 looks every 30 seconds whether that is over, and `starts_again_at` stays null.
 - `failed` with a time in `starts_again_at` goes on by itself: after a crash, and every 30 seconds while the game port is taken or the disk is full. Without a time it waits for `start`.
 - `restarting` is true from the wish for a restart until the old server is down. With `state` `lobby` or `match` the new settings are being looked at, and the server goes on if they would not start.
 - `restarts_when_empty` is true for a newer mod and for a `restart` with `empty`. `restart_asked` only for the second. When the settings would not start, that restart is given up, the server goes on, and `problem` says why until the next save, with the code `mod` or `restart`. `eugen` and `settings` come before it.
@@ -89,7 +89,7 @@ The answer of `servers`:
  "layout": "many|one",
  "folder": "/mnt/user/appdata/warno" or "",
  "left_out": [{"port": 10410, "folder": "10410/settings"}],
- "strays": [{"folder": "warno-pve", "why": "name|link|nested"}],
+ "strays": [{"folder": "warno-pve", "why": "name|link|nested|copy"}],
  "page": 11400, "address": "10.0.1.50", "host": "unraid|docker", "container": "WARHOST" or "",
  "versions": as in the state
 }
@@ -97,7 +97,7 @@ The answer of `servers`:
 
 - `servers` has at most five entries, in the order of their game ports. With `layout` `many` empty slots fill it up to five.
 - `layout` is `one` when the Settings Folder holds the files of one server itself, as it did before 1.30. Then there is one entry and no empty slot, and `folder` is what the Settings Folder has to be for all five. It is empty when WARHOST cannot tell.
-- `left_out` are servers beyond the fifth, and `strays` folders that hold a server WARHOST does not use: its name is no game port, it is a link, or it has several servers of its own inside.
+- `left_out` are servers beyond the fifth, and `strays` folders that hold a server WARHOST does not use: its name is no game port, it is a link, it has several servers of its own inside, or it is a copy, because its `warhost.json` has the game port of another server whose folder is named after it. At most 20 are named, and signs that cannot be shown are a `?`.
 
 Each mod: `id`, `name`, `author`, `kind` (`maps` or `mod`), `on` in the saved settings, `mode`, `pinned` (the pinned number or null), `running` and `latest` (numbers or null), `built_for` (the game build in its `Config.ini`, or null), `pending` (a newer Version waits for a restart), `checked` (time or null), `note` (a sentence or empty). The list has every mod of the image and every other one that is on.
 

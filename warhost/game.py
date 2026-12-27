@@ -1,17 +1,40 @@
 """Eugen's game server as a child that can be started and stopped any number of times.
 
-His entrypoint2.sh owns the arguments for listening, address and matchmaking.
+His entrypoint2.sh owns the arguments for listening, address and matchmaking. It goes into settings/ and starts ../warno-server
+there, and the server reads its files from where it stands. So with several servers each one runs in a folder of its own:
+
+    /run/warhost/<port>/warno-server    a link to the program, and so for everything beside it
+    /run/warhost/<port>/settings/       links to the files in the owner's folder
 """
 import contextlib
 import os
+import shutil
 import signal
 import subprocess
+import time
 
 from warhost import output, programs
 from warhost.log import Refused
 
 # How long the server gets after SIGTERM before SIGKILL.
 GRACE = 2.5
+# In the owner's folder, and nothing the game server knows.
+OURS = ("warhost", ".warhost")
+COPIES = (".bak", ".broken")
+# The game server makes this one itself when it is not there. Through the link it lands in the owner's folder all the same.
+MADE_BY_THE_SERVER = ("banned_clients.ini",)
+
+
+def link_files(place, settings, server_root):
+    """Makes the folder a server runs in, new for every start, because the owner may have added a file."""
+    shutil.rmtree(f"{place}/settings", ignore_errors=True)
+    os.makedirs(f"{place}/settings", mode=0o755)
+    for name in os.listdir(server_root):
+        if name != "settings" and not os.path.lexists(f"{place}/{name}"):
+            os.symlink(f"{server_root}/{name}", f"{place}/{name}")
+    for name in {*os.listdir(settings), *MADE_BY_THE_SERVER}:
+        if not name.startswith(OURS) and not name.endswith(COPIES):
+            os.symlink(f"{settings}/{name}", f"{place}/settings/{name}")
 
 
 @contextlib.contextmanager
@@ -26,15 +49,24 @@ def ignored(*numbers):
 
 
 class Game:
-    def __init__(self, form, environment, lock, notice):
-        """`notice(run, kind, text)` is called from another thread for the lines of warhost/output.py. `run` counts the starts."""
-        self.form, self.environment, self.lock, self.notice = form, environment, lock, notice
+    def __init__(self, form, environment, lock, notice, place=None):
+        """`notice(run, kind, text)` is called from another thread for the lines of warhost/output.py. `run` counts the starts.
+
+        `place` is the folder it runs in. None is for the only server, which runs where Eugen's image has it."""
+        self.form, self.environment, self.lock, self.notice, self.place = form, environment, lock, notice, place
         self.process, self.readers, self.runs, self.fatal = None, [], 0, ""
 
     def start(self, arguments):
         """Starts it in a session of its own, so a signal to its group reaches all it started. It holds the folder's lock too."""
         form = self.form
-        given = {**self.environment, "OLDPWD": os.getcwd(), "PWD": form.server_root}
+        where = self.place or form.server_root
+        given = {**self.environment, "OLDPWD": os.getcwd(), "PWD": where}
+        if self.place:
+            try:
+                link_files(self.place, form.settings, form.server_root)
+            except OSError as problem:
+                raise Refused(f"Could not prepare {self.place} in the container: {problem.strerror}. Restart the container, which stops all its "
+                              "servers. If it stays, open a GitHub issue.") from None
         self.runs, self.fatal = self.runs + 1, ""
         run = self.runs
 
@@ -46,7 +78,7 @@ class Game:
                 self.notice(run, kind, text)
         try:
             with ignored(signal.SIGINT, signal.SIGQUIT):
-                self.process = programs.start([form.upstream, *arguments], env=given, cwd=form.server_root, pass_fds=(self.lock,),
+                self.process = programs.start([form.upstream, *arguments], env=given, cwd=where, pass_fds=(self.lock,),
                                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except OSError as problem:
             raise Refused(f"Eugen's start script at {form.upstream} could not be started: {problem.strerror}. Update the container. "
@@ -62,8 +94,10 @@ class Game:
         # Whatever the server has started must not hold the port or the folder.
         programs.signal_group(self.process, signal.SIGKILL)
         programs.finished(self.process)
+        # One second for both together. With five servers more would be longer than Docker waits.
+        until = time.monotonic() + 1
         for reader in self.readers:
-            reader.join(1)
+            reader.join(max(0, until - time.monotonic()))
         self.readers = []
         return False
 

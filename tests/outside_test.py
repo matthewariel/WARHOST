@@ -111,6 +111,9 @@ class World(unittest.TestCase):
                 self.addCleanup(patch.stop)
         for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
             del os.environ[name]
+        for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
+            # Set in the shell of whoever runs this, they would beat the name that is checked here.
+            os.environ.pop(name, None)
         if self.GIT:
             self.git("init", "-q", "-b", "dev", cwd=self.dev)
             self.commit("dev", "2026-10-01T12:00:00Z")

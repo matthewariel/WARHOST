@@ -14,17 +14,20 @@ import threading
 import time
 
 from warhost.form import is_number
-from warhost.memory import MOST_NEIGHBOURS, is_neighbour
 
 LARGEST = 512 * 1024
-MOST_VISITORS = 16
+MOST_VISITORS = 32
 # A whole line has this long to arrive, and an open connection this long to say something.
 LINE_TIME, IDLE_TIME = 10, 60
 # A restart looks its mods up before it answers.
 ANSWER_TIME = 330
 
+# One without `server` in front is about all of them.
 COMMANDS = {
+    "servers": (),
     "state": (),
+    "create": (),
+    "about": ("nickname", "auto_start"),
     "save": ("lobby", "revision"),
     "start": (),
     "stop": ("when",),
@@ -32,7 +35,6 @@ COMMANDS = {
     "restart": ("lobby", "revision", "when"),
     "mod": ("id", "mode", "version"),
     "check_mods": (),
-    "neighbours": ("servers",),
 }
 
 
@@ -41,11 +43,14 @@ class Senseless(Exception):
 
 
 def check(message):
-    """(command, {field: value}) of a message, or Senseless. Fields nobody knows are an error, so that a typing mistake shows."""
+    """(command, server, {field: value}) of a message, or Senseless. Fields nobody knows are an error, so that a typing mistake shows."""
     if not isinstance(message, dict) or not isinstance(message.get("command"), str) or message["command"] not in COMMANDS:
         raise Senseless("This server does not know that command.")
     command = message["command"]
     given = {name: value for name, value in message.items() if name != "command"}
+    server = given.pop("server", None)
+    if command != "servers" and type(server) is not int or command == "servers" and server is not None:
+        raise Senseless("The message does not say for which server it is.")
     if not set(given) <= set(COMMANDS[command]):
         raise Senseless(f"The command {command} does not take that.")
     if command in ("save", "restart") and ("lobby" in given or command == "save"):
@@ -55,10 +60,8 @@ def check(message):
             raise Senseless("The settings came without the revision they are based on. Load the page again.")
     if (command == "stop" or command == "restart" and "when" in given) and given.get("when") not in ("now", "empty"):
         raise Senseless(f'The command {command} takes "now" or "empty".')
-    if command == "neighbours" and "servers" in given:
-        servers = given["servers"]
-        if not isinstance(servers, list) or len(servers) > MOST_NEIGHBOURS or not all(is_neighbour(entry) for entry in servers):
-            raise Senseless("That is not a list of servers.")
+    if command == "about" and (not given or type(given.get("auto_start", True)) is not bool or not isinstance(given.get("nickname", ""), str)):
+        raise Senseless("The command about takes a nickname, auto_start, or both.")
     if command == "mod":
         mod, version = given.get("id"), given.get("version")
         if not isinstance(mod, str) or not is_number(mod) or len(mod) > 20:
@@ -69,7 +72,7 @@ def check(message):
             given["version"] = str(version) if type(version) is int else version
             if not isinstance(given["version"], str) or not is_number(given["version"]) or len(given["version"]) > 9:
                 raise Senseless("A pinned mod needs its Version, a whole number.")
-    return command, given
+    return command, server, given
 
 
 def refusal(sentence, code=""):
@@ -77,8 +80,8 @@ def refusal(sentence, code=""):
 
 
 class Request:
-    def __init__(self, command, fields):
-        self.command, self.fields = command, fields
+    def __init__(self, command, server, fields):
+        self.command, self.server, self.fields = command, server, fields
         self._answered, self._answer = threading.Event(), None
 
     def answer(self, answer):
@@ -144,12 +147,12 @@ class Control:
 
     def _answer(self, line):
         try:
-            command, fields = check(json.loads(line))
+            asked = check(json.loads(line))
         except Senseless as problem:
             return refusal(str(problem), "senseless")
         except (ValueError, RecursionError):
             return refusal("The page sent something this server cannot read.", "senseless")
-        request = Request(command, fields)
+        request = Request(*asked)
         self.hand_over(request)
         return request.wait()
 

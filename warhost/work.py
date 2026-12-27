@@ -1,4 +1,5 @@
 """One long job beside the main thread, such as asking Steam. The result comes back as a message to the main thread."""
+import contextvars
 import threading
 
 from warhost import programs
@@ -21,7 +22,8 @@ class Job:
     def __init__(self, function, done):
         self.called_off = threading.Event()
         self.result = self.problem = None
-        thread = threading.Thread(target=self._run, args=(function, done), daemon=True)
+        # What it says in the log belongs to the same server.
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(self._run, function, done), daemon=True)
         running.add(thread)
         thread.start()
 
