@@ -791,6 +791,7 @@ groups.leaving = async ({ id, machine, ok }) => {
   ok("a nickname is typed and Start, Stop or Restart pressed without leaving the field first: both happen", !lost.length, lost.join(" | "));
 
   // The one that is typed makes another number fit too, so the bar has something new to list.
+  await calm(page); // a question was just answered, and a fast machine gets to Save before the page listens again
   await click(page, `#srv-${id(2)}`);
   await isRead(page);
   await click(page, "#tab-rules");
