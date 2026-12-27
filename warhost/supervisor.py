@@ -188,7 +188,7 @@ class Supervisor:
             return []
         taken = {*self.servers, *self.closed}
         others = {one.port for one in self.left_out}
-        return places.free_ports(self.form.port, {*taken, *others, self.page.port if self.page else 0}, places.MOST - len(taken))
+        return places.free_ports(self.form.settings, self.form.port, {*taken, *others, self.page.port if self.page else 0}, places.MOST - len(taken))
 
     def empty_problem(self, port, used):
         """(why this free slot cannot be set up, its code), both empty when it can."""

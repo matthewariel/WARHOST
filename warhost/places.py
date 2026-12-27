@@ -108,9 +108,23 @@ def choose(servers, first_port):
     return sorted(ranked[:MOST], key=lambda one: one.port), sorted(ranked[MOST:], key=lambda one: one.port)
 
 
-def free_ports(first_port, used, count):
+def free_ports(mount, first_port, used, count):
     """The next `count` game ports for new servers. `used` also has the page's port."""
-    return [port for port in range(first_port, LAST_GAME_PORT + 1) if port not in used][:max(0, count)] if count > 0 else []
+    found = []
+    for port in range(first_port, LAST_GAME_PORT + 1):
+        if len(found) >= count:
+            break
+        if port not in used and not is_another_s(mount, port):
+            found.append(port)
+    return found
+
+
+def is_another_s(mount, port):
+    """Whether the folder with this port's name has a server of another port, or several. A copy still says the port of the one it was made from."""
+    for path in (f"{mount}/{port}/settings", f"{mount}/{port}"):
+        if os.path.lexists(f"{path}/{MARKER}") or holds(path) and remembered(path)[0] not in (None, port):
+            return True
+    return False
 
 
 def new_place(mount, port):
@@ -120,6 +134,8 @@ def new_place(mount, port):
 def make(mount, place):
     """Makes the folders of a new server. A Refused when something else is in the way."""
     levels = levels_of(mount, place)
+    if any(holds(f"{mount}/{where}", (*FILES, MARKER)) for where in (f"{place.port}/settings", place.port)):
+        raise Refused(f"There are a server's files in {mount}/{place.port} already. Nothing was changed. Move that folder away, then try again.", "folder")
     try:
         for path in levels:
             if not os.path.lexists(path):

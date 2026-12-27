@@ -50,10 +50,10 @@ class Loop(unittest.TestCase):
                 self.addCleanup(setattr, module, name, getattr(module, name))
                 setattr(module, name, lambda line, *_: self.said.append(log.prefix.get() + line))
 
-    def put(self, port, **remembered):
-        place = self.mount / f"{port}/settings"
+    def put(self, folder, **remembered):
+        place = self.mount / f"{folder}/settings"
         place.mkdir(parents=True)
-        (place / "variables.ini").write_text(lobby(name=f"Server {port}"))
+        (place / "variables.ini").write_text(lobby(name=f"Server {folder}"))
         (place / "warhost.json").write_text(json.dumps(remembered))
         return place
 
@@ -135,6 +135,24 @@ class Loop(unittest.TestCase):
         (self.mount / "10402").rename(self.work / "away")
         self.boss.look_at_closed()
         self.assertEqual([self.states()[port] for port in (10401, 10402)], ["stopped", "empty"])
+
+    def test_a_copy_of_a_server_s_folder_is_never_written_over(self):
+        self.put(10400, port=10400)
+        copy = self.put(10401, port=10400, nickname="Copy")
+        self.put(10402, port=12000)
+        before = {path: path.read_bytes() for path in self.mount.rglob("*.*") if path.is_file()}
+        self.start()
+        self.assertEqual(self.states(), {10400: "closed", 10403: "empty", 10404: "empty", 10405: "empty", 12000: "stopped"})
+        for port in (10401, 10402):
+            self.assertEqual(self.ask("create", server=port)["error_code"], "unknown_server")
+        self.assertEqual({path: path.read_bytes() for path in before if path.parent == copy}, {path: text for path, text in before.items() if path.parent == copy})
+        # And one that is copied while the container runs.
+        later = self.mount / "10403/settings"
+        later.mkdir(parents=True)
+        (later / "variables.ini").write_text(lobby(name="Mine"))
+        (later / "warhost.json").write_text('{"port": 12000}')
+        self.assertEqual(self.ask("create", server=10403)["error_code"], "unknown_server")
+        self.assertIn("Mine", (later / "variables.ini").read_text())
 
     def test_an_error_of_warhost_s_own_in_one_server_stays_there(self):
         for port in (10400, 10401):

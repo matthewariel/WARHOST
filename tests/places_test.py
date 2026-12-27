@@ -117,11 +117,27 @@ class Places(unittest.TestCase):
     def test_free_ports(self):
         for first, used, count, wanted in ((10400, set(), 5, [10400, 10401, 10402, 10403, 10404]), (10400, {10400, 10402, 11400}, 3, [10401, 10403, 10404]),
                                            (11399, {11400}, 2, [11399, 11401]), (32766, set(), 5, [32766, 32767]), (10400, set(), 0, []), (10400, set(), -1, [])):
-            self.assertEqual(places.free_ports(first, used, count), wanted)
+            self.assertEqual(places.free_ports(str(self.mount), first, used, count), wanted)
+
+    def test_a_port_whose_folder_has_a_server_of_another_port_is_not_free(self):
+        """An owner copies 10401/settings to 10402/settings. The copy says that it is 10401."""
+        self.put("10401/settings/variables.ini", "10402/settings/variables.ini", "10403/login.ini")
+        for port in (10401, 10402):
+            self.put(f"{port}/settings/warhost.json", port=10401)
+        self.assertEqual(self.look().doubles, {10401: ("10401/settings", "10402/settings")})
+        # 10403 has a server that WARHOST has not seen yet. `create` takes it as it is.
+        self.assertEqual(places.free_ports(str(self.mount), 10400, {10401}, 3), [10400, 10403, 10404])
+        for port in (10402, 10403, 10404):
+            self.put("10404/settings/warhost-servers.txt")
+            with self.assertRaises(Refused) as problem:
+                places.make(str(self.mount), places.new_place(str(self.mount), port))
+            self.assertIn("Nothing was changed.", str(problem.exception))
 
     def test_a_new_place_is_made_and_a_link_on_the_way_is_refused(self):
         place = places.new_place(str(self.mount), 10400)
         places.make(str(self.mount), place)
+        places.make(str(self.mount), place)
+        self.put("10400/settings/warhost.lock")
         places.make(str(self.mount), place)
         self.assertTrue((self.mount / "10400/settings").is_dir())
         outside = self.mount.parent / "outside"
