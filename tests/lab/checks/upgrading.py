@@ -224,6 +224,8 @@ def there_and_back(rig):
     server.stop()
     expect(server.prints(f"{server.game_port}", f"{second}") == before, "the old release has touched the files of the five")
     expect("variables.ini" in server.everything(), "the old release has left nothing at the top, so what follows shows nothing")
+    # With a name of its own the stray one looks like a server that has always been there. Only the marker tells.
+    rig.sh(f"sed -i 's/^ServerName = .*/ServerName = Named on the old page/' {server.host}/variables.ini")
     server.replace(rig.image).ready().lobby(port=second)
     names = [server.loaded(port).get("ServerName") for port in (server.game_port, second)]
     expect(names == ["First", "Second"], f"these came back: {names}")

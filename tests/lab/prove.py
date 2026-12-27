@@ -1,6 +1,6 @@
 """Shows that the lab catches real bugs: it breaks a copy of WARHOST and expects red.
 
-    python3 tests/lab/prove.py --image REF [--only NAME] [--fits]
+    python3 tests/lab/prove.py --image REF [--only NAME] [--part N/M] [--fits]
 
 Each entry changes one place in a scratch image made from REF and runs the checks that
 should notice. Exit 0 when every bug was caught, 1 when one got through, 2 when an entry
@@ -61,7 +61,7 @@ BUGS = [
      "/server/warhost/supervisor.py", "        if self.waits_for_folders() and self.clock.steady() >= self.look_at:", "        if False:",
      ("old-one-still-runs", "two-folders-one-port")),
     ("old-mount-is-not-seen", "With the Settings Folder of v1.22 the owner's server is gone and an example is there instead",
-     "/server/warhost/places.py", "    if not many and has_run_one(mount):", "    if False:",
+     "/server/warhost/places.py", "    if not many and has_run_one(mount) and not only_looked_in(mount, first_port):", "    if False:",
      ("old-mount-as-before", "rollback")),
     ("visit-takes-over", "After one start of v1.22 on the folder for five, only its stray server is there and the five are gone",
      "/server/warhost/places.py", "    many = os.path.lexists(f\"{mount}/{MARKER}\")", "    many = False",
@@ -199,12 +199,13 @@ def main():
     parser.add_argument("--image", required=True)
     parser.add_argument("--only", action="append", default=[], metavar="NAME", help="one bug. May be repeated")
     parser.add_argument("--fits", action="store_true", help="only say which entries no longer fit the code")
+    parser.add_argument("--part", metavar="N/M", default="1/1", help="share N of M of the bugs, to run several beside each other")
     options = parser.parse_args()
+    part, parts = map(int, options.part.split("/"))
+    chosen = [bug for bug in BUGS if not options.only or bug[0] in options.only][part - 1::parts]
     missed = stale = 0
     known, files = {check.name for check in ALL}, files_of(options.image, {bug[2] for bug in BUGS})
-    for name, harm, path, old, new, checks in BUGS:
-        if options.only and name not in options.only:
-            continue
+    for name, harm, path, old, new, checks in chosen:
         text = files[path]
         wrong = f"{path} no longer has the text this bug replaces" if text is None or old and text.count(old) != 1 else ""
         if old is None:
@@ -220,7 +221,8 @@ def main():
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, "file").write_text(text.replace(old, new))
             pathlib.Path(folder, "file").chmod(0o755)
-            pathlib.Path(folder, "Dockerfile").write_text(f"FROM {options.image}\nLABEL scope=warhost-lab\nCOPY file {path}\n")
+            # The file first: two shares beside each other would share a layer with only the label, and the one that cleans up takes it from the other.
+            pathlib.Path(folder, "Dockerfile").write_text(f"FROM {options.image}\nCOPY file {path}\nLABEL scope=warhost-lab\n")
             built = run("docker", "build", "-q", "-t", tag, folder)
         if built.returncode:
             print(f"INFRA  {name}: {built.stderr.strip()[-300:]}")

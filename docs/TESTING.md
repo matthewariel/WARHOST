@@ -40,7 +40,7 @@ The checks are about starting (`starting.py`), Start, Stop, and mod updates (`sw
 
 ## Does it catch real bugs
 
-`python3 tests/lab/prove.py --image REF` breaks copies of the image on purpose and fails when the lab misses one. The list `BUGS` in that file has each planted bug with the checks that must turn red. Run it after changing a check, without `LAB_PATIENCE`: a longer limit hides a start that waits twice. With `--fits` it only names the entries whose text is no longer in the code, which takes seconds.
+`python3 tests/lab/prove.py --image REF` breaks copies of the image on purpose and fails when the lab misses one. The list `BUGS` in that file has each planted bug with the checks that must turn red. Run it after changing a check, without `LAB_PATIENCE`: a longer limit hides a start that waits twice. `--part 1/3` runs one of three shares, so that several can go beside each other. With `--fits` it only names the entries whose text is no longer in the code, which takes seconds.
 
 The lab also found the bugs of released images, on 2026-12-23:
 
