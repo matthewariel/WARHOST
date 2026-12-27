@@ -192,36 +192,44 @@ print(json.dumps({{name: os.readlink(f"{{place}}/settings/{{name}}") if os.path.
         expect("[bans]" in bans and "1234567 = 4102444800" in bans, f"the owner's list of banned players is {bans!r}")
 
 
-@check("two-folders-one-port", "Two folders that claim the same game port are both left alone, and the page names them. Nothing is ever set up over a folder that is there. "
-       "Once one of the two is gone the other can be used, and the other servers never notice")
+@check("two-folders-one-port", "A copy of a server's folder leaves the server alone. When nobody can tell which of two folders is meant, both are left alone, and the page "
+       "names them. Nothing is ever set up over a folder that is there, and once one of the two is gone the other can be used")
 def two_folders(rig):
     server = rig.server(layout="many")
     first, second = fill(server, 2)
-    third = server.game_port + 2
-    # What an owner gets who copies a server's folder to make another one.
-    server.homes[third] = f"{third}/settings"
+    third, evening, free = second + 1, second + 2, second + 3
+    # What an owner gets who copies a server's folder to make another one. The port of the server comes along in warhost.json.
     server.write("variables.ini", lobby("", "Copy"), third)
     server.write("warhost.json", json.dumps({"auto_start": True, "port": second}), third)
-    folders = (server.home(second), server.home(third))
-    before = server.prints(*folders)
+    # Two folders that both could be it, because neither is named after the port.
+    server.homes[evening] = "evening/settings"
+    server.write("variables.ini", lobby("", "Evening"), evening)
+    server.write("warhost.json", json.dumps({"auto_start": True, "port": evening}), evening)
+    rig.sh(f"cp -a {server.host}/evening {server.host}/evening-too")
+    unused = (server.home(third), "evening", "evening-too")
+    before = server.prints(*unused)
     server.start().ready()
-    state = server.told("state", second)
-    expect((state["state"], state["problem_code"]) == ("closed", "double") and all(folder in state["problem"] for folder in folders), f"the page says {state}")
+    server.lobby(port=second).answering()
+    expect(server.loaded(second).get("ServerName") == "Bravo", f"port {second} loaded {server.loaded(second).get('ServerName')}")
+    overview = server.page.overview()
+    expect([(entry["folder"], entry["why"]) for entry in overview["strays"]] == [(server.home(third), "copy")], f"these are strays: {overview['strays']}")
+    state = server.told("state", evening)
+    expect((state["state"], state["problem_code"]) == ("closed", "double") and all(folder in state["problem"] for folder in ("evening/settings", "evening-too/settings")),
+           f"the page says {state}")
     expect(third not in server.slots(), "the page offers to set up a server where the copy is")
-    for port in (second, third):
+    for port in (third, evening):
         for command in ("create", "start"):
             expect(not server.ask(command, port)["ok"], f"{command} on port {port} was not refused")
-    expect(server.prints(*folders) == before, "one of the two folders was changed")
-    brought = third + 1
-    server.write("variables.ini", lobby("", "Brought along"), brought)
-    state = server.told("create", brought)
+    expect(server.prints(*unused) == before, "one of the folders that are not used was changed")
+    server.write("variables.ini", lobby("", "Brought along"), free)
+    state = server.told("create", free)
     expect(state["saved"]["serverName"] == "Brought along" and state["state"] == "stopped", f"Set up over a folder that was put there meanwhile gave {state}")
     games = server.games()
-    expect(sorted(games) == [first], f"these run: {sorted(games)}")
-    rig.sh(f"mv {server.host}/{third} /lab/{server.key}/elsewhere")
-    state = wait_for(lambda: (now := server.told("state", second))["state"] != "closed" and now, 60, "the end of the quarrel", every=1)
-    expect(state["saved"]["serverName"] == "Bravo", f"it is now {state}")
-    expect_same(server, games, [first], "with the other folder gone")
+    expect(sorted(games) == [first, second], f"these run: {sorted(games)}")
+    rig.sh(f"mv {server.host}/evening-too /lab/{server.key}/elsewhere")
+    server.lobby(60, evening)
+    expect(server.loaded(evening).get("ServerName") == "Evening", f"port {evening} loaded {server.loaded(evening).get('ServerName')}")
+    expect_same(server, games, [first, second], "with the other folder gone")
 
 
 @check("more-than-five", "With more than five folders the first game port, those with Auto start, and the nearest ports are used. The rest is named on the page and not touched, "
