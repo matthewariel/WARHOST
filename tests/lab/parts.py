@@ -1,7 +1,7 @@
 """Splits a suite over several machines. Each check is in exactly one part."""
 
-# About how many seconds the slow checks take: from runs on 2026-12-27, and those with a browser from 2026-12-24, where ui-load and
-# ui-set-up are guesses. A wrong number costs time and never a check. The others count as USUAL.
+# About how many seconds the slow checks take: from runs on 2026-12-27, and those with a browser from
+# 2026-12-24. A wrong number costs time and never a check. The others count as USUAL.
 USUAL = 7
 SECONDS = {"ui-lists": 97, "new-mods-steam-hangs": 78, "mod-update-while-running": 76, "stop-when-empty": 74,
            "restart-when-empty": 68, "eugen-unreachable": 62, "players-in-log": 51, "stop-when-empty-and-someone-comes": 46,
@@ -9,7 +9,7 @@ SECONDS = {"ui-lists": 97, "new-mods-steam-hangs": 78, "mod-update-while-running
            "old-one-still-runs": 38, "game-dies": 38, "ui-stop-with-people": 33, "stub-matches-real": 33, "port-comes-free": 32,
            "ui-next-map": 26, "five-at-once": 26, "several-become-one": 25, "sign-in": 23, "ui-looks": 23, "ui-mod-update": 19,
            "ui-gone-and-back": 18, "page-comes-back": 18, "first-start": 18, "wrong-login": 17, "ui-five-servers": 16, "ui-accessibility": 16,
-           "ui-set-up": 15, "ui-load": 14, "ui-failed-start": 14, "old-mount-as-before": 14, "mods-looked-up-for-the-page": 14,
+           "ui-set-up": 10, "ui-failed-start": 14, "old-mount-as-before": 14, "mods-looked-up-for-the-page": 14,
            "auto-start-after-update": 13, "shared-folder": 13, "new-install-stays-off": 12, "stop-and-start": 12, "auto-start-decides": 11}
 
 
