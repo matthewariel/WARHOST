@@ -244,7 +244,7 @@ sock = socket.socket(socket.AF_UNIX)
 try:
     sock.connect("/run/warhost/control.sock")
     sock.sendall(QUESTION.encode() + b"\\n")
-    print("answer", b'"ok": true' in sock.recv(100))
+    print("answer", json.loads(sock.makefile().readline())["ok"])
 except OSError as problem:
     print("no", problem.strerror)
 found = [os.path.join(place, name) for top in ("/server", "/run/warhost") for place, folders, names in os.walk(top) for name in [*folders, *names]

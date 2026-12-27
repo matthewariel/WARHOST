@@ -1,16 +1,16 @@
 """Splits a suite over several machines. Each check is in exactly one part."""
 
-# About how many seconds the slow checks take, from two whole runs on 2026-12-24. A wrong number costs time and never a check.
-# The others count as USUAL.
+# About how many seconds the slow checks take: from runs on 2026-12-27, and those with a browser from 2026-12-24, where ui-load and
+# ui-set-up are guesses. A wrong number costs time and never a check. The others count as USUAL.
 USUAL = 7
-SECONDS = {"ui-lists": 97, "mod-update-while-running": 83, "new-mods-steam-hangs": 81, "stop-when-empty": 75,
-           "restart-when-empty": 72, "eugen-unreachable": 69, "players-in-log": 53, "neighbour-off": 51,
-           "stop-when-empty-and-someone-comes": 50, "eight-mods-steam-hangs": 47, "disks-can-sleep": 45, "idle-cost": 44,
-           "full-disk": 40, "game-dies": 38, "stub-matches-real": 37, "one-sign-in": 36, "five-servers": 34,
-           "port-comes-free": 34, "ui-stop-with-people": 33, "ui-switched-off": 31, "ui-next-map": 26, "sign-in": 23, "ui-looks": 23,
-           "stopped-then-old-release": 22, "stopped-stays-stopped": 20, "older-neighbour": 20, "ui-mod-update": 19,
-           "ui-gone-and-back": 18, "page-comes-back": 17, "ui-five-servers": 16, "ui-accessibility": 16, "ui-failed-start": 14,
-           "upgrade-stuck-mod": 14, "mods-looked-up-for-the-page": 12}
+SECONDS = {"ui-lists": 97, "new-mods-steam-hangs": 78, "mod-update-while-running": 76, "stop-when-empty": 74,
+           "restart-when-empty": 68, "eugen-unreachable": 62, "players-in-log": 51, "stop-when-empty-and-someone-comes": 46,
+           "eight-mods-steam-hangs": 45, "disks-can-sleep": 45, "idle-cost": 43, "two-folders-one-port": 39, "full-disk": 39,
+           "old-one-still-runs": 38, "game-dies": 38, "ui-stop-with-people": 33, "stub-matches-real": 33, "port-comes-free": 32,
+           "ui-next-map": 26, "five-at-once": 26, "several-become-one": 25, "sign-in": 23, "ui-looks": 23, "ui-mod-update": 19,
+           "ui-gone-and-back": 18, "page-comes-back": 18, "first-start": 18, "wrong-login": 17, "ui-five-servers": 16, "ui-accessibility": 16,
+           "ui-set-up": 15, "ui-load": 14, "ui-failed-start": 14, "old-mount-as-before": 14, "mods-looked-up-for-the-page": 14,
+           "auto-start-after-update": 13, "shared-folder": 13, "new-install-stays-off": 12, "stop-and-start": 12, "auto-start-decides": 11}
 
 
 def needs_browser(name):

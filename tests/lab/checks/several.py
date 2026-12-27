@@ -154,24 +154,29 @@ def run_folder(rig):
     server = rig.server(layout="many")
     server.write("variables.ini", lobby("", "Linked"))
     server.write("own-notes.txt", "mine\n")
+    server.write("variables.ini", lobby("", "The second one"), server.game_port + 1)
+    server.write("warhost.json", '{"auto_start": true}', server.game_port + 1)
     server.start().ready()
+    server.lobby(port=server.game_port + 1)
     expect(server.page.save(name="Saved, so there is a copy").ok, "the save was refused")
     place = server.run_folder()
 
-    def look():
+    def look(port=None):
+        place = server.run_folder(port)
         found = json.loads(server.python(f"""
 import json, os
 place = {place!r}
 print(json.dumps({{name: os.readlink(f"{{place}}/settings/{{name}}") if os.path.islink(f"{{place}}/settings/{{name}}") else None for name in os.listdir(f"{{place}}/settings")}}))
 """))
         expect(None not in found.values(), f"these files are no links, and would be lost with the container: {[name for name, to in found.items() if to is None]}")
-        astray = {name: to for name, to in found.items() if to != server.inside(name)}
+        astray = {name: to for name, to in found.items() if to != server.inside(name, port)}
         expect(not astray, f"these lead somewhere else: {astray}")
         ours = [name for name in found if re.match(r"\.?warhost", name) or name.endswith((".bak", ".broken"))]
         expect(not ours, f"files of WARHOST are among them: {ours}")
-        missing = {"variables.ini", "params_for_ai.json", "login.ini", "banned_clients.ini", "own-notes.txt"} - set(found)
+        missing = {"variables.ini", "params_for_ai.json", "login.ini", "banned_clients.ini", *(() if port else ("own-notes.txt",))} - set(found)
         expect(not missing, f"{missing} is not there")
     look()
+    look(server.game_port + 1)
     game = server.game()
     expect(game["cwd"] == f"{place}/settings", f"the game server runs in {game['cwd']}")
     expect(server.exec("readlink", f"{place}/warno-server").strip() == "/server/warno-server", "the link to the game server leads somewhere else")
