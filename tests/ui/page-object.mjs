@@ -48,7 +48,8 @@ export class ServerPage {
   async state(port) { return port ? this.text("#ts-" + port) : this.text("#strip"); }
   async waitForState(pattern, port) { await this.waitForWords(port ? "#ts-" + port : "#strip", pattern, "the state"); }
   async waitForNotice(pattern) { await this.waitForWords("#slips", pattern, "a notice"); }
-  async waitUntilNoNotice() { await this.waitForWords("#slips", "^$", "the end of all notices"); }
+  // With the folder of a single server the page always offers the way to five, until somebody closes that. It says nothing about this server.
+  async waitUntilNoNotice() { await this.waitForWords("#slips", "^(This container has room for five servers\\.[^.]*\\. How to get all five Close)?$", "the end of all notices"); }
   async waitForWords(where, pattern, what) {
     await this.page.waitForFunction(([selector, source]) => new RegExp(source).test(document.querySelector(selector)?.innerText.replace(/\s+/g, " ")), [where, pattern], { timeout: 60000 }).catch(async () => {
       throw new Error(`${what} never was "${pattern}", the page says ${JSON.stringify(await this.text(where))}`);

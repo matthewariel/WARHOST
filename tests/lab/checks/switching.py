@@ -52,8 +52,9 @@ def auto_start_decides(rig):
     server.ready()
     server.replace().answering()
     expect(server.told("state")["state"] == "stopped" and not server.game(), "it was started without being asked")
-    said = [line for line in server.logs().splitlines() if str(server.web_port) in line]
-    expect(len(said) == 1 and "Start" in said[0], f"the log says {said}")
+    # The page says its address in a line of its own, which the log of a single server has, too.
+    said = [line for line in server.logs().splitlines() if "stays off" in line]
+    expect(len(said) == 1 and "press Start" in said[0] and str(server.web_port) in said[0], f"the log says {said}")
     code, seconds = server.stop()
     expect(code == 143 and seconds < 5, f"a stopped server's container ended with {code} after {seconds:.1f} s")
     server.start_again().answering()
