@@ -817,23 +817,44 @@ groups.leaving = async ({ id, machine, ok }) => {
   await until(page, "#hint-nickname", /^Saved$/);
   await click(page, `#srv-${id(2)}`);
   ok("Saved goes as soon as somebody types on or opens another server", later === "Only on this page" && await text(page, "#hint-nickname") === "Only on this page", later);
+  await close(page);
+};
 
-  // The open server has changes and so stays on show, while Save and start is pressed on the tile of another one that has some, too.
-  const change = async (n) => { await click(page, `#srv-${id(n)}`); await isRead(page); await page.click("#rules .seg label:has([name=r-upkeep][value='0'])"); };
-  await until(page, `#ts-${id(1)}`, /Stopped/);
+// ---------- changes on two servers ----------
+
+// The open server has changes and so stays on show, whatever is pressed on the tile of another one.
+groups.two = async ({ id, machine, ok }) => {
+  const host = await machine({ states: ["lobby", "stopped", "stopped"], step: 0.2 }), page = await open(host), asked = [];
+  page.on("request", (request) => { if (request.method() === "POST") asked.push(new URL(request.url()).pathname); });
+  const visit = async (n) => { await click(page, `#srv-${id(n)}`); await isRead(page); };
+  const change = async (n) => { await visit(n); await page.click("#rules .seg label:has([name=r-upkeep][value='0'])"); await until(page, "#dock", /Command and control/); };
+  await click(page, "#tab-rules");
   await change(1);
   await change(2);
+
+  await click(page, `#go-${id(0)}`);
+  await page.waitForSelector("#ask-now"); // somebody is in
+  await calm(page);
+  await page.click("#ask-now");
+  ok("Stop on another tile stops that server, and the open one with its changes stays on show", await until(page, `#ts-${id(0)}`, /^Stopped/) && asked.filter((one) => /stop$/.test(one)).join() === `/api/s/${id(0)}/stop` && await page.locator("#dock-undo").isVisible(), asked.join());
+
   await page.route("**/api/s/*/state", (route) => route.abort()); // the page has not heard of it when it saves
   await host.tell({ server: 1, save: { upkeep: 7 } });
   await click(page, `#go-${id(1)}`);
   await page.waitForTimeout(300);
   await page.unroute("**/api/s/*/state");
-  ok("Save and start on another tile, and somebody was faster: the page says that nothing happened", await until(page, "#slips", /Nothing was saved or started.*Somebody else changed this server/) && (await state(host, 1)).state === "stopped", [await text(page, "#slips"), await text(page, "#tiles"), await text(page, "#dock"), asked.slice(-3)].join(" | "));
+  ok("Save and start on another tile, and somebody was faster: the page says that nothing happened", await until(page, "#slips", /Nothing was saved or started.*Somebody else changed this server/) && (await state(host, 1)).state === "stopped", [await text(page, "#slips"), await text(page, "#tiles"), asked.join()].join(" | "));
   await click(page, `#slip-open-${id(1)}`);
   await until(page, "#dock", /Somebody else changed/);
   await calm(page);
-  await page.click("#dock-theirs");
+  await page.click("#dock-mine");
   ok("and that goes with the choice", await until(page, "#slips", /^((?!Nothing was saved).)*$/), await text(page, "#slips"));
+
+  await calm(page);
+  await page.click("#dock-undo");
+  const gone = await page.locator("#dock").isHidden();
+  await visit(2);
+  ok("Undo takes back the changes of the open server, and those of the other one stay", gone && await page.locator("#dock").isVisible() && await page.isChecked("[name=r-upkeep][value='0']") && (await state(host, 2)).saved.upkeep === 7, await text(page, "#dock"));
   await close(page);
 };
 
@@ -929,7 +950,7 @@ groups.trouble = async ({ id, machine, ok }) => {
     await until(page, "#go-big", /^Save and start$/);
     await host.tell({ server: 1, mood });
     await page.evaluate(() => document.getElementById("dock-save").click());
-    ok(`an answer that is ${mood}: the page does not know, says so, and offers nothing yet`, await until(page, "#slips", /did not answer in time/) && await page.locator("#go-big").isDisabled());
+    ok(`an answer that is ${mood}: the page does not know, says so, and offers nothing yet`, await until(page, "#slips", /did not answer in time/) && await page.locator("#go-big").isDisabled(), [await text(page, "#slips"), await text(page, "#go-big"), await text(page, "#dock")].join(" | "));
     await host.tell({ server: 1, mood: "good" });
     // The save did arrive, only its answer was lost.
     ok("and when it can read the server again it says what really happened", await until(page, "#slips", /saved after all/) && await page.locator("#dock").isHidden() && (await state(host, 1)).saved.map === (mood === "cut" ? PADDY : HESSE));

@@ -23,7 +23,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 
 # What an owner would suffer, [browser and] group, [(file, old text, new text)]
 FAULTS = [
-    ("Stop on a tile stops the server on show, not the one of the tile", "controls",
+    ("Stop on a tile stops the server on show, not the one of the tile", "two",
      [("webui/js/servers.js", 'const send = (server, name, body) => post("/api/s/" + server.port', 'const send = (server, name, body) => post("/api/s/" + (name === "stop" ? page.current : server).port')]),
     ("the button for the large map does nothing", "controls",
      [("webui/js/plate.js", '  byId("enlarge").addEventListener("click", openLarge);\n', '')]),
@@ -41,8 +41,10 @@ FAULTS = [
      [("webui/js/wall.js", 'ArrowRight: () => at + 1', 'ArrowRight: () => at + 2')]),
     ("the question takes an answer while a save is on its way, and nothing happens", "trouble",
      [("webui/js/question.js", 'disabled: Boolean(off), ', '')]),
-    ("Undo takes the changes of the other servers too", "walker",
+    ("Undo takes the changes of the other servers too", "two",
      [("webui/js/servers.js", 'export function undo(server) {\n', 'export function undo(server) {\n  for (const one of servers) if (one.base) one.draft = copyOf(one.base);\n')]),
+    ("opening another server drops the changes of the one before", "walker",
+     [("webui/js/actions.js", '  page.current = server;\n', '  if (page.current !== server && page.current.base) servers.undo(page.current);\n  page.current = server;\n')]),
     ("a slow WARHOST is called silent", "early",
      [("webui/js/servers.js", '  if (silent && page.current && page.current.stateAskedAt && askedAt - page.current.stateAskedAt < 3 * EVERY) return;\n', '')]),
     ("zones have the colour of the other side", "wall",
@@ -140,7 +142,7 @@ FAULTS = [
      [("webui/js/strip.js", '  if (actsNow === actsKey) return;\n', '')]),
     ("Save gets no click when leaving the field changes the list beside it", "leaving",
      [("webui/js/savebar.js", 'if (parts && actsNow === actsKey && dock', 'if (false && dock')]),
-    ("Save and start on another tile does nothing and says nothing", "leaving",
+    ("Save and start on another tile does nothing and says nothing", "two",
      [("webui/js/servers.js", 'if (server !== page.current) server.told = { title: "Nothing', 'if (false) server.told = { title: "Nothing')]),
     ("a refused nickname is swallowed by the press that opens another server", "leaving",
      [("webui/js/actions.js", '!uncertain && !(told && told.field)', '!uncertain')]),
@@ -150,7 +152,7 @@ FAULTS = [
      [("webui/js/about.js", 'change(owner, "nickname", value)', 'change(page.current, "nickname", value)')]),
     ("an older answer turns a nickname and Auto start back", "about",
      [("webui/js/servers.js", '({ ...server.about, ...server.wish })', 'server.about')]),
-    ("a nickname is not saved when the field is left", "about",
+    ("a nickname is not saved when the field is left", "leaving",
      [("webui/js/about.js", '    if (isTyped) keep();\n    owner = null;', '    owner = null;')]),
     ("a nickname from another device is written over what somebody types", "about",
      [("webui/js/about.js", 'if (!owner && field.value !== nickname)', 'if (field.value !== nickname)')]),
@@ -165,7 +167,7 @@ FAULTS = [
     ("after Stop nothing says that the server comes back with the container", "about",
      [("webui/js/words.js", 'return isResting(server) ? "Off for now.', 'return false ? "Off for now.')]),
     ("an iPhone zooms into the nickname", "about",
-     [("webui/app.css", '.about .text { font-size: var(--t-m); } ', '')]),
+     [("webui/app.css", '.about .text { min-height: 40px;', '.about .text { font-size: var(--t-s); min-height: 40px;')]),
     ("the name players see is gone from a tile with a nickname", "pictures evening",
      [("webui/js/tiles.js", 'tile.under.hidden = !under;', 'tile.under.hidden = true;')]),
     ("unsaved changes are dropped while WARHOST is silent", "container",
@@ -232,9 +234,11 @@ def main():
                 if not red:
                     missed.append(what)
 
-        # The ones for WebKit first: on most machines it runs in Docker, where they wait for each other.
-        with concurrent.futures.ThreadPoolExecutor(given.jobs) as pool:
-            for done in [pool.submit(try_one, fault) for fault in sorted(chosen, key=lambda fault: not fault[1].startswith("webkit"))]:
+        # On most machines WebKit runs in Docker, and there only one run at a time can go. So its faults have a queue of their own.
+        def queue_of(fault):
+            return webkit if fault[1].startswith("webkit") else pool
+        with concurrent.futures.ThreadPoolExecutor(given.jobs) as pool, concurrent.futures.ThreadPoolExecutor(1) as webkit:
+            for done in [queue_of(fault).submit(try_one, fault) for fault in chosen]:
                 done.result()
     print(f"\n{len(chosen) - len(missed)} of {len(chosen)} faults were caught")
     return 1 if missed else 0
