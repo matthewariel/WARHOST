@@ -154,7 +154,7 @@ groups.looks = async ({ id, machine, ok, note, part: palette }) => {
       await measure("a crash");
       if (screen === "phone") await click(page, "#srv-free");
       else await go(3);
-      await until(page, "#shut", /No server here yet/);
+      await until(page, "#shut", /This slot is free/);
       await measure("an empty slot", true);
       await host.tell({ server: 3, state: "held" });
       await until(page, "#shut", /Another container/);
