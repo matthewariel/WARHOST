@@ -649,7 +649,16 @@ class Several(StartCode):
         self.assertEqual((self.process.poll(), self.game(10400)), (None, None))
         self.end()
         file = self.settings / "10400/settings/variables.ini"
-        file.write_text(file.read_text().replace("Default Server Name", "Mine"))
+        seed = file.read_text()
+        # What a power cut can leave, and what a later WARHOST may have as its example.
+        for other in ("", seed + "ScoreLimit = 1\n"):
+            file.write_text(other)
+            self.start()
+            self.until(lambda: "This is a new server with example settings, so it was not started." in self.log())
+            time.sleep(0.5)
+            self.assertIsNone(self.game(10400))
+            self.end()
+        file.write_text(seed.replace("Default Server Name", "Mine"))
         self.start()
         self.until(lambda: self.game(10400))
 

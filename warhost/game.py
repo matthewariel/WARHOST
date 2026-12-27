@@ -11,6 +11,7 @@ import os
 import shutil
 import signal
 import subprocess
+import time
 
 from warhost import output, programs
 from warhost.log import Refused
@@ -93,8 +94,10 @@ class Game:
         # Whatever the server has started must not hold the port or the folder.
         programs.signal_group(self.process, signal.SIGKILL)
         programs.finished(self.process)
+        # One second for both together. With five servers more would be longer than Docker waits.
+        until = time.monotonic() + 1
         for reader in self.readers:
-            reader.join(1)
+            reader.join(max(0, until - time.monotonic()))
         self.readers = []
         return False
 

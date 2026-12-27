@@ -63,6 +63,7 @@ class Desk:
 
     def about(self, _, nickname=None, auto_start=None):
         """What is only about the server and not in Eugen's files. It counts at once, and touches nothing that runs."""
+        self.still_there()
         if nickname is not None:
             kept = clean_nickname(nickname)
             if kept is None:
@@ -113,6 +114,7 @@ class Desk:
         return ANSWERED
 
     def mod(self, _, id, mode, version=None):
+        self.still_there()
         text, _ = self._files()
         on = dict(mods.split(ini.read(text or "")[0].get("ModList", "")))
         if id not in self.memory.mods and len(self.memory.mods) >= MOST_MODS:

@@ -9,6 +9,7 @@ import json
 import os
 import pathlib
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -63,9 +64,10 @@ class Loop(unittest.TestCase):
                "WEB_PORT": str(free_port()), "WARHOST_PORT_TABLE": str(self.work / "ports"), "WARHOST_RUN_DIR": str(self.work / "run"), **env}
         self.boss = supervisor.Supervisor(unraid.read(env), [], env, Signals(), str(REPO))
         self.addCleanup(self.clean_up)
-        self.boss.page.tick = lambda: None
+        if self.boss.page:
+            self.boss.page.tick = lambda: None
         for port, server in self.boss.servers.items():
-            self.boss.for_one(server, lambda: server.engine.boot(always=port == 10400))
+            self.boss.for_one(server, lambda: server.engine.boot(always=port == self.boss.first()))
         self.boss.look_at = self.boss.clock.steady() + 30
 
     def clean_up(self):
@@ -77,7 +79,8 @@ class Loop(unittest.TestCase):
             for reader in server.engine.game.readers:
                 reader.join(2)
             os.close(server.lock)
-        self.boss.control.socket.close()
+        if self.boss.page:
+            self.boss.control.socket.close()
 
     def until(self, look, seconds=10):
         end = time.monotonic() + seconds
@@ -128,6 +131,7 @@ class Loop(unittest.TestCase):
         self.put(10400)
         for port in (10401, 10402):
             self.put(port, auto_start=False)
+            # Both are named after the port, so nobody can tell which one it is.
             (self.mount / f"{port}/variables.ini").write_text(lobby(name="Twin"))
         self.start()
         self.assertEqual([self.states()[port] for port in (10401, 10402)], ["closed", "closed"])
@@ -142,7 +146,8 @@ class Loop(unittest.TestCase):
         self.put(10402, port=12000)
         before = {path: path.read_bytes() for path in self.mount.rglob("*.*") if path.is_file()}
         self.start()
-        self.assertEqual(self.states(), {10400: "closed", 10403: "empty", 10404: "empty", 10405: "empty", 12000: "stopped"})
+        self.assertEqual(self.states(), {10400: "stopped", 10403: "empty", 10404: "empty", 10405: "empty", 12000: "stopped"})
+        self.assertIn("warning: There is a server in 10401/settings that is not used, because another folder is the server on its game port already.", "\n".join(self.said))
         for port in (10401, 10402):
             self.assertEqual(self.ask("create", server=port)["error_code"], "unknown_server")
         self.assertEqual({path: path.read_bytes() for path in before if path.parent == copy}, {path: text for path, text in before.items() if path.parent == copy})
@@ -195,8 +200,10 @@ class Loop(unittest.TestCase):
         place.rename(self.work / "elsewhere")
         place.symlink_to(self.work / "elsewhere")
         before = {path.name: path.read_bytes() for path in (self.work / "elsewhere").iterdir()}
-        answer = self.ask("save", lobby={"serverName": "New"}, revision=revision)
-        self.assertEqual((answer["ok"], answer["error_code"]), (False, "folder"))
+        for command, fields in (("save", {"lobby": {"serverName": "New"}, "revision": revision}), ("about", {"auto_start": True, "nickname": "New"}),
+                                ("mod", {"id": "3811913066", "mode": "pin", "version": "27"})):
+            answer = self.ask(command, **fields)
+            self.assertEqual((answer["ok"], answer["error_code"]), (False, "folder"), command)
         self.ask("start")
         self.until(lambda: self.ask("state")["state"] == "failed")
         self.assertIn("is not a folder of its own but a link", self.ask("state")["problem"])
@@ -223,6 +230,111 @@ class Loop(unittest.TestCase):
         self.assertFalse(any(one.auto_start for one in layout.servers))
         state = self.ask("create", server=10401)
         self.assertEqual((state["state"], state["auto_start"], state["saved"]["serverName"]), ("stopped", False, "WARHOST - Default Server Name"))
+
+    def test_a_disk_that_was_full_when_the_container_started_needs_no_restart(self):
+        self.put(10400, auto_start=True)
+        mark = supervisor.places.mark
+        self.addCleanup(setattr, supervisor.places, "mark", mark)
+
+        def full(_):
+            raise log.Refused("Could not write into the Settings Folder: No space left on device.", "folder")
+        supervisor.places.mark = full
+        self.start()
+        self.assertEqual(self.states(), {10400: "starting", **dict.fromkeys(range(10401, 10405), "empty")})
+        self.assertEqual((self.ask("state", server=10401)["problem_code"], self.ask("create", server=10401)["error_code"]), ("folder", "folder"))
+        self.assertLessEqual(self.boss.wait(), 30, "it has to look again by itself")
+        supervisor.places.mark = mark
+        self.boss.look_at = 0
+        self.boss.turn()
+        self.assertEqual(self.ask("state", server=10401)["problem_code"], "")
+        self.assertEqual(self.ask("create", server=10401)["state"], "stopped")
+        self.assertTrue((self.mount / supervisor.places.MARKER).exists())
+
+    def test_an_error_that_belongs_to_no_server_ends_no_match(self):
+        """For example no free file handle, just when the page is started again."""
+        for port in (10400, 10401):
+            self.put(port, auto_start=True)
+        self.start()
+        turns = []
+
+        def fails():
+            turns.append(self.states())
+            self.boss.signals.stop = len(turns) == 40
+            raise OSError(24, "Too many open files")
+        self.boss.page.tick, self.boss.page.end = fails, lambda: None
+        self.assertEqual(self.boss.run(), 143, "only docker stop ends it")
+        self.assertEqual(list(turns[-1].values())[:2], ["lobby", "lobby"])
+        self.assertEqual(sum("WARHOST had a problem of its own and goes on: OSError: [Errno 24] Too many open files" in line for line in self.said), 1)
+
+    def test_an_error_while_a_folder_is_taken_closes_only_that_server(self):
+        for port in (10400, 10401):
+            self.put(port, auto_start=True)
+        make = supervisor.Server
+        self.addCleanup(setattr, supervisor, "Server", make)
+
+        def fails(shared, place, *rest):
+            if place.port == 10401:
+                raise MemoryError("a mistake")
+            return make(shared, place, *rest)
+        supervisor.Server = fails
+        self.start()
+        self.until(lambda: self.states()[10400] == "lobby")
+        state = self.ask("state", server=10401)
+        self.assertEqual((state["state"], state["problem_code"]), ("closed", "folder"))
+        self.assertIn("WARHOST ran into an error of its own (MemoryError: a mistake", state["problem"])
+        # The folder is fine by now, but its server has a mistake of its own at the start.
+        supervisor.Server = make
+        boot = supervisor.Server._open
+
+        def opens(server, *rest):
+            boot(server, *rest)
+            server.engine.boot = fails_too
+
+        def fails_too(always):
+            raise RuntimeError("another one")
+        supervisor.Server._open = opens
+        self.addCleanup(setattr, supervisor.Server, "_open", boot)
+        self.boss.look_at_closed()
+        self.assertEqual({port: self.states()[port] for port in (10400, 10401)}, {10400: "lobby", 10401: "stopped"})
+
+    def test_without_a_page_a_first_server_that_is_held_elsewhere_is_not_replaced_by_another(self):
+        for port in (10400, 10401):
+            self.put(port, auto_start=False)
+        with open(self.mount / "10400/settings/warhost.lock", "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.start(WEB_UI="false")
+            self.assertEqual(self.states(), {10400: "closed", 10401: "stopped", **dict.fromkeys((10402, 10403, 10404), "empty")})
+            self.assertIsNone(self.boss.exit_code())
+        self.boss.look_at = 0
+        self.until(lambda: self.states()[10400] == "lobby")
+        self.assertEqual(self.states()[10401], "stopped")
+
+    def test_a_first_game_port_that_two_folders_claim_is_not_pushed_out_by_five_others(self):
+        for port in range(10400, 10406):
+            self.put(port, auto_start=False)
+        for port in (10400, 10405):
+            (self.mount / f"{port}/variables.ini").write_text(lobby(name="Twin"))
+        self.put(10406, auto_start=False)
+        self.start()
+        self.assertEqual(self.states(), {10400: "closed", **dict.fromkeys(range(10401, 10405), "stopped")})
+        self.assertIn("warning: The server on game port 10405 is not used. Two folders say that they are the server on game port 10405: ", "\n".join(self.said))
+        self.assertEqual([one["port"] for one in self.ask("servers")["left_out"]], [10406])
+
+    def test_what_a_server_leaves_behind_holds_the_container_up_for_a_second_at_most(self):
+        """Five servers with a child that keeps their log open would otherwise need longer than Docker waits."""
+        waited = []
+
+        class Reader:
+            def join(self, seconds):
+                waited.append(seconds)
+                time.sleep(seconds)
+        from warhost.game import Game
+        game = Game.__new__(Game)
+        game.process = subprocess.Popen(["true"], start_new_session=True)
+        game.process.wait()
+        game.readers = [Reader(), Reader()]
+        self.assertFalse(game.alive())
+        self.assertLess(sum(waited), 1.1)
 
 
 if __name__ == "__main__":

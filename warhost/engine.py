@@ -55,7 +55,7 @@ def nobody(_):
 class Engine:
     def __init__(self, clock, memory, game, parts, has_page, look_every=5, updates=None):
         self.clock, self.memory, self.game, self.parts = clock, memory, game, parts
-        # Without a page nobody could press Start, so the server always runs and a failure ends the container.
+        # Without a page nobody could press Start, so there a failure is the end for this server, and for the container when no other one runs.
         self.has_page, self.look_every = has_page, look_every
         self.exit_code = None
         self.updates, self.empty = updates or Updates(clock, memory, follows=parts.follows_mods), Empty(clock)
@@ -93,9 +93,10 @@ class Engine:
     # What the owner and the container ask for. A Refused is the answer when it cannot be.
 
     def boot(self, always=True):
-        """The container has started. Without a page nobody could press Start, so there `always` starts a server that has no Auto start, too."""
+        """The container has started. Without a page nobody could press Start, so there `always` starts a server that has no Auto start, too.
+        The example starts for nobody but the owner."""
         memory = self.memory
-        if memory.auto_start or not self.has_page and always and not memory.example:
+        if not memory.example and (memory.auto_start or not self.has_page and always):
             self._begin()
         elif memory.broken:
             stays_off = "warhost.json in the settings folder could not be read, so WARHOST does not know whether this server starts by itself. It stays off until you press Start"
@@ -104,6 +105,9 @@ class Engine:
         elif self.has_page:
             what = "This is the example server" if memory.example else "Auto start is off"
             say(f"{what}, so it stays off until you press Start on its page{self.parts.where()}.")
+        elif memory.example:
+            say(f"This is a new server with example settings, so it was not started. Turn the WebUI on to set it up. Without the WebUI, change "
+                f"ServerName in {self.parts.form.settings}/variables.ini, then restart the container.")
         else:
             say("Auto start is off, so this server was not started. Turn the WebUI on to change that.")
 
@@ -395,7 +399,8 @@ class Engine:
         self.up = False
         self._forget_server()
         if not self.has_page:
-            say(f"The dedicated server ended by itself {words}, so this container stops too.")
+            say(f"The dedicated server ended by itself {words}, so this container stops too." if not self.parts.form.many else
+                f"The dedicated server ended by itself {words}. Without the WebUI it stays off until the container restarts.")
             self._turn(FAILED)
             self.exit_code = self.game.exit_status()
             return

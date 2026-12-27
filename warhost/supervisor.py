@@ -16,7 +16,7 @@ from warhost import advice, catalog, desk, folder, form as unraid, ini, page, pl
 from warhost.clock import Clock
 from warhost.control import Control, refusal
 from warhost.engine import AFTER_DOCKER_STOP, AGAIN
-from warhost.log import Refused, complain, for_the_page, place_of, say
+from warhost.log import Refused, Troubles, as_refused, complain, for_the_page, say
 from warhost.server import Server, Shared
 from warhost.signals import Signals
 
@@ -62,12 +62,14 @@ class Supervisor:
     def __init__(self, form, arguments, environment, signals, home):
         self.signals, self.events = signals, queue.SimpleQueue()
         self.clock, self.leaving = Clock(), False
+        self.report = Troubles(self.clock).report
         run, layout = run_folder(environment), places.look(form.settings, form.port)
         self.form = form = form._replace(many=layout.many)
         if layout.many and not run:
             # A server of several needs a folder in there. A container that was made before 1.30 has only one, and runs on.
             raise Refused(f"WARHOST cannot write to {RUN} in the container. Remove --user from Extra Parameters, then start the container again.")
-        chosen, self.left_out = places.choose(layout.servers, form.port)
+        # A first game port that two folders claim keeps its place, so that the page says what is wrong with it.
+        chosen, self.left_out = places.choose(layout.servers, form.port, places.MOST - (form.port in layout.doubles))
         self.strays, self.mount_problem = layout.strays, ""
         self.servers, self.closed, self.since, self.look_at = {}, {}, int(self.clock.now()), 0
         lists = catalog.load(f"{home}/webui/scenarios.json")
@@ -78,8 +80,11 @@ class Supervisor:
             self.look_around(layout, chosen, arguments)
         for place in chosen:
             self.open(place, chosen)
-        for port, folders in list(layout.doubles.items())[:places.MOST - len(chosen)]:
-            self.close(port, self.double(port, folders))
+        for port, folders in sorted(layout.doubles.items(), key=lambda double: (double[0] != form.port, double[0])):
+            if len(self.servers) + len(self.closed) < places.MOST:
+                self.close(port, self.double(port, folders))
+            else:
+                say(f"warning: The server on game port {port} is not used. {self.double(port, folders)}")
         if layout.many and not (layout.servers or layout.doubles or layout.strays):
             self.make_example()
         if not self.page and self.closed and not self.servers:
@@ -100,10 +105,12 @@ class Supervisor:
             say("note: There are settings of a server right in the Settings Folder, left by an older WARHOST. They are not used. Every server has a folder of its own.")
         for place, why in layout.strays:
             what_to_do = {"name": "its name is not a game port. Rename that folder to the server's game port, such as 10401", "link": "it is a link",
+                          "copy": "another folder is the server on its game port already. To use this one as well, delete warhost.json in it and name it "
+                                  "after a free game port",
                           "nested": "it has servers of its own in it. Move their folders up into the Settings Folder"}[why]
             say(f"warning: There is a server in {place} that is not used, because {what_to_do}.")
         for one in self.left_out:
-            say(f"warning: The server on game port {one.port} in {one.folder} is not used, because one Eugen key runs {places.MOST} servers.")
+            say(f"warning: The server on game port {one.port} in {places.shown(one.folder)} is not used, because one Eugen key runs {places.MOST} servers.")
         if len(chosen) > 1 and arguments:
             say("note: The container's arguments go to every server, so a port or a file named there is the same for all of them.")
 
@@ -118,18 +125,18 @@ class Supervisor:
         try:
             places.check(self.form.settings, place)
             self.servers[place.port] = Server(self.shared, place, first, new)
-        except (Refused, OSError) as problem:
+        except Exception as problem:
             if new or not self.page and len(others) == 1:
                 # Without a page and without another server there is nothing this container could go on for.
                 raise
-            self.close(place.port, problem)
+            self.close(place.port, problem if isinstance(problem, OSError) else as_refused(problem))
             return False
         self.closed.pop(place.port, None)
         return True
 
     def first(self, game_ports=None):
-        """The server that counts as the container's own where there can be only one."""
-        return min(self.servers if game_ports is None else game_ports, key=lambda port: (port != self.form.port, port), default=None)
+        """The server that counts as the container's own where there can be only one, also while it cannot run."""
+        return min({*self.servers, *self.closed} if game_ports is None else game_ports, key=lambda port: (port != self.form.port, port), default=None)
 
     def close(self, port, problem):
         """`problem` is why WARHOST must leave this server alone for now."""
@@ -142,6 +149,7 @@ class Supervisor:
 
     def look_at_closed(self):
         """Another container may have let go of a folder, or the owner has put it in order."""
+        self.mark_again()
         layout = places.look(self.form.settings, self.form.port)
         for port in list(self.closed):
             place = next((one for one in layout.servers if one.port == port), None)
@@ -150,7 +158,7 @@ class Supervisor:
                     server = self.servers[port]
                     with server.speaking():
                         say("This server can run again.")
-                        server.engine.boot(always=port == self.first())
+                    self.for_one(server, lambda: server.engine.boot(always=port == self.first()))
             elif port in layout.doubles:
                 self.close(port, self.double(port, layout.doubles[port]))
             elif layout.many and self.form.many:
@@ -171,10 +179,17 @@ class Supervisor:
             if not self.page:
                 raise
             say(f"warning: The example server could not be made. {problem}")
-            return
-        if not self.page:
-            say(f"This is a new server with example settings, so it was not started. Turn the WebUI on to set it up. Without the WebUI, change "
-                f"{self.servers[self.form.port].place.settings}/variables.ini, then restart the container.")
+
+    def mark_again(self):
+        """A disk that was full, or a folder that nobody could write to, may be fine by now."""
+        if self.mount_problem:
+            try:
+                places.mark(self.form.settings)
+            except Refused as problem:
+                self.mount_problem = str(problem)
+            else:
+                self.mount_problem = ""
+                say("WARHOST can write into the Settings Folder now.")
 
     def make(self, port):
         place = places.new_place(self.form.settings, port)
@@ -215,18 +230,18 @@ class Supervisor:
             return None
         program = f"{home}/webui/server.py"
         if not os.path.isfile(program):
-            say("warning: The WebUI was not found in this image. Update the container. The game server will still start.")
+            say("warning: The WebUI was not found in this image. Update the container. WARHOST goes on without it.")
             return None
         if not run:
             what_to_do = " Remove --user from Extra Parameters, then start the container again." if os.geteuid() else ""
-            say(f"warning: WebUI did not start. {RUN} in the container is not writable.{what_to_do} The game server will still start.")
+            say(f"warning: WebUI did not start. {RUN} in the container is not writable.{what_to_do} WARHOST goes on without the page.")
             return None
         socket, account = f"{run}/control.sock", page.user()
         try:
             self.control = Control(socket, account and account.pw_gid, {os.geteuid(), account.pw_uid if account else os.geteuid()},
                                    lambda request: self.put(None, "asked", request))
         except OSError as problem:
-            say(f"warning: WebUI did not start. Its way to the game server could not be opened ({problem}). The game server will still start.")
+            say(f"warning: WebUI did not start. Its way to the game server could not be opened ({problem}). WARHOST goes on without the page.")
             return None
         return page.Page(form, port, self.clock, environment, program, socket, version.running(), self.sign_in_values(form, folders))
 
@@ -257,6 +272,7 @@ class Supervisor:
             request.answer(refusal("There is no server that could do that. Set it up first.", "not_set_up"))
 
     def create(self, port, request):
+        self.mark_again()
         problem, code = self.empty_problem(port, ports.all_taken(self.form.port_table))
         # A folder that was put there since the container started is somebody's server, and nothing to write over.
         layout = places.look(self.form.settings, self.form.port)
@@ -299,7 +315,7 @@ class Supervisor:
             self.for_one(server, lambda: states.update({port: server.desk.picture()}))
         return {"ok": True, "servers": [tile.short(states[port]) for port in sorted(states)], "layout": "many" if self.form.many else "one",
                 "folder": "" if self.form.many or not self.form.unraid else places.folder_for_five(self.form.settings),
-                "left_out": [{"port": one.port, "folder": one.folder} for one in self.left_out],
+                "left_out": [{"port": one.port, "folder": places.shown(one.folder)} for one in self.left_out],
                 "strays": [{"folder": place, "why": why} for place, why in self.strays],
                 "page": self.page.port if self.page else None, **self.shared.about}
 
@@ -323,15 +339,25 @@ class Supervisor:
                     server.engine.give_up()
                 return False
 
+    def carefully(self, act):
+        """For what belongs to no single server, such as the page. An error there must not end every match. Returns whether it went well."""
+        try:
+            act()
+            return True
+        except Exception as problem:
+            self.report(problem)
+            return False
+
     def run(self):
         """Until the container has to end. Returns its exit code."""
         if self.page:
-            self.page.tick()
+            self.carefully(self.page.tick)
         for port, server in self.servers.items():
             self.for_one(server, lambda: server.engine.boot(always=port == self.first()))
         self.look_at = self.clock.steady() + AGAIN
         while (code := self.exit_code()) is None:
-            self.turn()
+            if not self.carefully(self.turn):
+                self.signals.sleep(1)
         if self.page:
             self.page.end()
         work.let_end(1)
@@ -354,7 +380,7 @@ class Supervisor:
             for server in self.servers.values():
                 self.for_one(server, server.engine.shut_down)
         well = self.take_events()
-        if self.closed and not self.leaving and self.clock.steady() >= self.look_at:
+        if self.waits_for_folders() and self.clock.steady() >= self.look_at:
             self.look_at = self.clock.steady() + AGAIN
             self.look_at_closed()
         for server in list(self.servers.values()):
@@ -368,12 +394,15 @@ class Supervisor:
         elif self.events.empty() and self.exit_code() is None:
             self.signals.sleep(self.wait())
 
+    def waits_for_folders(self):
+        return bool(self.closed or self.mount_problem) and not self.leaving
+
     def wait(self):
         """Seconds until something has to be done, when nothing else happens."""
         due = [server.engine.wait() for server in self.servers.values()]
         if self.page and not self.leaving:
             due.append(self.page.wait())
-        if self.closed and not self.leaving:
+        if self.waits_for_folders():
             due.append(max(0, self.look_at - self.clock.steady()))
         return min(due, default=3600)
 
@@ -386,7 +415,7 @@ class Supervisor:
                     self.asked(what)
                 except Exception as problem:
                     what.answer(desk.OWN_ERROR)
-                    complain(f"warning: WARHOST had a problem of its own and goes on: {type(problem).__name__}: {problem} ({place_of(problem)}).")
+                    self.report(problem)
             elif kind == "said":
                 well = self.for_one(server, lambda: server.engine.server_said(*what)) and well
             else:

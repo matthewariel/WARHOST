@@ -855,7 +855,7 @@ class WithoutPage(Test):
 
     def test_auto_start_does_not_count_for_the_first_server_and_an_example_never_starts(self):
         for example, always, auto_start, state in ((False, True, False, "running"), (False, False, False, "stopped"), (False, False, True, "running"),
-                                                   (True, True, False, "stopped")):
+                                                   (True, True, False, "stopped"), (True, True, True, "stopped")):
             with self.subTest(example=example, always=always, auto_start=auto_start):
                 self.memory.auto_start, self.memory.example = auto_start, example
                 self.memory.save()
@@ -872,6 +872,13 @@ class WithoutPage(Test):
         self.engine.tick()
         self.assertEqual(self.engine.exit_code, 7)
         self.assertIn("The dedicated server ended by itself with exit code 7, so this container stops too.", self.log())
+
+    def test_where_others_run_on_the_log_does_not_say_that_the_container_stops(self):
+        self.boot()
+        self.world.form = self.world.form._replace(many=True)
+        self.game.die()
+        self.engine.tick()
+        self.assertIn("The dedicated server ended by itself with exit code 7. Without the WebUI it stays off until the container restarts.", self.log())
 
     def test_a_refused_start_ends_the_container(self):
         self.lobby("none")
@@ -1409,6 +1416,11 @@ class Files(Test):
         self.assertIn("This is the example server, so it stays off until you press Start on its page.", self.said)
         self.answer("about", nickname="Mine")
         self.assertTrue(self.answer("state")["example"])
+        # Set up in advance: it counts from the first save or start on, and until then nobody floods WARNO's list.
+        self.assertTrue(self.answer("about", auto_start=True)["example"])
+        self.new_container()
+        self.engine.boot()
+        self.assertEqual((self.engine.state, self.memory.auto_start, self.memory.example), ("stopped", True, True))
         self.assertFalse(self.answer("save", lobby={"serverName": "Mine"}, revision=self.answer("state")["revision"])["example"])
         self.assertFalse(self.saved()["example"])
         example()

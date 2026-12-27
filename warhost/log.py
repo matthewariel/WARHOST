@@ -54,6 +54,19 @@ def about(server):
         prefix.reset(before)
 
 
+class Troubles:
+    """For errors of WARHOST's own. At most one line a minute, because what fails once may fail every second."""
+
+    def __init__(self, clock):
+        self.clock, self.last = clock, None
+
+    def report(self, problem):
+        now = self.clock.steady()
+        if self.last is None or now - self.last >= 60:
+            self.last = now
+            complain(f"warning: WARHOST had a problem of its own and goes on: {type(problem).__name__}: {problem} ({place_of(problem)}).")
+
+
 def prepare():
     for stream in (sys.stdout, sys.stderr):
         # A server name can hold any bytes, and they reach the log unchanged.

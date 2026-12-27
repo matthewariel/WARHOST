@@ -120,6 +120,8 @@ mv -T /mnt/user/appdata/warno-pve /mnt/user/appdata/warno/10402
 
 If it says `Directory not empty`, there is a server in `10402` already, and nothing was moved. Afterwards start the container you keep. A folder inside `/mnt/user/appdata/warno` that has another name can keep it, if the server has run once with 1.30 in its old container. It has noted its game port then.
 
+A copy of a server's folder, such as `10400 - Copy`, is not used, and the server it was made from runs on. To make a server of the copy, delete `warhost.json` in it, name the folder after a free game port, such as `10403`, and restart the container.
+
 ### More than one Eugen login
 
 A container writes the login and key of its form into the folders of all its servers. So servers with another login need a container of their own, with a Settings Folder outside the first one. The same goes for more than five servers, which need a second login and key.
@@ -234,7 +236,7 @@ The page stays up and says why. The other servers go on.
 | The page shows one server and no empty places | The Settings Folder is that of one server. [Change it](#i-have-one-container) to the folder above. |
 | A server is missing on the page | Its folder has to be inside the Settings Folder and named after its game port, see [Folders with other names](#folders-with-other-names). The page has room for five. |
 | `You have more WARHOST containers` | [Move them into one](#i-have-several-containers). |
-| A place is closed | The page says why: another container uses that server's folder, two folders have the same game port, or WARHOST cannot use the folder. It looks again every 30 seconds. |
+| A place is closed | The page says why: another container uses that server's folder, two folders claim the same game port, or WARHOST cannot use the folder. It looks again every 30 seconds. |
 
 ## A mod or map that is not in the lists
 

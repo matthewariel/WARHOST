@@ -39,12 +39,14 @@ class Places(unittest.TestCase):
 
     def test_every_file_of_a_server_makes_the_folder_one_for_a_single_server(self):
         """Owners delete variables.ini to get a new one, and that must not turn the whole folder around."""
-        for name in places.FILES:
+        for name in (*places.FILES, *places.OLDER, places.OLDER_TOGETHER):
             with self.subTest(name):
-                self.put(name)
+                names = [name] if isinstance(name, str) else name
+                self.put(*names)
                 layout = self.look(12000)
                 self.assertEqual((layout.many, [(one.port, one.folder, one.settings) for one in layout.servers]), (False, [(12000, "", str(self.mount))]))
-                (self.mount / name).unlink()
+                for name in names:
+                    (self.mount / name).unlink()
 
     def test_an_empty_folder_is_one_for_many(self):
         for name in (None, "warhost.lock", "banned_clients.ini"):
@@ -52,6 +54,8 @@ class Places(unittest.TestCase):
                 self.put(name)
             layout = self.look()
             self.assertEqual((layout.many, layout.servers, layout.doubles, layout.strays, layout.loose), (True, (), {}, (), False), name)
+            if name:
+                (self.mount / name).unlink()
 
     def test_the_folder_of_the_template_and_the_one_of_the_compose_file(self):
         self.put("10400/settings/variables.ini", "10401/variables.ini", "10402/settings/login.ini", "10403/warhost.lock", "10404/settings/warhost.lock")
@@ -77,10 +81,29 @@ class Places(unittest.TestCase):
         self.assertEqual(self.found(10500), {10500: "settings"})
 
     def test_two_folders_with_one_port_are_nobody_s(self):
-        self.put("10400/settings/variables.ini", "10400/variables.ini", "10401/variables.ini", "old/variables.ini")
-        self.put("old/warhost.json", port=10401)
+        self.put("10400/settings/variables.ini", "10400/variables.ini", "old/variables.ini", "older/variables.ini")
+        for name in ("old", "older"):
+            self.put(f"{name}/warhost.json", port=10401)
         layout = self.look()
-        self.assertEqual((layout.servers, layout.doubles), ((), {10400: ("10400/settings", "10400"), 10401: ("10401", "old")}))
+        self.assertEqual((layout.servers, layout.doubles, layout.strays), ((), {10400: ("10400/settings", "10400"), 10401: ("old", "older")}, ()))
+
+    def test_a_copy_does_not_take_the_server_that_is_named_after_the_port(self):
+        """Owners copy a folder before they try something. The server must not be off after the next reboot because of that."""
+        self.put("10400/settings/variables.ini", "10400 - Copy/settings/variables.ini", "settings/variables.ini", "10401/variables.ini", "10402/settings/variables.ini")
+        for name in ("10400/settings", "10400 - Copy/settings"):
+            self.put(f"{name}/warhost.json", port=10400)
+        self.put("10402/settings/warhost.json", port=10401)
+        layout = self.look()
+        self.assertEqual(({one.port: one.folder for one in layout.servers}, layout.doubles), ({10400: "10400/settings", 10401: "10401"}, {}))
+        self.assertEqual(set(layout.strays), {("10400 - Copy/settings", "copy"), ("settings", "copy"), ("10402/settings", "copy")})
+
+    def test_a_name_can_hold_anything_and_there_can_be_many(self):
+        self.put("two\nlines/variables.ini", *(f"backup {number}/variables.ini" for number in range(50)))
+        with open(bytes(self.mount) + b"/bytes \xff", "w"):
+            pass
+        strays = dict(self.look().strays)
+        self.assertEqual(len(strays), places.MOST_STRAYS)
+        self.assertEqual(places.shown("two\nlines \udcff"), "two?lines ?")
 
     def test_what_is_a_server_but_cannot_be_used_is_named(self):
         outside = self.mount.parent / "outside"
@@ -113,6 +136,7 @@ class Places(unittest.TestCase):
         self.assertEqual(([one.port for one in shown], [one.port for one in others]), ([10400, 10401, 10402, 10403, 10500], [10300, 10404, 10405]))
         shown, others = places.choose(self.look().servers, 10600)
         self.assertEqual(([one.port for one in shown], len(others)), ([10300, 10400, 10401, 10402, 10500], 3))
+        self.assertEqual([one.port for one in places.choose(self.look().servers, 10600, 1)[0]], [10500])
 
     def test_free_ports(self):
         for first, used, count, wanted in ((10400, set(), 5, [10400, 10401, 10402, 10403, 10404]), (10400, {10400, 10402, 11400}, 3, [10401, 10403, 10404]),
@@ -124,7 +148,7 @@ class Places(unittest.TestCase):
         self.put("10401/settings/variables.ini", "10402/settings/variables.ini", "10403/login.ini")
         for port in (10401, 10402):
             self.put(f"{port}/settings/warhost.json", port=10401)
-        self.assertEqual(self.look().doubles, {10401: ("10401/settings", "10402/settings")})
+        self.assertEqual(self.look().strays, (("10402/settings", "copy"),))
         # 10403 has a server that WARHOST has not seen yet. `create` takes it as it is.
         self.assertEqual(places.free_ports(str(self.mount), 10400, {10401}, 3), [10400, 10403, 10404])
         for port in (10402, 10403, 10404):

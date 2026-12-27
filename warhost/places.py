@@ -20,6 +20,13 @@ MOST = 5
 FILES = ("variables.ini", "warhost.json", "params_for_ai.json", "login.ini", mods.SAVED_FILE, ".warhost-status.log")
 # Of the names nobody chose for a server, only a folder with one of these counts. Other programs have a login.ini, too.
 SURE = FILES[:2]
+# At the top of the Settings Folder these say, too, that a container from before 1.30 has run its server right in there. It has to go on
+# doing so, also when its owner has deleted the settings to get new ones.
+OLDER = (".warhost-status", "variables.ini.bak")
+# The lock alone does not: v1.22 also left it when it refused to start. The ban list is from Eugen's server, so with both of them one has run.
+OLDER_TOGETHER = ("warhost.lock", "banned_clients.ini")
+# How many folders are named to the owner. Nobody reads more, and the page takes an answer of 512 KB at most.
+MOST_STRAYS = 20
 # In a folder for many servers. Without it, files that a visit to v1.22 left at the top would look like a folder for one.
 MARKER = "warhost-servers.txt"
 MARKER_TEXT = """WARHOST keeps its servers in this folder, one folder for each game port, such as 10400/settings.
@@ -46,6 +53,15 @@ def holds(path, names=FILES):
     return any(os.path.lexists(f"{path}/{name}") for name in names)
 
 
+def has_run_one(mount):
+    return holds(mount, (*FILES, *OLDER)) or all(os.path.lexists(f"{mount}/{name}") for name in OLDER_TOGETHER)
+
+
+def shown(path):
+    """A folder's name for a sentence. On a share it can hold anything, and a line break in it would look like a line of WARHOST's own."""
+    return "".join(sign if sign.isprintable() else "?" for sign in path)
+
+
 def is_folder(path):
     try:
         return stat.S_ISDIR(os.lstat(path).st_mode)
@@ -62,7 +78,7 @@ def remembered(settings):
     """(port, auto_start) out of warhost.json, for a first look before anybody holds the folder."""
     try:
         found = json.loads(folder.read_text(f"{settings}/warhost.json") or "{}")
-    except (ValueError, RecursionError):
+    except (ValueError, RecursionError, MemoryError):
         found = {}
     found = found if isinstance(found, dict) else {}
     port = found.get("port")
@@ -72,7 +88,7 @@ def remembered(settings):
 def look(mount, first_port):
     """What is in the Settings Folder. Changes nothing."""
     many = os.path.lexists(f"{mount}/{MARKER}")
-    if not many and holds(mount):
+    if not many and has_run_one(mount):
         # The form's port counts, as it always did.
         return Layout(False, (Found(first_port, "", mount, remembered(mount)[1]),), {}, (), False)
     claims, strays = {}, []
@@ -93,19 +109,26 @@ def look(mount, first_port):
             # settings/ was the template's folder before 1.00. It is also what is found when the Settings Folder is .../10400.
             port = port or as_port(name) or (first_port if place == "settings" else None)
             if why or not port:
-                strays.append((place, why or "name"))
+                strays.append((shown(place), why or "name"))
             else:
                 claims.setdefault(port, []).append(Found(port, place, path, auto_start))
+    for port, found in claims.items():
+        named = [one for one in found if as_port(one.folder.split("/")[0]) == port]
+        if len(found) > 1 and len(named) == 1:
+            # The one that is named after the port is the server. A copy beside it, for example a backup, must not keep it from starting.
+            strays += [(shown(one.folder), "copy") for one in found if one is not named[0]]
+            claims[port] = named
     return Layout(True, tuple(found[0] for _, found in sorted(claims.items()) if len(found) == 1),
-                  {port: tuple(one.folder for one in found) for port, found in claims.items() if len(found) > 1}, tuple(strays), many and holds(mount))
+                  {port: tuple(shown(one.folder) for one in found) for port, found in claims.items() if len(found) > 1}, tuple(strays[:MOST_STRAYS]),
+                  many and holds(mount))
 
 
-def choose(servers, first_port):
-    """(the at most five to use, the others). What the owner most likely means comes first."""
+def choose(servers, first_port, most=MOST):
+    """(the ones to use, the others). What the owner most likely means comes first."""
     def rank(server):
         return server.port != first_port, not server.auto_start, not first_port <= server.port < first_port + MOST, server.port
     ranked = sorted(servers, key=rank)
-    return sorted(ranked[:MOST], key=lambda one: one.port), sorted(ranked[MOST:], key=lambda one: one.port)
+    return sorted(ranked[:most], key=lambda one: one.port), sorted(ranked[most:], key=lambda one: one.port)
 
 
 def free_ports(mount, first_port, used, count):
@@ -160,6 +183,8 @@ def levels_of(mount, place):
 
 
 def need_folder(path):
+    if not os.path.lexists(path):
+        raise Refused(f"The folder {path} is gone. Put it back, or restart the container to set the server up again.", "folder")
     if not is_folder(path):
         raise Refused(f"{path} is not a folder of its own but a link or a file. Put a real folder there.", "folder")
 

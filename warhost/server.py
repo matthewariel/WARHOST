@@ -9,7 +9,7 @@ from warhost import advice, folder, game, ini, lobby, log, mods, places, ports, 
 from warhost import form as unraid
 from warhost.desk import Desk
 from warhost.engine import Engine
-from warhost.log import Refused, complain, place_of, say
+from warhost.log import Refused, Troubles, say
 from warhost.memory import Memory
 from warhost.steam import Steam
 from warhost.updates import EMPTY_FOR, EVERY, Updates
@@ -139,7 +139,7 @@ class Server:
     def __init__(self, shared, place, first, new=False):
         """`place` is a places.Found. `first` is the one an owner's own -statusfile counts for. `new` makes the example."""
         form = shared.form._replace(port=place.port, settings=place.settings)
-        self.port, self.place, self.name, self.clock, self.reported = place.port, place, place.port if form.many else None, shared.clock, None
+        self.port, self.place, self.name, self.report = place.port, place, place.port if form.many else None, Troubles(shared.clock).report
         with self.speaking():
             self.lock = folder.lock(form)
             try:
@@ -182,8 +182,9 @@ class Server:
                 raise Refused("Could not write the settings of the new server. Check that the Settings Folder is writable and has free space, then try again.",
                               "folder")
             settings.replace(form, [("variables.ini", lobby.SEED, settings.mode_for_owner(form)), (settings.DECKS, settings.NO_DECKS, settings.mode_for_owner(form))])
-        elif self.memory.example and (text := folder.read_text(settings.path_of(form))) is not None and text != lobby.SEED:
-            # Somebody has changed the file by hand.
+        elif self.memory.example and ini.read(folder.read_text(settings.path_of(form)) or "")[0].get("ServerName", lobby.DEFAULT_NAME) != lobby.DEFAULT_NAME:
+            # Somebody has given it a name by hand. Nothing less counts, or WARNO's list would fill up with servers of the default name:
+            # a power cut can leave an empty file, and a later WARHOST may have other example settings.
             self.memory.example = False
         self.memory.save()
 
@@ -201,10 +202,3 @@ class Server:
     def speaking(self):
         """Around everything that is done for this server, so that its lines in the log say so."""
         return log.about(self.name)
-
-    def report(self, problem):
-        """At most one line a minute, because what fails once may fail every second."""
-        now = self.clock.steady()
-        if self.reported is None or now - self.reported >= 60:
-            self.reported = now
-            complain(f"warning: WARHOST had a problem of its own and goes on: {type(problem).__name__}: {problem} ({place_of(problem)}).")
