@@ -232,7 +232,7 @@ groups.sizes = async ({ id, machine, ok, part: count }) => {
 // ---------- answers that are not there yet ----------
 
 groups.early = async ({ machine, ok }) => {
-  const host = await machine(), page = await open(host, "phone", { ready: "body:not(:has(#gate:not([hidden])))" }), wrong = [];
+  const host = await machine({ states: ["lobby", "stopped"] }), page = await open(host, "phone", { ready: "body:not(:has(#gate:not([hidden])))" }), wrong = [];
   page.on("pageerror", (error) => wrong.push(error.message));
   await page.route("**/api/servers", (route) => route.abort());
   await page.reload();
@@ -245,13 +245,14 @@ groups.early = async ({ machine, ok }) => {
   ok("Appearance opens and closes before any server has answered, and the page goes on", !wrong.length && new URL(page.url()).hash === `#${host.id(0)}/maps`, wrong.join("; ") || page.url());
   await page.route("**/api/servers", async (route) => {
     const reply = await route.fetch(), answer = await reply.json();
-    answer.servers[0].state = "no_answer";
+    for (const tile of answer.servers) if (tile.state !== "empty") tile.state = "no_answer";
     await route.fulfill({ response: reply, json: answer });
   });
   await click(page, "#go-big");
   for (let look = 0; look < 2; look += 1) await page.waitForResponse("**/api/servers");
   await page.waitForTimeout(100);
-  ok("a WARHOST that answers slowly is not called silent, and an open question stays", await page.locator("#ask-no").isVisible() && /In lobby/.test(await text(page, "#srv-state")), await text(page, "#strip"));
+  ok("a WARHOST that answers slowly is not called silent, and an open question stays", await page.locator("#ask-no").isVisible() && /In lobby/.test(await text(page, "#srv-state")) && /^Stopped/.test(await text(page, `#ts-${host.id(1)}`)),
+    await text(page, "#strip") + " | " + await text(page, `#ts-${host.id(1)}`));
   await close(page);
 };
 
@@ -529,7 +530,7 @@ groups.slots = async ({ id, machine, ok, part: screen }) => {
   page.on("request", (request) => { if (request.method() === "POST") asked.push(new URL(request.url()).pathname + " " + request.postData()); });
   ok(named("the empty slots are shown, on a phone in one row"), isShared ? slots.length === 1 && /4 free slots.*Set up/s.test(slots[0]) && slots[0].includes(`${id(1)} to ${id(4)}`) : slots.length === 4 && slots.every((words, n) => words.includes(String(id(n + 1))) && /Set up/.test(words)), slots.join(" | "));
   ok(named("one server needs no count"), await text(page, "#wh-count") === "", await text(page, "#wh-count"));
-  ok(named("the example says what it is"), /^Stopped ?, Example/i.test(await text(page, `#ts-${id(0)}`)) && /This is an example server[\s\S]*nobody can see it yet[\s\S]*Name it/.test(await text(page, "#slips")), await text(page, `#ts-${id(0)}`) + " | " + await text(page, "#slips"));
+  ok(named("the example says what it is"), /^Stopped ?, ?Example/i.test(await text(page, `#ts-${id(0)}`)) && /This is an example server[\s\S]*nobody can see it yet[\s\S]*Name it/.test(await text(page, "#slips")), await text(page, `#ts-${id(0)}`) + " | " + await text(page, "#slips"));
   await page.click("#go-big");
   const field = () => page.evaluate(() => { const at = document.activeElement; return at.id === "r-serverName" && at.selectionStart === 0 && at.selectionEnd === at.value.length; });
   ok(named("the first Start of an unchanged example leads to its name, which can be typed over, and starts nothing"), await field() && !asked.length && /press Start again/.test(await text(page, "#slips")), asked.join() + " | " + await text(page, "#slips"));

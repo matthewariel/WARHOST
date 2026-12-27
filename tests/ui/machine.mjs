@@ -30,7 +30,13 @@ export async function machine({ port = 21400, states = ["lobby"], players = 2, p
     return value;
   };
   for (let i = 0; i < states.length; i += 1) await line();
-  while (!await isUp()) await new Promise((resolve) => { setTimeout(resolve, 100); });
+  const comeUp = async () => {
+    while (!await isUp()) {
+      if (child.exitCode !== null || child.signalCode) throw new Error("the fake servers ended");
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    }
+  };
+  await comeUp();
   const one = {
     port,
     id: (number) => gamePort(port, number),
@@ -41,7 +47,7 @@ export async function machine({ port = 21400, states = ["lobby"], players = 2, p
         const said = await line();
         if (said !== "done") throw new Error(`the fake engine says ${said} to ${JSON.stringify(wish)}`);
         // Both start the page again, and a browser that comes too early finds nobody.
-        if (wish.others || (wish.fresh && !("server" in wish))) while (!await isUp()) await new Promise((resolve) => { setTimeout(resolve, 50); });
+        if (wish.others || (wish.fresh && !("server" in wish))) await comeUp();
       }
     },
     // The whole state of one server, whatever its page says.
