@@ -66,13 +66,13 @@ export class ServerPage {
     await this.page.locator("#shut").waitFor({ state: "hidden" });
     await this.page.waitForSelector("body:not(.unread) #strip");
   }
-  async nickname() { return this.page.getByLabel("Nickname").inputValue(); }
+  async nickname() { return this.page.locator("#nickname").inputValue(); }
   async setNickname(text) {
-    await this.page.getByLabel("Nickname").fill(text);
-    await this.page.keyboard.press("Enter");
+    await this.page.locator("#nickname").fill(text);
+    await this.page.locator("#nickname").press("Enter");
   }
-  async autoStart() { return this.page.getByLabel("Auto start").isChecked(); }
-  async setAutoStart(on) { await this.page.getByLabel("Auto start").setChecked(on); }
+  async autoStart() { return this.page.locator("#auto-start").isChecked(); }
+  async setAutoStart(on) { if (await this.autoStart() !== on) await this.page.locator("label:has(#auto-start)").click(); }
 
   // Messages
 

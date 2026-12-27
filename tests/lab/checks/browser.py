@@ -47,14 +47,14 @@ def browse(rig, server, flow, acts=None, **asked):
     return result
 
 
-@check("ui-load", "The page opens in a browser, shows this server's lobby and calls no other address. It has five places, or no row of them "
-       "with the Settings Folder of one server", BOTH)
+@check("ui-load", "The page opens in a browser, shows this server's lobby and calls no other address. It has five places. With the Settings Folder "
+       "of one server it has that one, and says how to get five", BOTH)
 def ui_load(rig):
     for layout in ("many", "one"):
         server = rig.server(layout, layout=layout).start().ready()
         server.page.save(name='<b>Bold</b> & "quoted" 2v2')
         browse(rig, server, "load", name='<b>Bold</b> & "quoted" 2v2', map="_2x2_Hesse_2vs2_CONQ",
-               places=[server.game_port + number for number in range(5)] if layout == "many" else [])
+               places=[server.game_port + number for number in range(5 if layout == "many" else 1)], hint=layout == "one")
 
 
 @check("ui-find-map", "Search, size and rule narrow the map list, and clearing them brings every map back")

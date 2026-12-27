@@ -54,6 +54,8 @@ const flows = {
     expect((await server.shownMaps()).length > 100, `only ${(await server.shownMaps()).length} maps are listed`);
     expect(await page.title(), "the page has no title");
     expect(JSON.stringify(await server.servers()) === JSON.stringify(asked.places), `the page has places for ${JSON.stringify(await server.servers())}`);
+    if (asked.hint) await server.waitForNotice("five servers");
+    else expect(!/room for five servers/.test(await server.notices()), "the page with five places says how to get them");
   },
 
   async "find-map"({ server }) {

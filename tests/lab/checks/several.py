@@ -83,7 +83,7 @@ def five_at_once(rig):
         expect("Server will exit" in server.logs(port).rsplit("Overriding Server Properties", 1)[-1], f"the server on port {port} was not told to stop")
 
 
-@check("set-up-a-free-place", "Set up puts the example into a free place and starts nothing. Named and started it runs beside the first server, "
+@check("set-up-a-free-place", "Set up puts the example into a free place and starts nothing, also after a reboot with Auto start on. Named and started it runs beside the first server, "
        "and stays off after a reboot until Auto start is on. A place whose port is taken cannot be set up", BOTH)
 def free_place(rig):
     server = rig.server(layout="many")
@@ -95,13 +95,18 @@ def free_place(rig):
         reply = server.page.do(command, port, **fields)
         expect(not reply.ok and reply.code == "not_set_up", f"{command} for a free place got {reply.status} {reply.text[:200]}")
     expect(not server.page.do("create", taken).ok, "a place whose port is taken was set up")
-    before = server.game()["pid"]
     state = server.page.do("create", port).data
     expect((state.get("state"), state.get("example"), state.get("auto_start"), state.get("ports", {}).get("game")) == ("stopped", True, False, port), f"Set up got {state}")
     is_seed(server.settings(port), "the new server")
     kept = server.prints(server.home(port))
     expect(server.page.do("create", port).ok and server.prints(server.home(port)) == kept, "a second Set up has changed the server")
     expect(not [path for path in server.everything() if path.startswith(str(taken))], "the taken place has files")
+    server.told("about", port, auto_start=True)
+    server.again().ready().answering()
+    state = server.told("state", port)
+    expect(state["state"] == "stopped" and state["example"], f"with Auto start on, after a reboot the example is {state}")
+    server.told("about", port, auto_start=False)
+    before = server.game()["pid"]
     reply = server.page.save(port, name="The second one", map="_2x3_Ripple_2vs2_CONQ")
     expect(reply.ok and not reply.data["example"], f"the save got {reply.text[:300]}")
     expect(server.page.do("start", port).ok, "Start was refused")
