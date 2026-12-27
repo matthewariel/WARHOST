@@ -646,7 +646,12 @@ groups.about = async ({ id, machine, ok, part: screen }) => {
   // Several quick changes: the last one counts, and a tile from before does not turn it back.
   await page.route("**/about", async (route) => { await wait(700); await route.continue(); });
   asked.length = 0;
-  for (let press = 0; press < 5; press += 1) await click(page, "#auto-start");
+  await page.evaluate(async () => { // all five before the first answer, also on a busy machine
+    for (let press = 0; press < 5; press += 1) {
+      document.getElementById("auto-start").click();
+      await new Promise((resolve) => { setTimeout(resolve, 40); });
+    }
+  });
   const flips = [];
   for (let look = 0; look < 24; look += 1) {
     flips.push(await page.isChecked("#auto-start"));
@@ -739,8 +744,7 @@ groups.about = async ({ id, machine, ok, part: screen }) => {
   const enter = async () => { await owner.fill("#pw", "secret"); await owner.keyboard.press("Enter"); await isRead(owner); };
   await enter();
   await owner.context().clearCookies();
-  await owner.focus("#nickname");
-  await owner.keyboard.type("Kept through the sign-in");
+  await owner.fill("#nickname", "Kept through the sign-in"); // at once, because the sign-in page can come at any moment
   await owner.keyboard.press("Enter");
   await owner.waitForSelector("#gate:not([hidden])");
   await enter();
@@ -1986,14 +1990,14 @@ groups.mods = async ({ id, machine, ok }) => {
   const lists = JSON.parse(fs.readFileSync(new URL("../../webui/scenarios.json", import.meta.url), "utf8"));
   lists.groups.find((group) => group.modList.startsWith("3811913066")).builtFor = "201602";
   await page.route("**/scenarios.json", (route) => route.fulfill({ json: lists }));
+  await page.route("**/check_mods", (route) => route.abort()); // a map of another pack asks, too
   await page.reload();
   await page.waitForSelector("#wall[data-complete]", { state: "attached" });
   await tiles(page, 2);
   await pick(page, "RDPort_MudFight_1v1_CONQ");
-  ok("a pack for an older WARNO says so when its map is picked, also on a server that never had it", await until(page, "#plate-memos", /Red Dragon is made for an older WARNO.*v201602/, 1500), await text(page, "#plate-memos"));
+  ok("a pack for an older WARNO says so when its map is picked, also on a server that never had it", await until(page, "#plate-memos", /Red Dragon is made for an older WARNO.*v201602/), await text(page, "#plate-memos"));
   await click(page, "#dock-undo");
   await calm(page);
-  await page.route("**/check_mods", (route) => route.abort());
   await click(page, "#tab-mods");
   const first = await text(page, "#view-mods");
   ok("every mod has a version and a game build at once, without Steam", !/Not known yet/.test(first) && /v201602/.test(await mod("3811913066")) && (await mod("3388575848")).includes(`Version ${lists.mods.find((one) => one.id === "3388575848").modList.split("/")[1]}`), first);
@@ -2076,8 +2080,8 @@ groups.engines = async ({ id, machine, ok }) => {
   await page.fill("#pw", "secret");
   await page.keyboard.press("Enter");
   await until(page, "#gate-form button", /Checking/);
-  await page.unroute("**/api/sign-in");
   await page.reload();
+  await page.unroute("**/api/sign-in"); // not before, or the first question may still get through
   await page.waitForSelector(gate.ready);
   await page.fill("#pw", "secret");
   await page.keyboard.press("Enter"); // Firefox puts back what a form was like, a button that is off included
