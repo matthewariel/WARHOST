@@ -22,7 +22,7 @@ plan ----> build -------------------> lab, in four parts ----> publish (:dev, or
 | `:1.30` | when Eugen has a new image, and once a month for Debian's fixes: still WARHOST 1.30, on newer ground |
 | `:1.30-20261224` | never. The second image of one day is `:1.30-20261224-2` |
 
-To go back, set Repository in Unraid to such a name, and back to `:latest` later. A container on a fixed name gets no updates.
+To go back, set Repository in Unraid to such a name, and back to `:latest` later. A container on a fixed name gets no updates. `:1.22` and older run one server per container, so Settings Folder has to go back to that of one server in the same step, see [INSTALL-UNRAID.md](INSTALL-UNRAID.md#going-back).
 
 ## What happens when
 

@@ -9,7 +9,6 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-10-09 Wrap Eugen's image: the wrapper writes the settings and runs Eugen's entrypoint; his launch arguments are not copied.
 - 2026-10-09 Host networking: no published port; the game port (default `10400`) is forwarded as TCP and UDP.
 - 2026-10-09 Keys stay out of git: keys live in Unraid's container settings; samples use placeholders.
-- 2026-10-09 One container per server: each server has its own container, name, game port, and settings folder.
 - 2026-10-09 Install route for Unraid 7: a template that is not in the Apps tab is copied to the flash drive.
 - 2026-10-09 Template icon: `icon.png` is art made for WARHOST, not Eugen's.
 - 2026-10-09 Day-to-day commits stay on dev: `main` changes only on an explicit request to publish.
@@ -17,9 +16,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-10-09 Keep scenario and mod catalogs in the README: form descriptions stay short, under 240 characters.
 - 2026-10-09 Show the dedicated key in clear text: `Mask="false"`; the log has only its last 4 characters.
 - 2026-10-09 Keep the Eugen login in clear text on the form: `Mask="false"` too; the credential review runs only when it is needed.
-- 2026-10-09 Several servers on one host: the next one takes the next port and its own folder; a shared folder or a taken port stops the start.
 - 2026-10-09 Stage settings in a private directory: files are written in a mode-`700` folder and renamed; links are not followed.
-- 2026-10-09 Settings folder path includes the game port: `/mnt/user/appdata/warno/<port>/settings`.
 - 2026-10-09 MIT covers the repository, not the container image: the image has no license label.
 - 2026-10-09 Number each publish to main: a release is tagged `vX.YY`; a higher `VERSION` sets the number.
 - 2026-10-10 Slop review is a command in a new chat: `/slop-review` reports on what ships and changes nothing.
@@ -28,7 +25,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-10-10 A stale VERSION does not stop the release: a `VERSION` below the latest tag is ignored.
 - 2026-10-10 Branch templates keep separate flash names: `--branch` saves `my-<Name>-<branch>.xml`; `--clean` removes only what belongs to those containers.
 - 2026-10-11 No session handoff paste: a new chat starts from the rules, `docs/`, and git.
-- 2026-10-11 WebUI is on by default and sits on the main form: the form says `true`; without the variable it is off.
+- 2026-10-11 WebUI is on by default: the form says `true`, under Show more settings; without the variable it is off.
 - 2026-10-11 WebUI owns the lobby: name, map, sizes, rule, and mods are not on the Docker form.
 - 2026-10-11 The dev template installs a dev image: `dev` names `:dev`; a publish sets `:latest`.
 - 2026-10-11 A catalog map keeps its combat rule: a save with the other rule is refused.
@@ -39,11 +36,10 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-10-13 The image workflow does not set package visibility: `warhost` is set to Public by hand, once.
 - 2026-10-14 The publish writes the next release summary before merging: `/publish` does not merge while the text for the next number is missing.
 - 2026-10-31 Choosing a map fills a full minimum: Max players, Team size and Minimum players come from the map, and stay editable.
-- 2026-10-31 Each server has a WebUI Port: the page listens on `WEB_PORT`; unset means Game Port plus 1000.
 - 2026-11-05 The image installs python3: Eugen's image no longer has it.
 - 2026-11-06 Dedicated server status in the log: `-statusfile` gives the log its lobby line.
 - 2026-11-08 A README edit does not cut a release: only a change to the server, the form, or the image does.
-- 2026-11-08 The Docker button stays a separate edit: host networking stays; Advanced View, WebUI is changed by hand for each added server.
+- 2026-11-08 The Docker button stays a separate edit: host networking stays; Advanced View, WebUI is changed by hand for another WebUI Port.
 - 2026-11-10 GitHub account is matthewariel: the image is `ghcr.io/matthewariel/warhost`.
 - 2026-11-10 Releases are published as matthewariel: with the secret `RELEASE_TOKEN`.
 - 2026-12-21 One moved image at the old name: a single hand-pushed image tells old containers about the new name.
@@ -53,8 +49,8 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-24 The old page stays as a demo: `demo/old/` is the page of v1.22 with a pretend server, and is frozen.
 - 2026-12-24 The start code is Python: `warhost/` replaces the shell script and is compared with it case by case.
 - 2026-12-24 PID 1 owns everything and the page only asks: Start and Stop, restarts that check first, mod updates on an empty server, one checked socket.
-- 2026-12-24 The page only passes on: no rights and no rules of its own; one sign-in covers all servers on a machine.
-- 2026-12-24 What passes by itself needs nobody, and what is unclear stays off: a taken port and a full disk are waited out; an unreadable `warhost.json` means stopped.
+- 2026-12-24 The page only passes on: no rights and no rules of its own; one sign-in covers all servers.
+- 2026-12-24 What passes by itself needs nobody, and what is unclear stays off: a taken port and a full disk are waited out; an unreadable `warhost.json` means that Auto start is off.
 - 2026-12-24 Nothing gets a name before it is tested: build once, run the lab on that image, then move `:dev` or `:latest`.
 - 2026-12-24 The guides say what a host does, and nothing else: the flash-drive commands are only in the install guide; the page's password is an optional, masked field.
 - 2026-12-24 One page for all servers, drawn by us: up to five servers, our own map drawings, five looks, and nothing saved over somebody else's changes.
@@ -63,6 +59,13 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-24 Zones have the colour of the side that starts closer, and a front line shows the middle of the map.
 - 2026-12-24 What changes outside is looked for every week: issues and a pull request say so, nothing is written when all is well, and the image is built again every 30 days.
 - 2026-12-24 The page works in the browsers of the last three years: tested in Chromium, Firefox, and WebKit; an older one gets a sentence.
+- 2026-12-27 One container runs all five servers: one form, one page, one port to remember; a second container is only for a second Eugen login.
+- 2026-12-27 The Settings Folder holds a folder for each server, and old ones run on unchanged: `/mnt/user/appdata/warno`; moving over changes one field and copies nothing.
+- 2026-12-27 Auto start alone decides what starts with the container: off for a new server, on for one from before 1.30; Start and Stop do not change it.
+- 2026-12-27 The example never starts by itself: a new install shows one server to set up, and it is off.
+- 2026-12-27 Nicknames are private: only the page shows them, never Eugen's server, the log, or the text people copy to join.
+- 2026-12-27 Each server runs in a folder of links: `/run/warhost/<port>/` leads to the program and to the owner's files; nothing is copied.
+- 2026-12-27 The clean-up counts every folder in use: a container with the folder above uses all servers in it.
 
 ## 2026-10-09 — Wrap Eugen's image
 
@@ -81,12 +84,6 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** Dedicated keys belong in the container settings on the server. `.gitignore` has `login.ini` and `/settings/`. Samples keep placeholders.
 
 **Reason:** A key committed once stays in the history after it is deleted.
-
-## 2026-10-09 — One container per server
-
-**Decision:** Each server is a container of its own, with its own name, game port, and settings folder. They may share one login and key.
-
-**Reason:** Eugen allows five servers for one login and key. Unraid's reinstall replaces a container, so a second server is a new one.
 
 ## 2026-10-09 — Install route for Unraid 7
 
@@ -130,23 +127,11 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 **Reason:** Masking the login would hide it on the screen that already shows the key. A review at every change would audit unrelated edits.
 
-## 2026-10-09 — Several servers on one host
-
-**Decision:** Each added container uses the previous Game Port plus 1, its own settings folder, and a different server name. The wrapper does not count servers per key. It locks `warhost.lock` in the settings folder and refuses a Game Port that is in use. There is no volume for a game library.
-
-**Reason:** Players join by server name, and a shared settings folder lets the last start overwrite the others. The image has no Steam library, so a volume for one would invite a large copy per server. That waits until a running server shows such a folder.
-
 ## 2026-10-09 — Stage settings in a private directory
 
 **Decision:** Settings are written in a mode-`700` folder `.warhost-stage.*` in the settings folder and renamed into place. A link at `login.ini`, `variables.ini`, or `params_for_ai.json` is replaced and not followed, and a directory there stops the start. After `SIGKILL`, a crash, or a power loss such a folder can stay until the next start that holds the lock. That leftover is accepted. `WRITE_CONFIG=false` rewrites nothing and still sets `login.ini` to `600`.
 
 **Reason:** A fixed temporary name can be a planted link. Clearing leftovers without the lock could delete another container's folder.
-
-## 2026-10-09 — Settings folder path includes the game port
-
-**Decision:** The default host folder is `/mnt/user/appdata/warno/10400/settings`, and each added container uses its own Game Port in that path. The container path stays `/server/settings`. Messages about a shared folder or a taken port name the folder to use.
-
-**Reason:** With one common path a second container looked like a copy of the first and stopped on its folder.
 
 ## 2026-10-09 — MIT covers the repository, not the container image
 
@@ -186,7 +171,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 ## 2026-10-10 — Branch templates keep separate flash names
 
-**Decision:** `scripts/print_template_fetch.sh --branch` saves the branch of `<TemplateURL>` as `my-<Name>.xml` and any other as `my-<Name>-<branch>.xml`, each as its own paste. `--clean` removes the containers `<Name>` and `<Name>-dev`, their autostart lines, their template files, and their settings folders under `/mnt/user/appdata/warno/<port>/settings`. It removes the image only when no container uses it, and leaves a folder that another container mounts.
+**Decision:** `scripts/print_template_fetch.sh --branch` saves the branch of `<TemplateURL>` as `my-<Name>.xml` and any other as `my-<Name>-<branch>.xml`, each as its own paste. `--clean` removes the containers `<Name>` and `<Name>-dev`, their autostart lines, their template files, and their settings folders under `/mnt/user/appdata/warno/<port>/settings`. It removes the image only when no container uses it, and leaves a folder that another container uses, see "The clean-up counts every folder in use" (2026-12-27).
 
 **Reason:** One combined paste installed every branch while one was being tested. The settings folder holds the login and key, so a clean slate removes it.
 
@@ -196,11 +181,11 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 **Reason:** Git and the docs already hold the state, and a pasted check result is stale.
 
-## 2026-10-11 — WebUI is on by default and sits on the main form
+## 2026-10-11 — WebUI is on by default
 
-**Decision:** `WEB_UI` is `true` on the form and always visible, after Public WAN IP. Without the variable the wrapper leaves the page off.
+**Decision:** `WEB_UI` is `true` on the form. Since 2026-12-27 it is under Show more settings. Without the variable the wrapper leaves the page off.
 
-**Reason:** A new container should serve the page. One that does not name the variable should not gain a listener.
+**Reason:** A new container should serve the page. One that does not name the variable should not gain a listener. Since one container runs five servers, nobody can set them up without the page, so the switch is out of the way of a new owner.
 
 ## 2026-10-11 — WebUI owns the lobby
 
@@ -262,12 +247,6 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 **Reason:** The minimum starts the countdown. It had stayed at 2 for every map, also for a 10v10.
 
-## 2026-10-31 — Each server has a WebUI Port
-
-**Decision:** WebUI Port (`WEB_PORT`) is under Game Port, default `11400`. Unset, the page listens on the Game Port plus 1000. A value that is no port, or equals the Game Port, means no page, and the game still starts. `11400` beside another Game Port is tried like any other.
-
-**Reason:** Unraid's Docker button does not follow a variable on host networking, so the port has to be something the operator can see and set.
-
 ## 2026-11-05 — The image installs python3
 
 **Decision:** The Dockerfile installs Debian's `python3`. Since 1.30 it also names `wget`, the certificates, and the time zones, which Eugen's image has today.
@@ -288,7 +267,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 ## 2026-11-08 — The Docker button stays a separate edit
 
-**Decision:** Host networking stays, and `<WebUI>` stays `http://[IP]:[PORT:11400]/`. Each added container sets WebUI Port and the Advanced View WebUI box to the next number, and the form says so. The log names the page's address in the home network, never `EXPOSEDIP`. "One page for all servers, drawn by us" replaces the part that a page does not link to other servers.
+**Decision:** Host networking stays, and `<WebUI>` stays `http://[IP]:[PORT:11400]/`. A container with another WebUI Port than `11400` needs the same number in the Advanced View WebUI box, and the form says so. The log names the page's address in the home network, never `EXPOSEDIP`. Unset, `WEB_PORT` is the Game Port plus 1000. A value that is no port, or equals the Game Port, means no page, and the servers still start.
 
 **Reason:** Unraid rewrites `[PORT:n]` only for a port mapping ([DockerClient.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/DockerClient.php), read 2026-11-08). With a bridge every server would need equal numbers on both sides for TCP and UDP, and the check for a used port would not see the host. The container cannot read what the button says.
 
@@ -324,7 +303,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 ## 2026-12-24 — Unraid first, any Linux Docker host too
 
-**Decision:** The repository ships `docker-compose.yml` for Docker without Unraid, with the same image, host networking, ports, and one folder per server. Unraid stays the platform WARHOST is made for and tested on.
+**Decision:** The repository ships `docker-compose.yml` for Docker without Unraid, with the same image, host networking, and ports. One service runs all five servers, with their folders in `./warhost`. Unraid stays the platform WARHOST is made for and tested on.
 
 **Reason:** Nothing in the image needs Unraid. The file was started on a Linux machine with a closed network and the placeholder login on 2026-12-24.
 
@@ -342,13 +321,13 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 ## 2026-12-24 — PID 1 owns everything and the page only asks
 
-**Decision:** `warhost/` starts and stops Eugen's server any number of times, and the page is its child. They talk over one socket with a fixed list of commands ([CONTROL.md](CONTROL.md)). "Stopped" is a normal state that survives restarts and updates. A refused start or a crash never takes the page away. Save and restart looks up and writes everything before the old server goes down. While the server runs, Steam is asked about every 30 minutes, and an empty server restarts for a newer mod: not twice for one Version within 24 hours, at most 6 times in 24 hours, never with somebody in it, and never with computer players. Follow or pin is an explicit choice on the page.
+**Decision:** `warhost/` starts and stops Eugen's server any number of times, and the page is its child. They talk over one socket with a fixed list of commands ([CONTROL.md](CONTROL.md)). "Stopped" is a normal state. Whether a server is stopped after a restart of the container is up to "Auto start alone decides" (2026-12-27). A refused start or a crash never takes the page away. Save and restart looks up and writes everything before the old server goes down. While the server runs, Steam is asked about every 30 minutes, and an empty server restarts for a newer mod: not twice for one Version within 24 hours, at most 6 times in 24 hours, never with somebody in it, and never with computer players. Follow or pin is an explicit choice on the page.
 
 **Reason:** The owner keeps up to five prepared servers and runs one or two. A mod that could not be looked up used to stop the container and with it the page that could switch it off. The page faces the network, so it can only send words that PID 1 checks. A server on an old mod number refuses every player in silence. Eugen's status file counts computer players like people, so WARHOST does not guess there.
 
 ## 2026-12-24 — The page only passes on
 
-**Decision:** The page's backend runs as `warhost-web` or not at all. It checks who asks and passes the request to PID 1 or to another WARHOST page on `127.0.0.1`. With `WEB_PASSWORD` it gets a check value and a cookie key through a pipe. The key comes from the password and the Eugen key, so servers that share both accept each other's cookie, and no sign-in is stored. Without a password it answers only to names of a home network. A request without an answer is reported as unknown, never as failed. PID 1 remembers the other servers.
+**Decision:** The page's backend runs as `warhost-web` or not at all. It checks who asks and passes the request to PID 1. With `WEB_PASSWORD` it gets a check value and a cookie key through a pipe. The key comes from the password and the Eugen key, so containers that share both accept each other's cookie, and no sign-in is stored. Without a password it answers only to names of a home network. A request without an answer is reported as unknown, never as failed. Since "One container runs all five servers" (2026-12-27) nothing is passed on to other containers.
 
 **Reason:** The page is the only part strangers can reach. Without a password any website the owner visits could reach it through a name that points to his address. The page may write nowhere, and `/run` is lost with every update.
 
@@ -358,7 +337,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 - A taken game port and a full disk are looked at every 30 seconds, and the server starts once that is over.
 - "When everyone has left" counts only reports from after the press.
-- A `warhost.json` that cannot be read means "stopped", and a copy is kept. A missing one means "running". So do run files of v1.22, because that release cannot stop a server.
+- A `warhost.json` that cannot be read means that Auto start is off, and a copy is kept. "Auto start alone decides" (2026-12-27) says what a missing one means.
 - A save writes only what the owner changed. Quotes, decks and mods the page cannot show, and other values of `CoopVsAI` stay. One exception: every save repairs a lobby against AI with decks on one side only.
 - A pin set on the page is marked in `warhost-workshop-versions.txt` at once, so that one place says what a pin is.
 - A name as Public WAN IP is a warning, because an update must not stop a server that ran. Leading zeros in an address are taken as the plain number.
@@ -373,7 +352,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 ## 2026-12-24 — One page for all servers, drawn by us
 
-**Decision:** The page shows every WARHOST server of the machine with its own Start or Stop, and one of them in full. It opens on the server its container belongs to. Maps are sheets drawn by us from the game's map data, with zones, their values, and both starting sides. A map without a sheet is a sketch that says so. No picture from the game is in the page, the repository, or the image. It is standard HTML, CSS, and JavaScript modules, without a framework, a build step, or anything from the internet. When somebody else has saved meanwhile, the page shows both sides and the owner chooses. Players against AI has no number for people or computer players.
+**Decision:** The page shows all five servers of its container ("One container runs all five servers", 2026-12-27), each with its own Start or Stop, and one of them in full. Maps are sheets drawn by us from the game's map data, with zones, their values, and both starting sides. A map without a sheet is a sketch that says so. No picture from the game is in the page, the repository, or the image. It is standard HTML, CSS, and JavaScript modules, without a framework, a build step, or anything from the internet. When somebody else has saved meanwhile, the page shows both sides and the owner chooses. Players against AI has no number for people or computer players.
 
 **Reason:** The owner mostly has all servers stopped and starts one of a few prepared ones. He knows a map by its look and wants its zones. The home network may have no internet, and somebody else must be able to take the page over. Eugen's server has no number of computer players and fills the whole lobby, and the page of v1.22 offered numbers that did not do what they said ([EVIDENCE.md](EVIDENCE.md#computer-players-on-the-real-server)).
 
@@ -412,3 +391,45 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** The page needs Safari 16.2, Firefox 121, Chrome 111, Edge 111, or a newer one. An older browser gets a sentence at the top of the page and no other help. Every push runs the page test in Chromium, Firefox, and WebKit, over plain http and not on `127.0.0.1` ([TESTING.md](TESTING.md#firefox-safari-and-newer-or-older-browsers)).
 
 **Reason:** `color-mix()` and `:has()` set these versions, and rewriting the stylesheet without them would help almost nobody. Most phones that open the page are iPhones or Android, and until now only Chromium was tested, on an address where a browser allows more than in a home network.
+
+## 2026-12-27 — One container runs all five servers
+
+**Decision:** One container runs up to five of Eugen's servers, each with its own game port, folder, lock, and engine. There is one form, one page on one WebUI Port, one password, and one log, in which each line has the game port of its server. The game ports are `EXPOSEDPORT` and the four after it. A server that exists keeps its own. What goes wrong in one server ends there. A second container is only for a second Eugen login. There is no volume for a game library. This replaces "One container per server", "Several servers on one host", and "Each server has a WebUI Port".
+
+**Reason:** One login and key never give more than five servers, so a limit of five per container costs nobody anything. Five containers meant five times the same login, key, and address, five numbers to keep apart, and five updates. The page showed all of them as one already. The price is that a restart or an update of the container stops all five.
+
+## 2026-12-27 — The Settings Folder holds a folder for each server, and old ones run on unchanged
+
+**Decision:** The template's folder is `/mnt/user/appdata/warno`, still at `/server/settings`. Servers are in `<port>/settings/` below it, and `<port>/` works, too. A folder that holds the files of one server itself, as before 1.30, runs that one server as it did, and the page says which field to change for five. Several containers become one by changing that one field and stopping the others. WARHOST copies and moves nothing. The port in `warhost.json` counts more than the name of the folder. `warhost-servers.txt` marks a folder for many. This replaces "Settings folder path includes the game port".
+
+**Reason:** The old path had the port in it, so the folder above already has every server in the right shape. An update must not change what runs, and Unraid keeps the old form anyway. Without the marker, the files that 1.22 leaves when somebody goes back and forgets the field would hide five servers.
+
+## 2026-12-27 — Auto start alone decides what starts with the container
+
+**Decision:** Each server has Auto start, off for a new one. It is the only thing that decides whether the server starts with the container. Start and Stop never change it. A server from before 1.30 gets it on at its first start with 1.30, and that is written down at once. A server in a folder for many without the mark gets it off, and so does one whose `warhost.json` cannot be read. Without a page the server on the first game port always runs.
+
+**Reason:** It works like Unraid's own Autostart, which every owner knows. Before, a server came back as it was left. So one that was stopped for an evening stayed off for good, and one that was started for a test came back after every update.
+
+## 2026-12-27 — The example never starts by itself
+
+**Decision:** A new install shows one server with the first lobby and the mark `example`. It is off after every start of the container, until the owner saves or starts it. The other four places are empty. A new server in one of them starts out as the same example.
+
+**Reason:** WARNO's server list would fill with servers called `WARHOST - Default Server Name` that nobody plays on, and each would take one of the five places of a key. An example shows more than an empty page.
+
+## 2026-12-27 — Nicknames are private
+
+**Decision:** An owner can give each server a nickname of up to 40 characters. Only the page shows it. It never gets to Eugen's server, the log, `/api/hello`, the text people copy to join, or the drafts in the browser. Marks that turn the direction of writing are refused.
+
+**Reason:** Owners want to tell their servers apart in words of their own, and the server name is for players. The page for signing in is open to everybody at home and reads the drafts, and logs get posted in the forum.
+
+## 2026-12-27 — Each server runs in a folder of links
+
+**Decision:** With several servers each one runs in `/run/warhost/<port>/`, with a link to the program and links to the files in its own settings folder, made new at every start. A link for `banned_clients.ini` is always there. WARHOST's own files are left out. The only server of an old folder still runs in `/server`.
+
+**Reason:** Eugen's script goes into `settings` below the folder it runs in, and there is only one `/server/settings`. Copies would have to be written back, and a crash in between would lose something. His script stays as it is. It was tried with the real server ([EVIDENCE.md](EVIDENCE.md#five-servers-in-one-container-2026-12-27)).
+
+## 2026-12-27 — The clean-up counts every folder in use
+
+**Decision:** `scripts/print_template_fetch.sh --clean` leaves a server's folder when another WARHOST container has that folder, one above it, or one in it, also under another name of the same share such as `/mnt/cache`. For a container with `/mnt/user/appdata/warno` itself it removes the `<port>/settings` folders in it that nobody else uses, never the folder. What is behind a link stays. `tests/clean_test.py` runs the printed command with a stand-in for Docker.
+
+**Reason:** It only looked for exactly the same path. With the new Settings Folder it would have deleted servers of a running container.

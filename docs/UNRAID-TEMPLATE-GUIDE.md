@@ -50,7 +50,7 @@ Whatever the mode, the README must state the exact ports and protocols to forwar
 ## Paths
 
 - Use `/mnt/user/appdata/<app>/...` as the host default. Unraid creates the host path on first start if it is missing.
-- One host folder per instance. Document which generated files land there and which of them contain secrets.
+- One host folder per instance. When one container runs several servers, give it the folder above and let the wrapper make one below it for each server. Document which generated files land there and which of them contain secrets.
 - The container path must match what the upstream image reads.
 
 ## Secrets
@@ -73,7 +73,9 @@ Route 1 is the simplest for a one-off test. Route 2 behaves like the eventual CA
 
 ## Multiple instances
 
-Add a second container from the same template and change the container name, the port, the host path, and, on host networking, the Advanced View WebUI port. Do not use Unraid's **Reinstall** action for a second instance; that replaces the existing container.
+One container can run several servers when they share the form's values and the page. WARHOST does that since 1.30, with one folder and one port for each server. The price is that an update stops all of them. The reasons are in `docs/DECISIONS.md`.
+
+Otherwise add a second container from the same template and change the container name, the port, the host path, and, on host networking, the Advanced View WebUI port. A saved container keeps its old host path when the template's default changes, so the wrapper has to go on working with both. Do not use Unraid's **Reinstall** action for a second instance; that replaces the existing container.
 
 ## Publishing the image
 

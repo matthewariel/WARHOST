@@ -71,9 +71,18 @@ if template is not None:
         folded = description.lower()
         if "<br" in folded or "&lt;br" in folded:
             fail(f"templates/warhost.xml: {name} description contains a br tag")
+    overview, long_text = ((template.findtext(tag) or "").strip() for tag in ("Overview", "Description"))
+    if overview != long_text:
+        fail("template Overview and Description must have the same text")
+    by_target = {config.attrib.get("Target"): config for config in configs}
+    for target, default, display in (("/server/settings", "/mnt/user/appdata/warno", "always"), ("EXPOSEDPORT", "10400", "always"),
+                                     ("WEB_PORT", "11400", "always"), ("WEB_UI", "true", "advanced"), ("WRITE_CONFIG", "true", "advanced")):
+        config = by_target.get(target)
+        if config is not None and (config.attrib.get("Default"), config.text, config.attrib.get("Display")) != (default, default, display):
+            fail(f"template field {target} must have the default {default} and Display={display}")
     if not key_visible:
         fail("EUGEN_DEDICATED_KEY must be a Config with Mask=false")
-    fields = ["/server/settings", "EUGEN_LOGIN", "EUGEN_DEDICATED_KEY", "EXPOSEDIP", "WEB_UI", "EXPOSEDPORT", "WEB_PORT", "WEB_PASSWORD", "WRITE_CONFIG"]
+    fields = ["/server/settings", "EUGEN_LOGIN", "EUGEN_DEDICATED_KEY", "EXPOSEDIP", "EXPOSEDPORT", "WEB_PORT", "WEB_PASSWORD", "WEB_UI", "WRITE_CONFIG"]
     if [config.attrib.get("Target") for config in configs] != fields:
         fail(f"template fields must be {fields} in this order. Containers that exist know them by these names")
     for config in configs:
@@ -369,9 +378,13 @@ for line in 'EUGEN_LOGIN: "YOUR_EUGEN_LOGIN_HERE"' 'EUGEN_DEDICATED_KEY: "YOUR_E
     exit 1
   fi
 done
-for text in 'image: ghcr.io/matthewariel/warhost:latest' 'network_mode: host' 'EXPOSEDPORT: "10400"' 'WEB_PORT: "11400"' './warhost/10400:/server/settings'; do
+for text in 'image: ghcr.io/matthewariel/warhost:latest' 'network_mode: host' 'EXPOSEDPORT: "10400"' 'WEB_PORT: "11400"' './warhost:/server/settings'; do
   grep -qF "$text" docker-compose.yml || { echo "docker-compose.yml is missing: $text" >&2; exit 1; }
 done
+if [ "$(grep -c 'image:' docker-compose.yml)" -ne 1 ]; then
+  echo "docker-compose.yml must have one service. One container runs all five servers" >&2
+  exit 1
+fi
 sh -n entrypoint-unraid.sh
 sh -n tests/entrypoint_test.sh
 for module in warhost/*.py webui/*.py tests/*.py; do
@@ -455,7 +468,8 @@ fi
 # What a push, a release, and the daily run do with the image. Nothing outside a temporary folder is touched.
 # And the weekly look at Steam and the rest, without them.
 python3 scripts/run_together.py 'python3 tests/pipeline_test.py' 'python3 -B tests/outside_test.py'
-python3 scripts/run_together.py 'python3 tests/lobby_test.py' 'python3 tests/engine_test.py' 'python3 tests/places_test.py' 'python3 tests/supervisor_test.py'
+# The clean-up command for Unraid is one of these, with a stand-in for Docker in a temporary folder.
+python3 scripts/run_together.py 'python3 -B tests/clean_test.py' 'python3 tests/lobby_test.py' 'python3 tests/engine_test.py' 'python3 tests/places_test.py' 'python3 tests/supervisor_test.py'
 # These four take up to a minute each and spend most of it waiting, so they run at the same time.
 python3 scripts/run_together.py 'python3 -B tests/page_backend_test.py' 'sh tests/entrypoint_test.sh' 'python3 tests/side_by_side.py 4 tests/start_code_test.py' 'python3 tests/differential.py --fast'
 python3 webui/make_catalog.py --check

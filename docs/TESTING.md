@@ -7,7 +7,7 @@
 | `node tests/demo_page_test.mjs` | the demo for GitHub Pages, in a real browser | 3 minutes |
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
 
-While working on the start code, run `python3 tests/engine_test.py` and `python3 tests/lobby_test.py`. They take less than two seconds, with a clock that is moved by hand.
+While working on the start code, run `python3 tests/engine_test.py`, `python3 tests/lobby_test.py`, `python3 tests/places_test.py` and `python3 tests/supervisor_test.py`. Each takes a second or two. `python3 tests/side_by_side.py 6 tests/start_code_test.py` runs PID 1 as a real process and takes about half a minute.
 
 GitHub runs all four before an image from a push gets its name, and all but the first before a new image of Eugen does, see [RELEASING.md](RELEASING.md). `.github/workflows/lab.yml` holds the last three and also runs on work branches and on pull requests from forks.
 

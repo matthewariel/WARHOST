@@ -20,6 +20,12 @@ Replaced by "No session handoff paste" (2026-10-11).
 
 **Decision:** `/handoff` prints under 400 words and points at `docs/`. **Reason:** A longer paste would load the old session into the next chat.
 
+## 2026-10-09 — One container per server
+
+Replaced by "One container runs all five servers" (2026-12-27).
+
+**Decision:** Each server is a container of its own, with its own name, game port, and settings folder. They may share one login and key. **Reason:** Eugen allows five servers for one login and key. Unraid's reinstall replaces a container, so a second server is a new one.
+
 ## 2026-10-09 — Agent guidance and checks
 
 Replaced by "Shared agent files for Cursor and Claude Code" (2026-10-13).
@@ -67,6 +73,18 @@ Replaced by "Show the dedicated key in clear text" (2026-10-09).
 Replaced by "WebUI owns the lobby" (2026-10-11), which took the fields off the form. Whether it works is still open, see [ROADMAP.md](ROADMAP.md).
 
 **Decision:** The form says that eight slots on a 2v2 map are untested. **Reason:** Eugen's page neither ties the sizes to the map nor confirms it.
+
+## 2026-10-09 — Several servers on one host
+
+Replaced by "One container runs all five servers" (2026-12-27). A server still locks its folder, and there is still no volume for a game library.
+
+**Decision:** Each added container uses the previous Game Port plus 1, its own settings folder, and a different server name. A shared folder or a taken port stops the start. **Reason:** Players join by server name, and a shared settings folder lets the last start overwrite the others.
+
+## 2026-10-09 — Settings folder path includes the game port
+
+Replaced by "The Settings Folder holds a folder for each server, and old ones run on unchanged" (2026-12-27).
+
+**Decision:** The default host folder is `/mnt/user/appdata/warno/10400/settings`, and each added container uses its own Game Port in that path. **Reason:** With one common path a second container looked like a copy of the first and stopped on its folder.
 
 ## 2026-10-09 — Rebuild when Eugen publishes
 
@@ -169,6 +187,18 @@ Replaced by "One page for all servers, drawn by us" (2026-12-24).
 Replaced by "PID 1 owns everything and the page only asks" (2026-12-24): the page no longer reads the files. Mode `644` stays for the owner's network share.
 
 **Decision:** Every start sets `variables.ini` and `params_for_ai.json` to `644`, and a closing connection does not count as a page port in use. **Reason:** After a restart the page could not read a file with mode `600`, and all its fields were empty.
+
+## 2026-10-31 — Each server has a WebUI Port
+
+Replaced by "One container runs all five servers" (2026-12-27). What an unset or wrong value does is under "The Docker button stays a separate edit" (2026-11-08).
+
+**Decision:** WebUI Port (`WEB_PORT`) is under Game Port, default `11400`, and each added container takes the next number. **Reason:** Unraid's Docker button does not follow a variable on host networking, so the port has to be something the operator can see and set.
+
+## 2026-12-24 — A stopped server stays stopped
+
+Parts of "PID 1 owns everything and the page only asks", "What passes by itself needs nobody, and what is unclear stays off", and "The page only passes on", replaced by "Auto start alone decides what starts with the container" and "One container runs all five servers" (2026-12-27).
+
+**Decision:** A server comes back after a restart or an update as its owner left it, running or stopped. The page finds the other WARHOST containers of the machine, shows them, and passes requests on to them, and PID 1 remembers them. **Reason:** The owner keeps up to five prepared servers and runs one or two, and each one was a container of its own.
 
 ## 2026-11-06 — Seed name and lobby page labels
 

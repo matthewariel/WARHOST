@@ -7,18 +7,19 @@ A one-page orientation for agents and contributors. Read this first, then `rg` f
 ```text
 Unraid form (templates/warhost.xml)
   -> entrypoint-unraid.sh starts warhost/ in Python, PID 1
-       checks the form, locks the settings folder
+       checks the form, finds the servers in the Settings Folder (places.py)
        opens /run/warhost/control.sock and starts the page (webui/server.py) as warhost-web, when WEB_UI=true
-       reads warhost.json: a server the owner stopped stays stopped, and only the page runs
-       otherwise a start:
-         checks the Game Port, looks up the mods in ModList (DepotDownloader, Config.ini only)
+       for each server (server.py): locks its folder, reads its warhost.json
+       makes the example on a new install, which stays off
+       starts every server with Auto start:
+         checks its game port, looks up the mods in ModList (DepotDownloader, Config.ini only)
          writes login.ini; seeds variables.ini and params_for_ai.json when missing
-         runs /server/entrypoint2.sh (Eugen) in its own session, with -statusfile
-       passes the server's output on, reads its status file, prints a lobby line, or the GameState number
+         runs /server/entrypoint2.sh (Eugen) in its own session and its own /run/warhost/<port>/, with -statusfile
+       passes each server's output on, reads its status file, prints a lobby line, or the GameState number
        asks Steam about every 30 minutes, and restarts an empty server for a newer mod
-  <- the page: state, save, start, stop, restart, mod. docs/CONTROL.md
+  <- the page: servers, state, create, about, save, start, stop, restart, mod. docs/CONTROL.md
 
-a visitor -> webui/ of one server -> that server's PID 1, or the page of another server on this machine (127.0.0.1)
+a visitor -> webui/ -> PID 1 -> the server with that game port
 ```
 
 ## Files
@@ -39,7 +40,9 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `samples/` | Placeholder shapes of the three settings files |
 | `scripts/check_repo.sh` | The one check to run. With `scripts/run_together.py` it runs the tests below that need neither Docker nor a browser |
 | `tests/lobby_test.py`, `tests/engine_test.py` | The lobby files, and the state machine with its guards |
+| `tests/places_test.py`, `tests/supervisor_test.py` | Which servers a Settings Folder holds, and several servers in one PID 1: a held folder, a full disk, an error in one of them |
 | `tests/start_code_test.py`, `tests/entrypoint_test.sh` | PID 1 as a real process against fakes. They never start the real server |
+| `tests/side_by_side.py` | Runs the tests of one file in several processes at once |
 | `tests/differential.py`, `tests/start-script-v1.22.sh` | Compares `warhost/` with the shell script of v1.22 |
 | `tests/page_backend_test.py`, `tests/fake_engine.py` | The page's backend against a stand-in for PID 1. The stand-in also starts example servers by hand |
 | `tests/page_files_test.py` | The page's files without a browser: nothing the content policy blocks, nothing from the internet, lists that fit together |
@@ -55,6 +58,7 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `demo/old/`, `demo/new/`, `scripts/build_demo.py` | The page without a server, for GitHub Pages: the page of v1.22, and example servers that answer today's page. The script puts them and `webui/` into one folder. Not in the image |
 | `tests/demo_test.py`, `tests/demo_page_test.mjs` | The demo without a browser, and in one |
 | `scripts/print_template_fetch.sh` | Prints the Unraid terminal command that downloads the template (`--branch`, `--private`, `--clean`) |
+| `tests/clean_test.py` | The clean-up command that script prints, run with a stand-in for Docker: a folder in use stays |
 | `scripts/list_workshop_mods.py` | Reads the local Steam Workshop folder and diffs it with the README |
 | `scripts/pipeline/` | What `rebuild-image.yml` runs: `plan.py` decides, `build.sh` builds, `publish.py` moves the names (`registry.py`) and makes the release (`github.py`), `eugen_issue.py` keeps the one issue, `shell.py` runs programs |
 | `scripts/outside/` | What `outside.yml` runs once a week: `released.py` names the image, `ask.py` asks Steam, npm and GitHub (`inside.py` is the part in the image), `trial.py` runs a long test, `judge.py` decides what matters and writes the words, `issues.py` and `tell.py` keep the issues, `refresh_lists.py` and `pull_request.py` bring the lists up to date, `known.json` has what does not matter |
@@ -67,17 +71,20 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 
 | Module | Its one job |
 | --- | --- |
-| `supervisor.py` | PID 1: puts the parts together and hands every event to one main thread |
+| `supervisor.py` | PID 1: the signals, the one page, the one socket, and all servers. Hands every event to one main thread |
+| `places.py` | Which servers are in the Settings Folder, and folders for new ones |
+| `server.py` | One server: its folder and lock, its memory, its engine, its desk |
 | `engine.py` | The state machine: stopped, starting, running, stopping, failed. Start reading here |
 | `updates.py` | When Steam is asked while the server runs, when it counts as empty, and how often it may restart for a mod |
-| `memory.py` | `warhost.json`: wanted state, pins, what is known of the mods, the restarts of the last day, the other servers on the machine |
-| `control.py`, `desk.py` | The socket for the page, and what the page may ask |
+| `memory.py` | `warhost.json` of one server: Auto start, nickname, game port, pins, what is known of the mods, the restarts of the last day |
+| `control.py`, `desk.py` | The socket for the page, and what the page may ask of a server |
+| `tile.py` | A server's state in short, for its tile |
 | `lobby.py`, `ini.py`, `catalog.py` | The lobby in Eugen's two files, one line of `variables.ini`, the lists in `webui/scenarios.json` |
 | `settings.py` | What a start makes of the settings folder: `prepare` reads and looks up, `publish` writes |
 | `mods.py`, `steam.py` | Which number each mod gets, and the two questions to Steam behind it |
 | `game.py`, `output.py`, `status.py` | Eugen's server as a child, its log lines, its status file |
 | `page.py`, `sign_in.py` | The page as a child that is started again when it ends, and the values for its sign-in |
-| `form.py`, `folder.py` | The container's variables, checked. The settings folder: lock, private stage, never following a link |
+| `form.py`, `folder.py` | The container's variables, checked. A server's folder: lock, private stage, never following a link |
 | `ports.py`, `advice.py`, `base_maps.py` | Ports in use, hints that never stop a start, the base game's scenario IDs |
 | `clock.py`, `work.py`, `signals.py`, `programs.py`, `log.py`, `version.py` | Time and chance, slow work beside the main thread, waiting that a signal ends, running a program, the container log, the release number |
 
@@ -90,7 +97,7 @@ a visitor -> webui/ of one server -> that server's PID 1, or the page of another
 | `routes.py` | Which address does what, and every check before it |
 | `auth.py` | Password, cookie, the names the page answers to, where a change may come from |
 | `control.py` | Asks PID 1 over its socket |
-| `neighbours.py` | Finds the other WARHOST servers on the machine, and passes requests on to them |
+| `others.py` | Looks for other WARHOST containers on the machine, for the notice how to move them into this one |
 | `files.py`, `answers.py` | The page's files, and the shape of every answer |
 | `wire.py`, `log.py` | Reading with one limit for the whole time, and the few lines for the container log |
 
