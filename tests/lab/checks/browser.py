@@ -6,8 +6,9 @@ import subprocess
 
 from checks import BOTH, check
 from checks.mods import OSLO, lobby
+from checks.several import expect_same, fill
 from checks.switching import UNKNOWN
-from common import Infra, expect, wait_for
+from common import Infra, expect
 from rig import REPO, docker
 
 PACK = {"pack": "Highway to Oslo"}
@@ -46,11 +47,14 @@ def browse(rig, server, flow, acts=None, **asked):
     return result
 
 
-@check("ui-load", "The page opens in a browser, shows this server's lobby, has no row of servers when there is only one, and calls no other address", BOTH)
+@check("ui-load", "The page opens in a browser, shows this server's lobby and calls no other address. It has five places. With the Settings Folder "
+       "of one server it has that one, and says how to get five", BOTH)
 def ui_load(rig):
-    server = rig.server().start().ready()
-    server.page.save(name='<b>Bold</b> & "quoted" 2v2')
-    browse(rig, server, "load", name='<b>Bold</b> & "quoted" 2v2', map="_2x2_Hesse_2vs2_CONQ")
+    for layout in ("many", "one"):
+        server = rig.server(layout, layout=layout).start().ready()
+        server.page.save(name='<b>Bold</b> & "quoted" 2v2')
+        browse(rig, server, "load", name='<b>Bold</b> & "quoted" 2v2', map="_2x2_Hesse_2vs2_CONQ",
+               places=[server.game_port + number for number in range(5 if layout == "many" else 1)], hint=layout == "one")
 
 
 @check("ui-find-map", "Search, size and rule narrow the map list, and clearing them brings every map back")
@@ -109,21 +113,36 @@ def ui_stop_start(rig):
     expect(server.told("state")["state"] == "lobby", "the server is not in its lobby again")
 
 
-@check("ui-five-servers", "Five real servers on one page: one sign-in, one stopped, one stopped and started again on its tile, "
-       "and another changed, all from the page of the first", limit=300)
+@check("ui-set-up", "A new install in the browser: the example says what it is and is off, a free place gets a server with a nickname and Auto start, "
+       "and that one alone is back after an update", BOTH, limit=300)
+def ui_set_up(rig):
+    server = rig.server(layout="many").start(fresh=True).answering()
+    free = server.game_port + 1
+    browse(rig, server, "set-up", first=server.game_port, free=free, name="Made in the browser", nickname="For the club")
+    server.lobby(port=free)
+    expect(sorted(server.games()) == [free], f"game servers run on {sorted(server.games())}")
+    expect(server.loaded(free).get("ServerName") == "Made in the browser", f"the game server loaded {server.loaded(free).get('ServerName')!r}")
+    state = server.told("state", free)
+    expect(state["nickname"] == "For the club" and state["auto_start"], f"the new server has nickname {state['nickname']!r} and Auto start {state['auto_start']}")
+    server.replace().answering()
+    server.lobby(port=free)
+    expect(sorted(server.games()) == [free], f"after an update these run: {sorted(server.games())}")
+
+
+@check("ui-five-servers", "Five real servers on one page: one sign-in, one stopped, one stopped and started again on its tile, and another changed", limit=300)
 def ui_five_servers(rig):
-    servers = rig.neighbourhood(5, env={"WEB_PASSWORD": "one for all"})
-    for number, server in enumerate(servers, 1):
-        server.write("variables.ini", f"ServerName = Evening {number}\nMap = _2x2_Hesse_2vs2_CONQ\nNbMaxPlayer = 4\nNbMinPlayer = 2\nMaxTeamSize = 2\n")
-        server.start()
-    for server in servers:
-        server.ready(120)
-    before = servers[4].game()["pid"]
-    browse(rig, servers[0], "several", password="one for all", ports=[server.web_port for server in servers], stop=servers[1].web_port, again=servers[4].web_port,
-           rename=servers[3].web_port, name="Changed from afar")
-    servers[1].becomes("stopped", 10)
-    expect(servers[4].game()["pid"] != before, "the fifth server was not stopped and started")
-    expect(servers[3].settings()["ServerName"] == "Changed from afar", f"the fourth server is called {servers[3].settings()['ServerName']}")
+    server = rig.server(layout="many", env={"WEB_PASSWORD": "one for all"})
+    ports = fill(server, 5)
+    server.start()
+    for port in ports:
+        server.lobby(120, port)
+    before = server.games()
+    browse(rig, server, "several", password="one for all", ports=ports, stop=ports[1], again=ports[4], rename=ports[3], name="Changed from its tile")
+    server.becomes("stopped", 10, ports[1])
+    expect(server.game(ports[4])["pid"] != before[ports[4]]["pid"], "the fifth server was not stopped and started")
+    expect_same(server, before, (ports[0], ports[2], ports[3]), "when others were stopped and changed")
+    names = [server.settings(port)["ServerName"] for port in ports]
+    expect(names == ["Alpha", "Bravo", "Charlie", "Changed from its tile", "Echo"], f"the servers are called {names}")
 
 
 @check("ui-stop-with-people", "Stop with people in asks first. Each of the three answers does what it says, and waiting ends the server once the last one has left", limit=300)
@@ -162,9 +181,9 @@ def ui_failed_start(rig):
     server.write("variables.ini", lobby(UNKNOWN))
     server.steam.away()
     server.start()
-    wait_for(lambda: server.page.answers() or not server.still_up(), 30, "an answer from the page")
+    server.answering()
     server.becomes("failed")
-    browse(rig, server, "failed", {"the game dies": lambda: server.python(f"import os; os.kill({server.game()['pid']}, 9)")}, mod=UNKNOWN)
+    browse(rig, server, "failed", {"the game dies": server.kill}, mod=UNKNOWN)
     expect(not server.settings().get("ModList"), f"variables.ini still has ModList {server.settings().get('ModList')}")
 
 
@@ -213,16 +232,6 @@ def ui_gone_and_back(rig):
         "the engine is back": lambda: server.exec("mv", "/run/warhost/away", "/run/warhost/control.sock"),
     }, name="Typed and not saved", trouble=True)
     expect(server.settings()["ServerName"] == "Typed and not saved", "the change never reached the server")
-
-
-@check("ui-switched-off", "A server whose container is off says so, names the container to start, offers nothing that cannot work, and comes back by itself", limit=300)
-def ui_switched_off(rig):
-    here, there = rig.neighbourhood(2)
-    there.extra["HOST_CONTAINERNAME"] = "WARHOST-2"
-    here.start(), there.start()
-    here.ready(), there.ready()
-    browse(rig, here, "switched-off", {"its container stops": there.stop, "its container starts": there.start_again},
-           port=there.web_port, container="WARHOST-2", trouble=True)
 
 
 @check("ui-broken-file", "A line in variables.ini that stops the game server is named in the page, and a save mends it")

@@ -32,10 +32,14 @@ for pid in sorted(int(item) for item in os.listdir("/proc") if item.isdigit()):
                 continue
             if target.startswith("socket:[") and target[8:-1] in LISTEN:
                 ports.append(LISTEN[target[8:-1]])
+        try:
+            cwd = os.readlink(f"/proc/{pid}/cwd")
+        except OSError:
+            cwd = ""
         found.append({
             "pid": pid, "parent": int(status["PPid"]), "name": status["Name"].strip(), "state": status["State"][0],
             "uid": int(status["Uid"].split()[0]), "gid": int(status["Gid"].split()[0]),
-            "args": [part for part in open(f"/proc/{pid}/cmdline").read().split("\0") if part], "ports": ports})
+            "args": [part for part in open(f"/proc/{pid}/cmdline").read().split("\0") if part], "ports": ports, "cwd": cwd})
     except (OSError, KeyError):
         continue
 print(json.dumps(found))

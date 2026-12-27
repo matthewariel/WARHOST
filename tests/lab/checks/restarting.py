@@ -1,4 +1,5 @@
 """Saving, Save and restart, stopping, and a game process that dies."""
+import json
 import pathlib
 import re
 import time
@@ -8,7 +9,8 @@ from common import expect, wait_for
 
 
 def leftovers(server):
-    return [name for name in server.files() if ".warhost-stage" in name]
+    """The private folders in which WARHOST prepares a file, wherever they are."""
+    return [path for path in server.everything() if ".warhost-stage" in path]
 
 
 def one_of_each(server, note=""):
@@ -88,20 +90,27 @@ def page_has_no_rights(rig):
     server = rig.server().start().ready()
     process, game = server.page_process(), server.game()
     expect(process["uid"] != 0, "the process that answers the network runs as root")
-    found = server.python(f"""
-import os
-for name in ("", "variables.ini", "login.ini", "params_for_ai.json"):
-    path = "/server/settings/" + name
-    if os.access(path, os.W_OK): print("can write", path)
-if os.access("/server/settings/login.ini", os.R_OK): print("can read login.ini")
+    # The owner's folder, and the links to it that the game server reads.
+    places = [server.inside(), f"{server.run_folder()}/settings"] if server.layout == "many" else [server.inside()]
+    paths = [f"{place}/{name}".rstrip("/") for place in places for name in ("", "variables.ini", "login.ini", "params_for_ai.json")]
+    look = f"""
+import json, os
+found = []
+for path in {[*paths, "/server/settings", server.run_folder()]!r}:
+    found += [["write", path]] if os.access(path, os.W_OK) else []
+    found += [["read", path]] if path.endswith("login.ini") and os.access(path, os.R_OK) else []
 for pid in (1, {game["pid"]}):
     try:
         os.kill(pid, 0)
-        print("can signal process", pid)
+        found.append(["signal", pid])
     except PermissionError:
         pass
-""", user=f"{process['uid']}:{process['gid']}").strip()
-    expect(not found, f"the page's user {found}")
+print(json.dumps(found))
+"""
+    root = json.loads(server.python(look))
+    expect(len(root) == len(paths) + 2 + len(places) + 2, f"root cannot do all of it, so this look shows nothing: {root}")
+    found = json.loads(server.python(look, user=f"{process['uid']}:{process['gid']}"))
+    expect(not found, f"the page's user can {found}")
     reply = server.page.save_and_restart(name="Through the socket")
     expect(reply.restarted, f"the page could not save and restart: {reply.status} {reply.text[:300]}")
     server.ready()
@@ -144,7 +153,7 @@ def game_dies(rig):
     server = rig.server().start().ready()
     for turn, pause in ((1, 5), (2, 20), (3, None)):
         old = server.game()["pid"]
-        server.python(f"import os; os.kill({old}, 9)")
+        server.kill()
         state = server.becomes("failed", 10)
         expect(state["problem_code"] == "ended" and re.search("ended by itself.*on signal 9", state["problem"]), f"the problem is {state['problem']}")
         expect(re.search("server ended by itself", server.logs()), "the log says nothing about it")
@@ -161,10 +170,10 @@ def game_dies(rig):
     one_of_each(server, "after Start: ")
 
 
-@check("game-dies-no-page", "Without a page a game process that dies ends the container, with its error code and a line that says so")
+@check("game-dies-no-page", "Without a page the only game process ends the container when it dies, with its error code and a line that says so")
 def game_dies_no_page(rig):
     server = rig.server(env={"WEB_UI": "false"}).start().ready()
-    server.python(f"import os; os.kill({server.game()['pid']}, 9)")
+    server.kill()
     code = server.ended()
-    last = [line for line in server.logs().splitlines() if line.strip()][-1]
+    last = [line for line in server.log().splitlines() if line.strip()][-1]
     expect(code == 137 and "ended by itself" in last, f"exit code {code}, and the log ends with: {last}")
