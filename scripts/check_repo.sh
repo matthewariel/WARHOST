@@ -455,10 +455,9 @@ fi
 # What a push, a release, and the daily run do with the image. Nothing outside a temporary folder is touched.
 # And the weekly look at Steam and the rest, without them.
 python3 scripts/run_together.py 'python3 tests/pipeline_test.py' 'python3 -B tests/outside_test.py'
-python3 tests/lobby_test.py
-python3 tests/engine_test.py
-# These four take about a minute each and spend most of it waiting, so they run at the same time.
-python3 scripts/run_together.py 'python3 -B tests/page_backend_test.py' 'sh tests/entrypoint_test.sh' 'python3 tests/start_code_test.py' 'python3 tests/differential.py --fast'
+python3 scripts/run_together.py 'python3 tests/lobby_test.py' 'python3 tests/engine_test.py' 'python3 tests/places_test.py' 'python3 tests/supervisor_test.py'
+# These four take up to a minute each and spend most of it waiting, so they run at the same time.
+python3 scripts/run_together.py 'python3 -B tests/page_backend_test.py' 'sh tests/entrypoint_test.sh' 'python3 tests/side_by_side.py 4 tests/start_code_test.py' 'python3 tests/differential.py --fast'
 python3 webui/make_catalog.py --check
 python3 -B tests/page_files_test.py
 python3 -B tests/demo_test.py
