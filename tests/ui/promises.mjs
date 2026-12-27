@@ -8,14 +8,14 @@ export function look() {
   const words = (el) => seen(el) ? el.innerText.replace(/\s+/g, " ").trim() : "";
   const inView = (el) => { const box = el.getBoundingClientRect(); return seen(el) && box.top >= -1 && box.top < innerHeight - 40; };
   const shown = [...document.querySelectorAll("#wall li:not([hidden]) [data-id]:not([hidden])")], root = document.documentElement;
-  const open = document.querySelector(".tile.current .t-open"), focused = document.activeElement;
+  const open = document.querySelector(".tile.current .t-open"), focused = document.activeElement; // on a phone the row of all empty slots has no port
   const valuesOf = (test) => Object.fromEntries([...document.querySelectorAll("input, select, textarea")].filter(test).map((el) => [el.id || el.name + "=" + el.value, /radio|checkbox/.test(el.type) ? el.checked : el.value]));
   return {
-    at: location.href, open: open ? +open.id.slice(4) : +location.hash.slice(1).split("/")[0], tab: document.querySelector("[role=tab][aria-selected=true]")?.id.slice(4) || "",
+    at: location.href, open: open && +open.id.slice(4) || +location.hash.slice(1).split("/")[0], tab: document.querySelector("[role=tab][aria-selected=true]")?.id.slice(4) || "",
     heading: words(by("srv-name")), states: Object.fromEntries([...document.querySelectorAll(".tile")].map((tile) => [tile.querySelector(".t-open").id.slice(4), words(tile.querySelector(".t-state"))])),
     state: words(by("srv-state")) + " " + words(by("srv-state-sub")), names: Object.fromEntries([...document.querySelectorAll(".tile")].map((tile) => [tile.querySelector(".t-open").id.slice(4), tile.querySelector(".t-name b").textContent])),
     ask: words(by("ask")), askKind: words(by("ask-now")), panel: seen(by("look")), large: by("large")?.open ? words(by("large")) : "", dock: words(by("dock")), list: Boolean(document.querySelector("#dock .all")),
-    conflict: Boolean(by("dock-mine")), slips: words(by("slips")), memos: words(by("plate-memos")), said: window.watched.heard.join(" "), gate: seen(by("gate")), wrong: words(by("pw-err")),
+    conflict: Boolean(by("dock-mine")), slips: words(by("slips")), memos: words(by("plate-memos")), shut: words(by("shut")), said: window.watched.heard.join(" "), gate: seen(by("gate")), wrong: words(by("pw-err")),
     sheet: words(by("plate-name")) + ", " + words(by("plate-meta")), zones: document.querySelectorAll("#plate-map .z-line").length, largeZones: document.querySelectorAll("#large .z-line").length,
     facts: seen(by("facts")), top: Math.round(scrollY), notice: Boolean(by("slips")?.firstElementChild) && inView(by("slips").firstElementChild), focus: focused === document.body ? "" : focused.id || focused.dataset.id || focused.getAttribute("aria-label") || focused.localName,
     look: { palette: root.dataset.palette, light: root.dataset.light || "device", theme: root.dataset.theme },
@@ -26,11 +26,11 @@ export function look() {
   };
 }
 
-const slip = (id) => id.replace(/-\d{4,}$/, "");
+const slip = (id) => id.replace(/-(\d{4,}|free)$/, "");
 // The name of a control: the same one for all that do the same thing.
 export function nameOf({ id, tag, type, name, said, words, map, inside, value }) {
   if (map) return "a map";
-  if (/^(go|srv|slip-close|slip-open)-\d+$/.test(id)) return slip(id);
+  if (/^(go|srv|slip-close|slip-open)-(\d+|free)$/.test(id)) return slip(id);
   if (/^mod-\d+$/.test(id)) return "mod";
   if (/^(dname|code|diff)-\d+$/.test(id)) return "deck " + id.split("-")[0];
   if (id) return id;
@@ -39,7 +39,6 @@ export function nameOf({ id, tag, type, name, said, words, map, inside, value })
   if (/^(More|Fewer): /.test(said)) return said;
   if (/^Remove deck/.test(said)) return "remove a deck";
   if (tag === "summary") return "details";
-  if (tag === "a") return inside === "tile" ? "link on a tile" : "link to its own page";
   if (type === "submit" && /Sign in/.test(words)) return "sign in";
   if (/^See its \d+ maps/.test(words)) return "maps of a mod";
   if (inside === "memo") return words.startsWith("Rename to") ? "memo rename" : words.startsWith("Switch it off") ? "memo off" : "memo " + words;
@@ -55,11 +54,15 @@ const stop = (port) => ({ asks: [[port, "stop", { when: "now" }]], seen: (now) =
 const restart = (port, before) => ({ asks: [[port, "restart", {}]], seen: (now) => isMoving(now, port, /^(Stopp|Starting)/) && !now.ask || now.slips !== before.slips && isMoving(now, port, /^In lobby/) });
 const question = (kind) => ({ asks: [], seen: (now) => now.ask && now.askKind === kind && now.focus === "ask-title" });
 const saves = (port, more = []) => [[port, "save", "the changes"], ...more];
+const toTheName = { asks: [], seen: (now) => now.tab === "rules" && now.focus === "r-serverName" };
 
 function command(words, port, scene, before) {
   const people = scene.people[port], waits = /restarts? (once|when) everyone/i;
   switch (words) {
-    case "Start": case "Start again": case "Start it now": return start(port);
+    // Nobody finds a server that is called like the example, so its first Start leads to the name.
+    case "Start": return scene.states[port].example && !/press Start again/.test(before.slips) ? toTheName : start(port);
+    case "Start again": case "Start it now": return start(port);
+    case "Set up": return { asks: [[port, "create", {}]], seen: (now) => isMoving(now, port, /^Stopped/) && now.open === port && !now.shut };
     case "Save and start": return { asks: saves(port, [[port, "start", {}]]), seen: (now) => isMoving(now, port, GOING_UP) && !now.dock };
     case "Switch it off and start": case "Switch it off, save and start": return { asks: saves(port, [[port, "start", {}]]), seen: (now) => isMoving(now, port, GOING_UP) && !now.dock };
     case "Keep running": return { asks: [[port, "keep_running", {}]], seen: (now) => !/when everyone has left/.test(now.state) && isMoving(now, port, /^In /) };
@@ -109,25 +112,27 @@ export const PROMISES = {
   pw: () => only((now, used) => now.fields.pw === used),
 
   // Tiles and strip
-  srv: (control, scene, before) => only((now) => now.open === control.port && now.heading === before.names[control.port] && /Showing /.test(now.said)),
-  go: byWords, "go-big": byWords, restart: byWords, "stop-now": byWords, "stop-now-s": byWords, "stop-trying": byWords, "restart-plain": byWords,
-  "link on a tile": (control, scene) => only((now) => now.at.startsWith(scene.addressOf(control.port))),
-  "link to its own page": (control, scene, before) => only((now) => now.at.startsWith(scene.addressOf(before.open)) && !now.heading),
-  "all-five": (_, scene, before) => only((now) => now.top === 0 && now.focus === "srv-" + before.open),
+  srv: (control, scene, before) => only((now) => now.open === control.port && now.heading === (scene.states[control.port].state === "empty" ? "Empty slot" : before.names[control.port]) && /Showing /.test(now.said)),
+  go: byWords, "go-big": byWords, restart: byWords, "stop-now": byWords, "stop-now-s": byWords, "stop-trying": byWords, "restart-plain": byWords, "set-up": byWords,
+  "all-five": (_, scene, before) => only((now) => now.top === 0 && now.focus === (before.open in before.names ? "srv-" + before.open : "srv-free")),
   "to-slips": () => only((now) => now.notice),
-  forget: (control, scene, before) => ({ asks: [[null, "forget", { port: before.open }]], seen: (now) => !(before.open in now.states) && now.open !== before.open }),
 
   // Notices
   "slip-start": byWords, "slip-off": byWords, "slip-fix": byWords, "slip-restart": byWords, "slip-restart-e": byWords, "slip-later": byWords, "slip-keep": byWords,
   "slip-close": (_, scene, before) => only((now) => now.slips !== before.slips),
   "slip-open": (control) => only((now) => now.open === control.port),
+  "slip-name": () => toTheName,
+  // Closed for good, and only this one.
+  ...Object.fromEntries([["five", "room for five"], ["others", "more WARHOST containers"], ["unused", "Not every server"]].map(([id, title]) => ["slip-" + id, () => only((now) => !now.slips.includes(title) && now.focus === "srv-name")])),
   "slip-reload": () => ({ ...only((now) => now.dock && /^Typed before/.test(now.fields["r-serverName"])), loads: true }),
   details: (_, scene, before) => only((now) => now.details === before.details + 1),
 
   // The question
   "ask-later": byWords, "ask-now": byWords, "ask-no": () => gone("ask"),
 
-  // The server's own sheet
+  // The server's own sheet. The first two are kept at once, and never touch the save bar.
+  nickname: (control, scene, before) => ({ asks: [[control.port, "about", (used) => ({ nickname: used })]], seen: (now, used) => now.heading === used && now.names[control.port] === used && /Nickname saved\./.test(now.said) && now.dock === before.dock }),
+  "auto-start": (control, scene, before) => ({ asks: [[control.port, "about", { auto_start: !control.checked }]], seen: (now) => now.fields["auto-start"] === !control.checked && now.said.includes("Auto start is " + (control.checked ? "off." : "on.")) && now.dock === before.dock }),
   enlarge: (_, scene, before) => only((now) => now.large.includes(before.sheet.split(",")[0])),
   "zones-on": (_, scene, before) => only((now) => Boolean(now.zones) !== Boolean(before.zones)),
   "facts-toggle": (_, scene, before) => only((now) => now.facts !== before.facts),

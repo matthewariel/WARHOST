@@ -13,10 +13,10 @@ const RED_DRAGON = "3811913066", RAMSTEIN_MOD = "3705706772", UNKNOWN = "3999999
 const TABS = ["maps", "mods", "rules"];
 
 // ---------- the scenes ----------
-// tell: what the made-up servers are told, on top of REST. `server` is 0 when it is left out.
+// tell: what the made-up servers are told, on top of REST. `server` is 0 when it is left out. container: the same for the container.
 // open: the server on show. down: how far down the page is. prepare: what somebody did before, by script. wants: what a save has to carry.
 // how: mouse and finger by default. tabs: all three by default. all: every single control, not one of each kind. within: only these.
-// anew: load the page before each control. lost: the page has no contact.
+// anew: load the page before each control. lost: the page has no contact. unread: the settings of the open server never come.
 
 const REST = [{ server: 0, state: "lobby", players: 2 }, { server: 1, state: "match", players: 4 }, { server: 2, state: "stopped" }, { server: 3, state: "failed" }, { server: 4, state: "stopped" }];
 const click = async (page, selector) => {
@@ -82,13 +82,13 @@ const crowd = [
   { name: "a refused start on another server", within: "#slips", tabs: ["maps"], prepare: async (page, host) => {
     await typeName("Typed before")(page);
     await host.tell({ server: 2, mood: "refuse" });
-    await click(page, `#go-${host.port + 2}`);
-    await page.waitForSelector(`#slip-close-${host.port + 2}`);
+    await click(page, `#go-${host.id(2)}`);
+    await page.waitForSelector(`#slip-close-${host.id(2)}`);
     await host.tell({ server: 2, mood: "good" });
   } },
   { name: "WARHOST was updated", within: "#slips", tabs: ["rules"], prepare: async (page, host) => {
     await typeName("Typed before")(page);
-    await host.tell({ server: 0, more: { versions: { warhost: "1.31", game: 217301, game_name: "Nemesis #9" } } });
+    await host.tell({ more: { versions: { warhost: "99.0", game: 217301, game_name: "Nemesis #9" } } });
     await waitFor("#slip-reload")(page);
   } },
   { name: "stop, asked", within: "#ask", tabs: ["maps"], prepare: asked("#go-big"), how: ["mouse", "finger", "keys"] },
@@ -108,10 +108,21 @@ const crowd = [
     await page.waitForFunction(() => /lost contact/.test(document.getElementById("slips").innerText), null, { timeout: 15000 });
   } },
 ];
-const others = [["away", "switched off"], ["older", "older WARHOST"], ["locked", "password of its own"], ["silent", "does not answer"]];
-// The one that is switched off comes last, because "Take it off this page" is for good.
-const neighbours = others.map(([name, words], i) => ({ name: `another server is ${name}`, open: i + 1, tabs: ["maps"], prepare: (page) => page.waitForFunction((text) => new RegExp(text).test(document.getElementById("shut").innerText), words, { timeout: 40000 }) })).reverse();
-const single = [{ name: "one server", tabs: ["maps"] }, { name: "one server, stopped", tell: [{ state: "stopped" }], within: "#head", tabs: ["maps"] }];
+// Its slots: a server, an example, one that is free, one whose port is taken, and a server that another container has.
+const says = (words) => (page) => page.waitForFunction((text) => new RegExp(text).test(document.getElementById("shut").innerText), words);
+const slots = [
+  { name: "an empty slot", open: 2, within: "#head, #slips, #shut", tabs: ["maps"], prepare: says("This slot is free"), how: ["mouse", "finger", "keys"] },
+  { name: "a slot whose port is taken", open: 3, within: "#head, #slips, #shut", tabs: ["maps"], prepare: says("cannot be used now") },
+  { name: "a server that another container has", open: 4, within: "#head, #slips, #shut", tabs: ["maps"], prepare: says("Another container") },
+  { name: "the example", open: 1, within: "#head, #slips, #plate", tabs: ["maps"], prepare: waitFor("#slip-name"), how: ["mouse", "finger", "keys"] },
+  { name: "the example, after a first Start", open: 1, within: "#go-big", tabs: ["maps"], prepare: inTurn(waitFor("#slip-name"), press("#go-big"), (page) => page.waitForFunction(() => document.activeElement.id === "r-serverName")) },
+  { name: "WARHOST is silent", within: "#head, #slips", tabs: ["maps"], container: [{ mood: "silent" }], unread: true, prepare: (page) => page.waitForFunction(() => /WARHOST does not answer/.test(document.getElementById("slips").innerText), null, { timeout: 20000 }) },
+];
+const folders = { left_out: [{ port: 20410, folder: "20410/settings" }], strays: [{ folder: "warno-pve", why: "name" }] };
+const single = [{ name: "one server", tabs: ["maps"] }, { name: "one server, stopped", tell: [{ state: "stopped" }], within: "#head", tabs: ["maps"] },
+  { name: "folders that are not used", container: [{ more: folders }], within: "#slips", tabs: ["maps"], prepare: waitFor("#slip-unused") }];
+const old = [{ name: "the folder of one server", container: [{ layout: "one" }], within: "#head, #slips", tabs: ["maps"], prepare: waitFor("#slip-five"), how: ["mouse", "finger", "keys"] }];
+const more = [{ name: "another WARHOST container", container: [{ others: ["older"] }], within: "#slips", tabs: ["maps"], prepare: (page) => page.waitForSelector("#slip-others", { timeout: 40000 }) }];
 const pair = [{ name: "two servers", within: "#head", tabs: ["maps"] }];
 const locked = [
   { name: "with a password", within: ".top", tabs: ["maps"] },
@@ -121,17 +132,15 @@ const locked = [
 
 // ---------- machines ----------
 
+const SLOTS = [0, 1, 2, 3, 4]; // of a container
 const five = { states: ["lobby", "match", "stopped", "failed", "stopped"], step: 0.1 };
+// What to start, its scenes, and what they begin with when that is not REST.
 const MACHINES = [
   [five, crowd],
-  [{ states: ["lobby", "stopped", "stopped", "stopped", "stopped"], step: 0.1 }, neighbours, async (host, page) => {
-    await page.waitForFunction(() => document.querySelectorAll(".tile .go:not([hidden])").length === 5); // it can only miss a server that it has met
-    await host.tell({ server: 1, page: "off" }, { server: 2, page: "older" }, { server: 3, page: "locked" }, { server: 4, mood: "silent" });
-    for (const [i, words] of [/Switched off/, /Older/, /Locked/, /No answer/].entries()) {
-      await page.waitForFunction(([id, text]) => new RegExp(text).test(document.getElementById(id)?.innerText), [`ts-${host.port + i + 1}`, words.source], { timeout: 40000 });
-    }
-  }],
+  [{ states: ["lobby", "example", "empty", "taken", "held"], step: 0.1 }, slots, ["lobby", "example", "empty", "taken", "held"].map((state, server) => ({ server, state }))],
   [{ states: ["lobby"], step: 0.1 }, single],
+  [{ states: ["lobby"], step: 0.1 }, old],
+  [{ states: ["lobby"], step: 0.1 }, more],
   [{ states: ["lobby", "match"], step: 0.1 }, pair],
   [{ states: ["lobby", "stopped"], password: "secret", step: 0.1 }, locked],
 ];
@@ -141,15 +150,22 @@ const MACHINES = [
 const isUp = (state) => ["lobby", "match"].includes(state.state);
 // Whether somebody may be in, so that the page has to ask first. As docs/CONTROL.md says.
 const hasPeople = (state) => isUp(state) && (state.counts_ai || !state.players_known || state.players > 0);
-const portOf = (control, open) => +(control.id.match(/-(\d{5})$/)?.[1] || control.tile || open);
+// On a phone all empty slots share one row. It is about the open one, or else about the first that can be set up.
+function portOf(control, open, states) {
+  if (!/-free$/.test(control.id)) return +(control.id.match(/-(\d{5})$/)?.[1] || control.tile || open);
+  const slots = Object.entries(states).filter(([, { state }]) => state === "empty"), [port] = slots.find(([one]) => +one === open) || slots.find(([, { problem }]) => !problem) || slots[0];
+  return +port;
+}
 
 // Whether `lobby` has everything `wants` has.
 const carries = (lobby, wants) => Object.entries(wants).filter(([field, value]) => JSON.stringify(lobby?.[field]) !== JSON.stringify(value)).map(([field]) => `${field} is ${JSON.stringify(lobby?.[field])}`);
 
-function wrongAsk(asked, asks, scene) {
+// `asks` has [port, name, body]. A body can be a function of what was typed.
+function wrongAsk(asked, asks, scene, used) {
   const said = asked.map(({ port, name, body }) => `${name} to ${port ?? "the page"} ${JSON.stringify(body).slice(0, 90)}`).join(", ") || "nothing";
   if (asked.length !== asks.length) return `it asked ${said}, and not ${asks.map(([port, name]) => `${name} to ${port ?? "the page"}`).join(", ") || "nothing"}`;
-  for (const [i, [port, name, body]] of asks.entries()) {
+  for (const [i, [port, name, wanted]] of asks.entries()) {
+    const body = typeof wanted === "function" ? wanted(used) : wanted;
     if (asked[i].port !== port || asked[i].name !== name) return `it asked ${said}, and not ${name} to ${port}`;
     if (body !== "the changes" && JSON.stringify(asked[i].body) !== JSON.stringify(body)) return `${name} said ${JSON.stringify(asked[i].body)}`;
     if (body === "the changes") {
@@ -181,10 +197,8 @@ class Visitor {
     const { page, host } = this;
     this.loads = (this.loads || 0) + 1;
     if (scene.lost) await page.unroute("**/api/**");
-    if (!scene.stays) {
-      await host.tell(...REST.slice(0, scene.servers).map((wish) => ({ fresh: true, ...wish })), ...(scene.tell || []).map((wish) => ({ server: 0, ...wish })));
-    }
-    this.open = host.port + (scene.open || 0);
+    await host.tell({ fresh: true }, ...SLOTS.map((server) => ({ server, fresh: true, ...(server < scene.servers ? scene.rest[server] : { state: "empty" }) })), ...(scene.tell || []).map((wish) => ({ server: 0, ...wish })), ...(scene.container || []));
+    this.open = host.id(scene.open || 0);
     const hash = `#${this.open}/${tab}`;
     if (!page.url().startsWith(host.base)) await page.goto(host.base + hash);
     await page.evaluate((to) => {
@@ -202,12 +216,11 @@ class Visitor {
         await page.keyboard.press("Enter");
       }
     }
-    if (!scene.open) await page.waitForSelector("body:not(.unread) #strip");
+    if (!scene.unread) await page.waitForSelector("body:not(.unread) #strip");
     await page.waitForSelector("#wall[data-complete]", { state: "attached" });
-    await page.waitForFunction((count) => count < 2 || document.querySelectorAll(".tile").length === count, scene.servers);
     await this.prepare(scene);
     scene.states = {};
-    for (let i = 0; i < scene.servers; i += 1) scene.states[host.port + i] = await host.state(i);
+    for (const i of SLOTS) scene.states[host.id(i)] = await host.state(i);
     scene.people = Object.fromEntries(Object.entries(scene.states).map(([port, state]) => [port, hasPeople(state)]));
     this.asked.length = 0;
     this.start = await this.fingerprint();
@@ -242,7 +255,10 @@ class Visitor {
       if (by("facts").classList.contains("open")) by("facts-toggle").click();
       if (!page.zones) by("zones-on").click();
       by("clear").click();
-      for (const server of servers) if (server.base) actions.undo(server);
+      for (const server of servers) {
+        server.toldExample = false;
+        if (server.base) actions.undo(server);
+      }
       if (page.current.port !== port) actions.openServer(servers.find((server) => server.port === port));
       by("tab-" + to).click();
       actions.unhush();
@@ -268,7 +284,7 @@ class Visitor {
       if (isLow) scrollTo({ top: 1500, behavior: "instant" }); // it leads up to the notices
     }, name === "to-slips");
     this.asked.length = this.trouble.length = 0;
-    const before = await this.look(), known = { ...control, port: portOf(control, before.open) };
+    const before = await this.look(), known = { ...control, port: portOf(control, before.open, scene.states) };
     this.pressed = known.port;
     const { asks, seen, loads } = promise(known, scene, before);
     if (seen(before) && !loads) return "what it should do is there before it is used, so nothing can be seen. Give it a scene in which it matters";
@@ -283,7 +299,7 @@ class Visitor {
     };
     const well = await until(isDone, 5000);
     if (this.trouble.length) return this.trouble.join("; ");
-    const wrong = wrongAsk(this.asked, asks, scene);
+    const wrong = wrongAsk(this.asked, asks, scene, used);
     if (wrong) return wrong;
     if (!well) return `nothing came of it${used == null ? "" : ` (used with ${used})`}. The page has ${JSON.stringify({ ...now, sheets: undefined, fields: undefined })}`;
     // Not stuck: the servers' own buttons work again, and nothing lies over the page that was not there before.
@@ -294,7 +310,7 @@ class Visitor {
       agreed.add(kind);
       const [[port]] = asks, words = { lobby: /^(In lobby|Stops when)/, match: /^(In a match|Stops when)/, stopped: /^Stopped/ };
       const agrees = async () => {
-        const { state } = await this.host.state(port - this.host.port);
+        const { state } = await this.host.state(port - this.host.id(0));
         now = await this.look();
         return words[state]?.test(now.states[port] ?? now.state);
       };
@@ -302,10 +318,10 @@ class Visitor {
     }
     if (now.dock && asks.some(([, what]) => what === "save")) return "the changes are still called not saved: " + now.dock;
     for (const [port, what] of asks) {
-      const missing = what === "save" ? carries((await this.host.state(port - this.host.port)).saved, scene.wants || {}) : [];
+      const missing = what === "save" ? carries((await this.host.state(port - this.host.id(0))).saved, scene.wants || {}) : [];
       if (missing.length) return "the server did not get the changes: " + missing.join(", ");
     }
-    return this.trouble.concat(this.asked.length > asks.length ? [wrongAsk(this.asked, asks, scene)] : []).join("; ");
+    return this.trouble.concat(this.asked.length > asks.length ? [wrongAsk(this.asked, asks, scene, used)] : []).join("; ");
   }
 }
 
@@ -336,7 +352,7 @@ function choose(controls, scene) {
   const most = (control) => control.map ? scene.all ? 2 : 1 : scene.all ? 999 : 1;
   return controls.filter((control) => {
     if (isAlone(control) || !isTurn(control)) return false;
-    const kind = nameOf(control) + (control.map && scene.all ? control.words.slice(0, 3) : "") + (/^(go|srv|slip-\w+)-\d/.test(control.id) ? control.id : "");
+    const kind = nameOf(control) + (control.map && scene.all ? control.words.slice(0, 3) : "") + (/^(go|srv|slip-\w+)-(\d|free)/.test(control.id) ? control.id : "");
     counts[kind] = (counts[kind] || 0) + 1;
     return counts[kind] <= most(control);
   });
@@ -354,7 +370,7 @@ async function pickEvery() {
 }
 
 async function play(visitor, scene, tabs, faults, note) {
-  const { page } = visitor, LAST = ["forget"]; // after this one the scene cannot come again
+  const { page } = visitor;
   let count = 0;
   const again = async (tab, isStale) => {
     if (!isStale && !scene.anew) {
@@ -372,7 +388,7 @@ async function play(visitor, scene, tabs, faults, note) {
     isUntouched = true;
     isStale = false;
     const within = scene.within || (tab === tabs[0] ? "body" : "#table");
-    const find = async () => choose(await list(page, within), scene).sort((a, b) => LAST.includes(a.id) - LAST.includes(b.id));
+    const find = async () => choose(await list(page, within), scene);
     let controls = await find();
     if (!controls.length && scene.within) { // on a busy machine the server can seem silent, and then a question goes away
       const { state, slips } = await visitor.look();
@@ -434,15 +450,14 @@ const canCome = (scene, how) => (scene.how || ["mouse", "finger"]).includes(how)
 export async function controls({ machine, open, ok, note, part }) {
   const [how, share] = part.split(" "), faults = [], screen = how === "finger" ? "phone" : "desk";
   let count = 0, scenes = 0;
-  for (const [options, all, setUp] of share === "others" ? MACHINES.slice(1) : MACHINES.slice(0, 1)) {
+  for (const [options, all, rest = REST] of share === "others" ? MACHINES.slice(1) : MACHINES.slice(0, 1)) {
     const mine = all.filter((scene) => canCome(scene, how) && (!ONLY || ONLY.test(scene.name))).filter((_, i) => share === "others" || how === "keys" || i % SHARES === share - 1);
     if (!mine.length) continue;
     const host = await machine(options), page = await open(host, screen, { ready: options.password ? "#gate:not([hidden])" : undefined });
     await page.context().addInitScript(watchFromTheStart);
-    if (setUp) await setUp(host, page);
     const visitor = new Visitor(page, host, how);
     for (const one of mine) {
-      const scene = { ...one, turn: all.indexOf(one), first: host.port, servers: options.states.length, stays: Boolean(setUp), password: options.password, packs: PACK_NAMES, addressOf: (port) => host.base.replace(/:\d+\/$/, `:${port}/`) }, began = Date.now(), before = [count, visitor.loads || 0];
+      const scene = { ...one, turn: all.indexOf(one), first: host.id(0), servers: options.states.length, rest, password: options.password, packs: PACK_NAMES }, began = Date.now(), before = [count, visitor.loads || 0];
       // On a phone the first scene has every setting of the three tabs. The others look only at what depends on the state.
       count += await play(visitor, scene, scene.tabs || (how === "finger" && !scene.all ? ["maps"] : TABS), faults, note);
       scenes += 1;

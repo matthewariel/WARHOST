@@ -16,12 +16,17 @@ export const FLAGS = ["--disable-gpu", "--disable-skia-runtime-opts", "--disable
 const MACHINES = {
   evening: { port: 21600, states: ["lobby", "match", "starting", "stopping", "ai"] },
   quiet: { port: 21610, states: ["stopped", "stopped", "stopped", "stopped", "stopped"] },
-  trouble: { port: 21620, states: ["crashed", "eugen", "older", "locked", "stopped"] },
+  trouble: { port: 21620, states: ["crashed", "eugen", "held", "taken", "stopped"] },
   alone: { port: 21630, states: ["lobby"] },
+  new: { port: 21640, states: ["example"] },
+  old: { port: 21650, states: ["lobby"], layout: "one" }, // the Settings Folder of a container from before 1.30
 };
 export async function start(name) {
   const host = await machine({ ...MACHINES[name], password: PASSWORD, step: 3600 }); // a server that starts stays at its first step
-  if (name === "evening") await host.tell({ server: 0, more: { stops_when_empty: true } }, { server: 1, state: "match", players: 3 });
+  if (name === "evening") {
+    await host.tell({ server: 0, more: { stops_when_empty: true } }, { server: 1, state: "match", players: 3 },
+      { server: 1, do: { command: "about", nickname: "Thursday crew" } }, { server: 2, do: { command: "about", nickname: "The large one for when everybody is here" } });
+  }
   if (name === "alone") await host.tell({ server: 0, mod: { id: "3705706772", latest: 15 } });
   return host;
 }
@@ -34,7 +39,7 @@ const click = (page, selector) => page.locator(selector).first().evaluate((el) =
 const letGo = (page) => page.evaluate(() => document.activeElement.blur());
 const toTop = (page) => page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 async function server(page, host, number, name) {
-  await click(page, `#srv-${host.port + number}`);
+  await click(page, `#srv-${host.id(number)}`);
   await until(page, "#srv-name", name);
   await page.waitForSelector("body:not(.unread)");
   await toTop(page);
@@ -44,10 +49,9 @@ async function signIn(page, host) {
   await page.keyboard.press("Enter");
   await page.waitForSelector("body:not(.unread) #strip");
   await page.waitForSelector("#wall[data-complete]", { state: "attached" });
-  const { states } = host;
-  await page.waitForFunction((count) => count === 1 || document.querySelectorAll(".tile").length === count, states.length);
-  for (const [number, state] of states.entries()) {
-    if (states.length > 1) await until(page, `#ts-${host.port + number}`, { lobby: /In lobby|Stops when empty/, match: /3 of/, starting: /Starting/, stopping: /Stopping/, ai: /with AI/, stopped: /Stopped/, crashed: /Problem/, eugen: /Problem/, older: /Older/, locked: /Locked/ }[state]);
+  for (const [number, state] of host.states.entries()) {
+    if (state === "taken") continue; // on a phone it has no row of its own
+    await until(page, `#ts-${host.id(number)}`, { lobby: /In lobby|Stops when empty/, match: /3 of/, starting: /Starting/, stopping: /Stopping/, ai: /with AI/, stopped: /Stopped/, example: /Example/, crashed: /Problem/, eugen: /Problem/, held: /Problem/ }[state]);
   }
 }
 
@@ -65,19 +69,33 @@ export const VIEWS = {
   lobby: { on: "alone", wall: true, shots: [["desk", "signal", "light"], ["phone", "signal", "dark"]],
     go: (page) => until(page, "#slips", /is out/) },
   evening: { on: "evening", shots: [["desk", "signal", "dark"], ["phone", "signal", "light"]],
-    go: (page, host) => server(page, host, 1, /Quick 2v2/) },
+    go: (page, host) => server(page, host, 1, /Thursday crew/) },
   stopped: { on: "quiet", shots: [["desk", "olive", "light"], ["phone", "field", "dark"]], go() {} },
   trouble: { on: "trouble", shots: [["desk", "field", "light"], ["phone", "olive", "dark"]],
     go: (page) => until(page, "#slips", /ended by itself/) },
-  "older version": { on: "trouble", shots: [["desk", "graphite", "dark"]],
+  "another container has it": { on: "trouble", shots: [["desk", "graphite", "dark"], ["phone", "signal", "light"]],
     async go(page, host) {
-      await click(page, `#srv-${host.port + 2}`);
+      await click(page, `#srv-${host.id(2)}`);
       await page.waitForSelector("#shut:not([hidden])");
       await toTop(page);
     } },
+  "new install": { on: "new", shots: [["desk", "signal", "dark"], ["phone", "chart", "light"]],
+    go: (page) => until(page, "#slips", /example server/) },
+  "empty slot": { on: "new", shots: [["desk", "chart", "light"], ["phone", "field", "dark"]],
+    async go(page, host) {
+      await click(page, `#srv-${host.id(1)}, #srv-free`);
+      await until(page, "#shut", /This slot is free/);
+      await toTop(page);
+    } },
+  "folder of one server": { on: "old", shots: [["desk", "olive", "light"], ["phone", "graphite", "dark"]],
+    async go(page) {
+      await until(page, "#slips", /room for five/);
+      await click(page, "#slips summary");
+      await letGo(page);
+    } },
   question: { on: "evening", shots: [["desk", "chart", "dark"], ["phone", "graphite", "light"]],
     async go(page, host) {
-      await server(page, host, 1, /Quick 2v2/);
+      await server(page, host, 1, /Thursday crew/);
       await click(page, "#go-big");
       await page.waitForSelector("#ask-now");
       await toTop(page);

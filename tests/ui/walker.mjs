@@ -9,14 +9,16 @@
 //
 // page_test.mjs runs a few fixed walks as the group "walker".
 import { chromium } from "playwright";
-import { machine as madeUp } from "./machine.mjs";
+import { gamePort, machine as madeUp } from "./machine.mjs";
 import { cutOff, tooWide } from "./measure.mjs";
 import { watchFromTheStart } from "./press.mjs";
 
 const SCREENS = { desk: [1440, 900], laptop: [1366, 768], tablet: [1024, 768], narrow: [700, 900], phone: [390, 844] };
-const STATES = ["lobby", "match", "stopped", "failed", "crashed", "ai", "eugen", "starting"];
+const BEGINNINGS = ["lobby", "match", "stopped", "failed", "example", "empty"]; // of a server when the walk starts
+const STATES = ["lobby", "match", "stopped", "failed", "crashed", "ai", "eugen", "starting", "example", "empty", "taken", "held"];
 const ODD = ["", "   ", "x".repeat(70), "[EU] 3v3 | \"Friday\" & <b>co</b>", "🙂🙂🙂", "шестеро друзей", "مرحبا بالعالم", "0", "-5", "1e9", "20", "3.7", "jungle", "zzzz", "AAAAAAAAAAAA", "Airport 10v10"];
 const KEYS = ["Escape", "Escape", "Enter", "Tab", "Tab", "ArrowDown", "ArrowRight", "ArrowLeft", "End", "Space"];
+const SLOTS = 5; // of the container. He can set up a server in each of them
 const RECOVERS_WITHIN = 45000; // a save whose answer never comes is given up after 30 seconds, see SECONDS in webui/control.py
 
 // The same numbers for the same seed.
@@ -56,7 +58,7 @@ function keepDiary() {
   for (const kind of ["click", "input", "change"]) {
     addEventListener(kind, (e) => {
       const el = e.target instanceof Element && (e.target.closest("button, a, input, select, summary, label") || e.target);
-      if (el) diary.push({ kind, id: el.id, pane: el.closest("#rules, #view-mods, #wall, #dock, #plate-memos, #slips, #large") ? "edit" : "", ...now() });
+      if (el) diary.push({ kind, id: el.id, said: el.getAttribute("aria-label") || "", pane: el.closest("#rules, #view-mods, #wall, #dock, #plate-memos, #slips, #large") ? "edit" : "", ...now() });
     }, true);
   }
 }
@@ -85,10 +87,10 @@ async function readPage() {
   }
   const main = by("go-big"), gate = seen(by("gate"));
   return {
-    changes, gate, ready: Boolean(page.current), stuck: stuck.filter(Boolean),
+    changes, gate, about: Object.fromEntries(servers.map((server) => [server.port, server.about.nickname + " " + server.about.auto_start])), ready: Boolean(page.current), stuck: stuck.filter(Boolean),
     // Whether the page works: contact, no command on its way, and a button or a word that leads on.
-    works: gate || Boolean(page.current && !page.lost && !page.waking && servers.every((server) => !server.uncertain && !(server.doing && server.doing !== "restart") && !["asking", "no_answer"].includes(server.now.state) && !server.silentSince)
-      && (page.current.base || seen(by("shut"))) && (seen(main) && !main.disabled || seen(by("dock-mine")) || seen(document.querySelector(".away-word")))),
+    works: gate || Boolean(page.current && !page.lost && !page.waking && servers.every((server) => !server.uncertain && !(server.doing && server.doing !== "restart") && !["asking", "no_answer"].includes(server.now.state) && !server.silentSince && !Object.keys(server.wish).length)
+      && (seen(by("shut")) || page.current.base && (seen(main) && !main.disabled || seen(by("dock-mine")) || seen(document.querySelector(".away-word"))))),
     says: gate ? "the sign-in page" : [by("strip")?.innerText, by("slips")?.innerText].join(" ").replace(/\s+/g, " ").slice(0, 300),
     diary: window.diary.splice(0),
   };
@@ -96,18 +98,22 @@ async function readPage() {
 
 // ---------- one walk ----------
 
-const HARMLESS = ["check_mods", "sign-in", "sign-out", "forget"];
+const HARMLESS = ["check_mods", "sign-in", "sign-out"];
 // The buttons that may change something on a server. Everything else on the page must never do that.
-const COMMANDS = /^(go-\d+|go-big|restart|restart-plain|stop-now|stop-now-s|stop-trying|slip-(start|off|fix|restart|restart-e|later|keep)|ask-(now|later)|dock-(save|go))$/;
+const COMMANDS = /^(go-\d+|go-free|go-big|set-up|restart|restart-plain|stop-now|stop-now-s|stop-trying|slip-(start|off|fix|restart|restart-e|later|keep)|ask-(now|later)|dock-(save|go))$/;
 
 // What a seed decides before the first step.
 function kindOf(seed) {
   const random = numbers(seed * 7919), touch = random() < 0.5;
-  return { touch, screen: touch ? "phone" : "desk", password: random() < 0.34 ? "secret" : "", states: ["lobby", ...Array.from({ length: Math.floor(random() * 3) + 1 }, () => STATES[Math.floor(random() * 4)])], opening: random() < 0.5 ? ["a map", "#srv-@1", "a map"] : [] };
+  return { touch, screen: touch ? "phone" : "desk", password: random() < 0.34 ? "secret" : "", states: ["lobby", ...Array.from({ length: Math.floor(random() * 3) + 1 }, () => BEGINNINGS[Math.floor(random() * BEGINNINGS.length)])], opening: random() < 0.5 ? ["a map", "#srv-@1", "a map"] : [] };
 }
 
 class Walk {
-  constructor(browser, port, seed) { Object.assign(this, { browser, port, seed, random: numbers(seed), kind: kindOf(seed), errors: [], steps: [], allowed: null, chain: {}, stored: {}, isTroubled: false }); }
+  constructor(browser, port, seed) {
+    Object.assign(this, { browser, port, first: gamePort(port, 0), seed, random: numbers(seed), kind: kindOf(seed), errors: [], steps: [], allowed: null, chain: {}, stored: {}, isTroubled: false });
+    this.named = new Set(); // where he has touched the nickname or Auto start
+    this.gone = new Set(); // servers whose folder was taken away, and their changes with them
+  }
 
   async begin() {
     const { touch, screen, password, states } = this.kind, [width, height] = SCREENS[screen];
@@ -164,14 +170,16 @@ class Walk {
     if (kind < 0.72) return ["press", "#tab-" + among(["maps", "mods", "rules"])];
     if (kind < 0.75) return ["size", among(Object.keys(SCREENS))];
     if (kind < 0.79) return ["wheel", Math.round((which - 0.4) * 3000)];
-    if (kind < 0.85) return ["other window", server, among(["Theirs", "Their 2v2", "Somebody else's night"], more)];
+    if (kind < 0.82) return ["other window", server, among(["Theirs", "Their 2v2", "Somebody else's night"], more)];
+    if (kind < 0.85) return ["server", { server, do: { command: "about", ...(more < 0.5 ? { nickname: among(["Their name for it", "", "الجمعة"], last) } : { auto_start: last < 0.5 }) } }];
     if (kind < 0.90) return ["server", { server, state: among(STATES, more), players: Math.floor(last * 5) }];
     if (kind < 0.92) return ["server", { server, mod: { id: "3705706772", latest: 15 + Math.floor(more * 9) } }];
+    if (kind < 0.93 && !this.isTroubled) return ["container", { mood: "silent" }];
     if (kind < 0.98 && !this.isTroubled) return ["server", { server, mood: among(["slow", "stuck", "refuse", "cut", "nonsense", "other"], more) }];
     return ["wait", 100 + pause];
   }
-  unport(key) { return key.replace(/\d{5}(?!\d)/g, (port) => +port - this.port >= 0 && +port - this.port < 10 ? "@" + (port - this.port) : port); }
-  toPort(key) { return key.replace(/@(\d)/g, (_, i) => String(this.port + +i)); }
+  unport(key) { return key.replace(/\d{5}(?!\d)/g, (port) => +port - this.first >= 0 && +port - this.first < SLOTS ? "@" + (port - this.first) : port); }
+  toPort(key) { return key.replace(/@(\d)/g, (_, i) => String(this.first + +i)); }
 
   // ---------- doing ----------
 
@@ -214,12 +222,15 @@ class Walk {
     if (what === "size") await page.setViewportSize({ width: SCREENS[first][0], height: SCREENS[first][1] });
     if (what === "wheel") await page.mouse.wheel(0, first);
     if (what === "wait") await page.waitForTimeout(first);
-    if (what === "server") {
+    if (what === "server" && first.do) { // what he wants of an empty slot is refused, as it is on the page
+      if (!await this.isShut(first.server)) await this.host.tell(first);
+    } else if (what === "server" || what === "container") {
+      if (first.state === "empty") this.gone.add(this.first + first.server);
       await this.host.tell(first);
       if (first.mood) this.isTroubled = true;
     }
     if (what === "calm") {
-      await this.host.tell(...this.kind.states.map((_, server) => ({ server, mood: "good" })));
+      await this.host.tell({ mood: "good" }, ...this.kind.states.map((_, server) => ({ server, mood: "good" })));
       this.isTroubled = false;
     }
     if (what === "other window") await this.saveInAnotherWindow(first, second);
@@ -233,10 +244,13 @@ class Walk {
     await this.page[way]({ waitUntil: "commit" }).catch((error) => { if (!/Protocol error|interrupted|ERR_ABORTED/.test(error.message)) throw error; });
   }
 
+  // An empty slot, or a server that WARHOST leaves alone.
+  async isShut(number) { return ["empty", "closed"].includes((await this.host.state(number)).state); }
+
   // As somebody does it on another device. While the servers are in trouble he has no luck.
   async saveInAnotherWindow(number, name) {
-    const server = this.port + number;
-    if (this.isTroubled) return;
+    const server = this.first + number;
+    if (this.isTroubled || await this.isShut(number)) return;
     if (!this.other) {
       this.other = await this.context.newPage();
       this.other.on("pageerror", (error) => this.errors.push("in the other window: " + error.message));
@@ -264,9 +278,9 @@ class Walk {
   // six settings of each server are kept.
   async look() {
     const now = await this.page.evaluate(readPage);
-    for (let i = 0; i < this.kind.states.length; i += 1) {
-      const { had } = await this.host.state(i), port = this.port + i;
-      this.stored[port] = [...this.stored[port] || [], ...had.map(({ saved, pins }) => valuesOf({ ...saved, pins }))].slice(-6);
+    for (let i = 0; i < SLOTS; i += 1) {
+      const { had } = await this.host.state(i), port = this.first + i;
+      this.stored[port] = [...this.stored[port] || [], ...had.filter(({ saved }) => saved).map(({ saved, pins }) => valuesOf({ ...saved, pins }))].slice(-6);
     }
     return now;
   }
@@ -277,11 +291,20 @@ class Walk {
       const now = await this.look().catch(() => null);
       if (now) {
         this.keep(now);
-        if (now.works) return "";
-        if (Date.now() - began > RECOVERS_WITHIN) return `${RECOVERS_WITHIN / 1000} seconds after all trouble ended the page still does not work. It says: ${now.says}`;
+        const other = now.works && !now.gate ? await this.otherName(now) : "";
+        if (now.works && !other) return "";
+        if (Date.now() - began > RECOVERS_WITHIN) return `${RECOVERS_WITHIN / 1000} seconds after all trouble ended ${other || `the page still does not work. It says: ${now.says}`}`;
       }
       await this.page.waitForTimeout(100);
     }
+  }
+  // Once nothing is on its way, a nickname and Auto start are the same on the page and on the server.
+  async otherName(now) {
+    for (let i = 0; i < SLOTS; i += 1) {
+      const { nickname, auto_start: auto } = await this.host.state(i), shown = now.about[this.first + i];
+      if (shown !== `${nickname} ${auto}`) return `the page has "${shown}" for @${i}, and WARHOST "${nickname} ${auto}"`;
+    }
+    return "";
   }
   // What was asked and changed between two looks counts for the step in between.
   keep(now) {
@@ -317,9 +340,15 @@ class Walk {
   // and a save may be followed by the start or restart that belongs to the same button.
   wrongAsk(diary, [what]) {
     let commands = 0;
-    for (const { kind, id = "", port, name, open, question } of diary) {
-      if (kind === "click") this.allowed = COMMANDS.test(id) ? { id, port: id.startsWith("ask-") ? question : +(id.match(/\d{5}$/)?.[0] || open) } : null;
+    for (const { kind, id = "", said = "", port, name, open, question } of diary) {
+      // The button all empty slots share on a phone says which one it is about.
+      if (kind === "click") this.allowed = COMMANDS.test(id) ? { id, port: id.startsWith("ask-") ? question : +((id === "go-free" ? said : id).match(/\d{5}$/)?.[0] || open) } : null;
+      if (["nickname", "auto-start"].includes(id)) this.named.add(open);
       if (kind !== "ask") continue;
+      if (name === "about") { // outside the save bar, and again after a sign-in or a lost answer
+        if (!this.named.has(port)) return `a nickname or Auto start went to ${this.unport(String(port))}, and he never touched them there`;
+        continue;
+      }
       if (name === "check_mods" && port !== open) return `it asked for the mods of ${this.unport(String(port))} while ${this.unport(String(open))} is open`;
       if (HARMLESS.includes(name)) continue;
       if (["save", "mod"].includes(name)) {
@@ -339,7 +368,9 @@ class Walk {
   // A change that is not saved stays, unless somebody edits that server himself or the server has it.
   lostChange(before, now, diary, [what]) {
     for (const [port, changes] of Object.entries(before.changes)) {
-      if (what === "choose" || diary.some((one) => one.pane === "edit" && one.open === +port)) continue;
+      const isEdited = diary.some((one) => one.pane === "edit" && one.open === +port);
+      if (isEdited) this.gone.delete(+port); // the changes of its next server
+      if (what === "choose" || isEdited || this.gone.has(+port)) continue;
       for (const [key, value] of Object.entries(changes)) {
         if (now.changes[port]?.[key] === value || (this.stored[port] || []).some((all) => (all[key] ?? "[false,null]") === value)) continue;
         return `a change that was not saved is gone from ${this.unport(port)}: ${key} was ${value}, and now ${now.changes[port]?.[key] ?? "nothing is changed"}`;
@@ -409,8 +440,8 @@ export async function report(browser, port, seed, { length, patience = 60000, un
 
 export const SEEDS = [1, 2, 3, 4];
 
-export async function walker({ browser, own, ok, part: seed }) {
-  const { steps, wrong } = await report(browser, own, seed);
+export async function walker({ browser, port, ok, part: seed }) {
+  const { steps, wrong } = await report(browser, port, seed);
   ok(`a clumsy visitor (walk ${seed}, ${steps} steps) breaks nothing, loses nothing, and never starts or stops what he did not press`, !wrong, wrong.replaceAll("\n", "\n      "));
 }
 

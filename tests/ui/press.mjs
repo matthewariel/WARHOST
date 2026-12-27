@@ -42,7 +42,7 @@ export function watchFromTheStart() {
     const group = el.closest("[role=radiogroup], [role=group], .rule"), field = el.closest(".rule, .deck, .mod, .tile, .slip, .memo");
     return { key, id: el.id, tag: el.localName, type: el.type || "", name: el.name || "", value: el.value ?? "", checked: Boolean(el.checked), selected: el.getAttribute("aria-selected") === "true",
       off: Boolean(el.disabled) || el.getAttribute("aria-disabled") === "true", said: el.getAttribute("aria-label") || "", words: words(aimOf(el)), href: el.href || "", map: el.dataset.id || "",
-      max: el.max || "", readOnly: Boolean(el.readOnly), group: group ? group.getAttribute("aria-label") || "" : "", tile: +(el.closest(".tile")?.querySelector(".t-open").id.slice(4) || 0), inside: field ? field.className.split(" ")[0] : "", mod: el.closest(".mod")?.querySelector("[role=switch]").id.slice(4) || "",
+      max: el.max || "", readOnly: Boolean(el.readOnly), done: el.enterKeyHint === "done", group: group ? group.getAttribute("aria-label") || "" : "", tile: +el.closest(".tile")?.querySelector(".t-open").id.slice(4) || 0, inside: field ? field.className.split(" ")[0] : "", mod: el.closest(".mod")?.querySelector("[role=switch]").id.slice(4) || "",
       pane: el.closest("[role=tabpanel]")?.id || "", born: born.get(el) || [] };
   };
   // Everything a screen reader was told, because one sentence can follow another at once.
@@ -92,6 +92,7 @@ export async function use(page, control, how, { odd, timeout = 20000, twice = fa
     await page.keyboard.press("Control+A");
     if (text) await page.keyboard.insertText(text);
     else await page.keyboard.press("Delete");
+    if (control.done) await page.keyboard.press("Enter"); // the key says so on a phone
     return text;
   }
   if (control.type === "range") {
