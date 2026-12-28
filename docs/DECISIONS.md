@@ -64,6 +64,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-27 Auto start alone decides what starts with the container: off for a new server, on for one from before 1.30; Start and Stop do not change it.
 - 2026-12-27 The example never starts by itself: a new install shows one server to set up, and it is off.
 - 2026-12-27 The first lobby is Airport 3v3: a map of the game itself that many know; 6 players, teams of 3, and still 2 to start.
+- 2026-12-27 The page starts in dark: Signal in dark on a first visit, whatever the device prefers; light and "Same as my device" stay one click away.
 - 2026-12-27 Nicknames are private: only the page shows them, never Eugen's server, the log, or the text people copy to join.
 - 2026-12-27 Each server runs in a folder of links: `/run/warhost/<port>/` leads to the program and to the owner's files; nothing is copied.
 - 2026-12-27 The clean-up counts every folder in use: a container with the folder above uses all servers in it.
@@ -422,6 +423,12 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** The example on a new install, and a new server in an empty place, start with `_3x3_Airport_3vs3_CONQ`: 6 players, teams of 3, a minimum of 2, no mods. Before it was `_2x2_Hesse_2vs2_CONQ` with 4 players. Settings that are there already stay as they are.
 
 **Reason:** The maintainer wanted a map that players know, and none from a mod. Eugen counts Airport among the [popular maps](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1783872411973721) (2024-11-21). The maps of the Tropic Storm expansion are not for a default, because only its owners can host them.
+
+## 2026-12-27 — The page starts in dark
+
+**Decision:** A first visit shows Signal in dark, whatever the device prefers. Light and "Same as my device" are under Appearance, and a choice is remembered in that browser.
+
+**Reason:** The maintainer wants dark as the default, because that is what most players choose. Before, the page followed the device.
 
 ## 2026-12-27 — Nicknames are private
 

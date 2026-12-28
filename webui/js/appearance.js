@@ -6,7 +6,7 @@ const LOOKS = [["signal", "Signal red", "The PACT side, brick red"], ["chart", "
 const root = document.documentElement, night = matchMedia("(prefers-color-scheme: dark)");
 let onToggle = () => {};
 
-const lightNow = () => root.dataset.light || "device";
+const lightNow = () => root.dataset.light || "dark";
 
 function apply(change) {
   Object.assign(root.dataset, change);

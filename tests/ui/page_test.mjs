@@ -1388,9 +1388,15 @@ groups.browser = async ({ id, machine, ok }) => {
   const free = await machine({ states: ["stopped"] }), visitor = await open(free, "desk", { device: "light" }), look = () => visitor.evaluate(() => `${document.documentElement.dataset.palette} ${document.documentElement.dataset.theme}`);
   ok("without a password there is no sign-in and no Sign out", await visitor.locator("#gate").isHidden() && await visitor.locator("#signout").isHidden());
   const first = await look();
+  await visitor.click("#look-open");
+  await visitor.click("#look-light label:has([value=device])");
+  const asDevice = await look();
+  await visitor.reload();
+  const again = await look();
   await visitor.emulateMedia({ colorScheme: "dark" });
   await visitor.waitForFunction(() => document.documentElement.dataset.theme === "dark", null, { timeout: 5000 }).catch(() => {});
-  ok("the first visit follows the device, and changes with it", first === "signal light" && await look() === "signal dark", `${first}, then ${await look()}`);
+  ok("the first visit is Signal in dark, also on a light device", first === "signal dark", first);
+  ok("Same as my device follows the device, also after a reload, and changes with it", asDevice === "signal light" && again === "signal light" && await look() === "signal dark", `${asDevice}, ${again}, then ${await look()}`);
   await visitor.click("#look-open");
   await visitor.click(".pal:has([value=chart])");
   await visitor.click("#look-light label:has([value=light])");

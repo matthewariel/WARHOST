@@ -18,7 +18,7 @@ export function look() {
     conflict: Boolean(by("dock-mine")), slips: words(by("slips")), memos: words(by("plate-memos")), shut: words(by("shut")), said: window.watched.heard.join(" "), gate: seen(by("gate")), wrong: words(by("pw-err")),
     sheet: words(by("plate-name")) + ", " + words(by("plate-meta")), zones: document.querySelectorAll("#plate-map .z-line").length, largeZones: document.querySelectorAll("#large .z-line").length,
     facts: seen(by("facts")), top: Math.round(scrollY), notice: Boolean(by("slips")?.firstElementChild) && inView(by("slips").firstElementChild), focus: focused === document.body ? "" : focused.id || focused.dataset.id || focused.getAttribute("aria-label") || focused.localName,
-    look: { palette: root.dataset.palette, light: root.dataset.light || "device", theme: root.dataset.theme },
+    look: { palette: root.dataset.palette, light: root.dataset.light || "dark", theme: root.dataset.theme },
     picked: shown.find((one) => one.getAttribute("aria-pressed") === "true")?.dataset.id || "", maps: shown.length, all: document.querySelectorAll("#wall [data-id]").length,
     sheets: shown.map((one) => { const item = one.closest("li"); return { id: one.dataset.id, size: item.querySelector(".m-top b").textContent, name: item.querySelector(".m-name").textContent, from: item.querySelector(".m-foot .series").textContent }; }),
     fields: valuesOf(() => true), shownFields: valuesOf(seen),

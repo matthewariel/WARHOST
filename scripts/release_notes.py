@@ -185,7 +185,7 @@ The servers keep their ports, so there's nothing to change on the router. You do
 
 ### How it looks
 
-- Five looks to pick from under Appearance, each with a light and a dark version. Signal is the default and has the red of PACT, Chart is the blue NATO one, and then there's Olive, Field and Graphite.
+- Five looks to pick from under Appearance, each with a light and a dark version. It starts with Signal in dark, which has the red of PACT. Chart is the blue NATO one, and then there's Olive, Field and Graphite.
 - New icon, a Hind in front of a sunset with a stack of servers in it. With the Chart look the page has an Apache instead.
 
 ### The servers themselves

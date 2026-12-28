@@ -228,7 +228,7 @@ HTML, CSS, and JavaScript modules, without a framework, a build step, or anythin
 - **Computer players.** With `counts_ai` nobody knows who is in, so the page shows no "2 of 4" and says why.
 - **Values from hand edits** that the page does not offer are shown as one more choice, and a save keeps them.
 - **Maps.** `maps/index.json` has the size of each sheet and the zones and start areas of each map. One file per battlefield has the ground. They are WARHOST's own drawings. A map without a sheet is a sketch made from its name, and says so.
-- **Looks.** Five, each light and dark, in `themes.css`.
+- **Looks.** Five, each light and dark, in `themes.css`. A first visit gets Signal in dark, whatever the device prefers.
 
 ## Networking and several servers
 
