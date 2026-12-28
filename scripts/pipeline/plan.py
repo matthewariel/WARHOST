@@ -19,7 +19,7 @@ import release_scope  # noqa: E402
 from registry import look  # noqa: E402
 from shell import git, main, must, older, output, patiently, run, summary  # noqa: E402
 
-# A push to dev that changes one of these runs the test lab, also when the image stays the same.
+# A push to dev that changes one of these runs the short tests, also when the image stays the same.
 LAB_FILES = ("tests/lab/", "tests/ui/", "scripts/lab.sh", "scripts/pipeline/", ".github/workflows/")
 MONTH = datetime.timedelta(days=30)
 UPSTREAM_DIGEST = str(pathlib.Path(next_version.ROOT, "scripts/upstream_digest.py"))
@@ -34,7 +34,8 @@ class Plan:
     lab_commit: str = ""   # whose tests judge it
     version: str = ""
     release: bool = False
-    lab_only: bool = False
+    lab_only: bool = False # only the tests changed, so they run on the image that is out
+    tests: str = "full"    # or "quick", for a push to dev. The full ones judge everything that gets to :latest, and new images of Eugen
     fresh: bool = False    # without the layers of earlier builds
 
 
@@ -73,8 +74,8 @@ def new_on_dev(head, now, before):
     if now and same_image(now.commit, head):
         names = changed(before, head)
         lab_only = names is None or any(name.startswith(LAB_FILES) for name in names)
-        return Plan("Nothing in the image changed, so :dev stays." + (" The tests changed, so they run." if lab_only else ""), lab_only=lab_only)
-    return Plan("dev has changes that :dev does not have yet.", True, "branch", head, head, dev_number(head))
+        return Plan("Nothing in the image changed, so :dev stays." + (" The tests changed, so they run." if lab_only else ""), lab_only=lab_only, tests="quick")
+    return Plan("dev has changes that :dev does not have yet.", True, "branch", head, head, dev_number(head), tests="quick")
 
 
 def new_on_main(head, now):

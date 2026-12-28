@@ -50,6 +50,7 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | `tests/pipeline_test.py`, `tests/pipeline/` | Every case of the pipeline, with stand-ins for the registry and GitHub |
 | `tests/outside_test.py`, `tests/outside/` | The weekly look, with stand-ins for Steam and Docker |
 | `tests/control_client.py` | Asks PID 1 what the page asks, for the tests and by hand |
+| `scripts/check_quick.sh` | The short check before a push to `dev`: `check_repo.sh`, the main groups of the page, and its pictures, beside each other |
 | `scripts/check_page.sh`, `tests/ui/page_test.mjs` | The page in a real browser against made-up servers, with `browsers.mjs` (Chromium, Firefox, or WebKit), `machine.mjs` (those servers) and `measure.mjs` (contrast and size) |
 | `tests/ui/controls.mjs`, `tests/ui/walker.mjs` | Every control in every state, and a clumsy visitor who clicks around at random. `promises.mjs` says what each control does, `press.mjs` finds and uses them |
 | `tests/ui/prove.py` | Breaks a copy of the page on purpose, and the page tests have to notice |
@@ -65,7 +66,7 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | `scripts/outside/` | What `outside.yml` runs once a week: `released.py` names the image, `ask.py` asks Steam, npm and GitHub (`inside.py` is the part in the image), `trial.py` runs a long test, `judge.py` decides what matters and writes the words, `issues.py` and `tell.py` keep the issues, `refresh_lists.py` and `pull_request.py` bring the lists up to date, `known.json` has what does not matter |
 | `scripts/upstream_digest.py`, `scripts/next_version.py`, `scripts/release_notes.py`, `scripts/release_scope.py` | Eugen digest, release number, release notes, whether a `main` push tags |
 | `scripts/ask_claude.sh` | Cursor's bridge to `claude -p` |
-| `.github/workflows/` | `rebuild-image.yml` (every push to `main` and `dev`, and daily: plan, build, lab, names), which calls `check-repo.yml`, `lab.yml`, `release.yml` (tag, release as `matthewariel`, `:latest`) and `pages.yml` (the demo). `check-repo.yml` runs on every pull request, `lab.yml` on work branches and on pull requests from forks. `outside.yml` looks at Steam, browsers and tools once a week. `.github/dependabot.yml` brings newer actions and test packages once a month |
+| `.github/workflows/` | `rebuild-image.yml` (every push to `main` and `dev`, and daily: plan, build, tests, names), which calls `check-repo.yml`, `quick.yml` (the short tests, for `dev`), `lab.yml` (the full suite), `release.yml` (tag, release as `matthewariel`, `:latest`) and `pages.yml` (the demo). `check-repo.yml` runs on every pull request, `lab.yml` on work branches and on pull requests from forks. `outside.yml` looks at Steam, browsers and tools once a week. `.github/dependabot.yml` brings newer actions and test packages once a month |
 | `CLAUDE.md`, `.claude/`, `.cursor/` | Agent instructions, subagents, skills, and Cursor-only rules and commands |
 
 ## The start code, `warhost/`

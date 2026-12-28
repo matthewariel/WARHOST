@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Publish the accumulated `dev` work to `main`. Run this only when the user explicitly asks to publish. Claude Code does not run this skill: it never commits, merges, or pushes. In Claude Code, say so and stop.
 
-1. Run `git status --short`. Stop if the tree is dirty or the checkout is not `dev`. Run `sh scripts/check_repo.sh` and stop on a failure.
+1. Run `git status --short`. Stop if the tree is dirty or the checkout is not `dev`. Run `sh scripts/check_repo.sh` and stop on a failure. The full suite has to be green on this commit of `dev`: `gh workflow run lab.yml --ref dev`, then `gh run watch`. Pushes to `dev` only run the short tests.
 2. Version. If the request names a version, normalize it (`1.0` is `1.00`, `1.3` is `1.30`) into `VERSION`. Otherwise leave `VERSION` unchanged.
 3. On `dev`, set `templates/warhost.xml` `<Repository>` to `ghcr.io/matthewariel/warhost:latest`. Do not commit yet.
 4. Release scope. Run `python3 scripts/release_scope.py --publish`. This compares the worktree and `origin/main` with the latest version tag. Run it only after step 3. Before that edit the dev template differs from the tagged template, and the command prints `release`.

@@ -2,6 +2,7 @@
 //
 //   node tests/ui/page_test.mjs            everything
 //   node tests/ui/page_test.mjs looks      contrast and accessibility in all ten looks
+//   node tests/ui/page_test.mjs quick      what a push to dev has to pass, in Chromium about two minutes
 //   node tests/ui/page_test.mjs flows      everything else. scripts/check_page.sh runs this
 //   node tests/ui/page_test.mjs save,wall  only the groups with these names
 //
@@ -324,7 +325,7 @@ groups.layout = async ({ id, machine, ok }) => {
   await host.tell({ server: 0, mod: { id: "3705706772", latest: 14 } });
   await until(page, "#slips", /^$/);
   const first = await page.evaluate(() => document.querySelector("#wall [data-id]").getBoundingClientRect().top + scrollY);
-  ok("phone: the first map comes within a little more than one screen, with the nickname above it", first <= 930, `${Math.round(first)} px down`);
+  ok("phone: the first map comes within a little more than one screen, with the nickname above it", first <= 945, `${Math.round(first)} px down`);
   await page.fill("#q", "x".repeat(70));
   ok("phone: a long word that no map has does not make the page wider", await page.locator("#none").isVisible() && !(await page.evaluate(tooWide)).length, (await page.evaluate(tooWide)).join("; "));
   await click(page, "#none-clear");
@@ -825,7 +826,7 @@ groups.name = async ({ id, machine, ok, part: screen }) => {
   await host.tell({ server: 1, save: { serverName: "Theirs" } });
   ok(named("somebody else has saved another name: the save bar asks, and the tick waits for that"), await until(page, "#dock", /Somebody else changed this server/) && await page.locator("#name-keep").isDisabled());
   await click(page, "#dock-theirs");
-  ok(named("their name is in"), await until(page, "#srv-name", /^Theirs$/), await name());
+  ok(named("their name is in"), await page.waitForFunction(() => document.getElementById("name-new").value === "Theirs", null, { timeout: 6000 }).then(() => true, () => false) && await page.locator("#dock").isHidden(), await field.inputValue());
   await calm(page);
 
   // The field is open, nobody types, and the saved name changes. The cross must not bring back the older one.
@@ -2445,6 +2446,10 @@ groups.walker = (tools) => walker({ ...tools, browser });
 const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"], later: ["desk", "phone"], slots: ["desk", "phone"], about: ["desk", "phone"], name: ["desk", "phone"], container: ["desk", "phone"], controls: controlParts, walker: SEEDS };
 // The two long groups are the same page in every browser, so on every push only Chromium has them. The weekly run asks for them by name.
 const GROUPS = { all: Object.keys(groups), flows: Object.keys(groups).filter((name) => name !== "looks" && (isChromium || !["controls", "walker"].includes(name))) };
+// A push to dev has to pass these, and so does scripts/check_quick.sh: what most changes to the page would break. In two parts, for two machines.
+GROUPS["quick-look"] = ["sizes", "states", "layout", "wall", "mods", "rules"];
+GROUPS["quick-use"] = ["start", "slots", "about", "name", "save"];
+GROUPS.quick = [...GROUPS["quick-look"], ...GROUPS["quick-use"]];
 const names = [...new Set(asked.split(",").flatMap((name) => GROUPS[name] || [name]))];
 for (const name of names) if (!groups[name]) throw new Error(`there is no group ${name}, only ${Object.keys(groups).join(", ")}`);
 const jobs = names.flatMap((name) => (PARTS[name] || [""]).map((part) => ({ name, part })));

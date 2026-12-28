@@ -1,5 +1,6 @@
 # The test lab (docs/TESTING.md): the real game server, offline, through everything a server owner does.
-# Called by rebuild-image.yml with the image that is about to be published. On work branches and pull requests from forks it builds
+# Called by rebuild-image.yml with the image that is about to be released, or is built on a new image of Eugen. A push to dev only runs
+# quick.yml. For the full suite on dev: gh workflow run lab.yml --ref dev On work branches and pull requests from forks it builds
 # the image itself. Nothing is published here, and no Eugen login exists here: the server gets the placeholders.
 name: Test lab
 

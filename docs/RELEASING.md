@@ -3,11 +3,15 @@
 `.github/workflows/rebuild-image.yml` does it, with the scripts in `scripts/pipeline/`. An image is built once, tested, and only then gets a name that servers follow. When anything fails, `:dev` and `:latest` stay where they are.
 
 ```text
-plan ----> build -------------------> lab, in 8 parts ------> publish (:dev, or the released code again)
-  what is    into the registry,        scripts/lab.sh           or release (tag, GitHub release, :latest) -> demo
+plan ----> build -------------------> dev: the short tests -> publish (:dev)
+  what is    into the registry,        main: the full suite -> release (tag, GitHub release, :latest) -> demo
   there to   without a name            on exactly that image
-  do         checks: scripts/check_repo.sh, beside build and lab
+  do         checks: scripts/check_repo.sh, beside build and tests
 ```
+
+- **A push to `dev`** has to pass the short tests (`quick.yml`), a few minutes. So a small change can be tried right away, and `:dev` can have a fault that the full suite would have found.
+- **Before a push to `main`** run the full suite on `dev` once for everything together: `gh workflow run lab.yml --ref dev`, or Actions, Test lab, Run workflow, branch `dev`. The push to `main` runs it again on the image that is released.
+- **A new image of Eugen and the monthly build** always go through the full suite, for `:dev` too.
 
 - `dev` gives `:dev`. `main` gives a release, when something changed that a host runs or sees in Unraid (`scripts/release_scope.py`). Push `main` only after the owner's yes.
 - Once a day the run asks whether Eugen has a new image. If so, it builds the code that is out now on it, not what waits on the branch. The number stays.
@@ -30,15 +34,15 @@ Each line but the last two is a test in `tests/pipeline_test.py`.
 
 | Case | Built and tested | Afterwards |
 | --- | --- | --- |
-| Push to `dev`, the image changes | yes | `:dev` moves |
+| Push to `dev`, the image changes | yes, with the short tests | `:dev` moves |
 | Push to `dev`, only docs | no | nothing |
-| Push to `dev`, only tests, the pipeline, or workflows | the lab runs on the `:dev` that is out | `:dev` stays |
+| Push to `dev`, only tests, the pipeline, or workflows | the short tests run on the `:dev` that is out | `:dev` stays |
 | Push to `dev` while an older one is still running | yes, one after the other | those in between are left out, the newest gets `:dev` |
 | Push to `main`, product change | yes | draft, `:1.30-20261224`, `:1.30`, git tag and public release, `:latest`, in this order. Then the demo |
 | Push to `main`, only the Unraid form, `VERSION`, or the license | yes | the same. The release needs an image with its number |
 | Push to `main`, only README, docs, tests, or workflows | no | nothing |
 | Push to `main` without words in `scripts/release_notes.py` | no, the plan stops | nothing |
-| The lab or the checks are red after a push | yes | nothing moves, there is no tag and no release. The next push to `main` gets the same number |
+| The tests or the checks are red after a push | yes | nothing moves, there is no tag and no release. The next push to `main` gets the same number |
 | Daily run, Eugen's image is the same and ours is younger than 30 days | no | nothing. An open issue is closed |
 | Daily run, new image of Eugen | yes | `:latest`, `:1.30` and a new fixed name. No new release. The same for `:dev` |
 | Daily run, new image of Eugen, red | yes, again every day | nothing moves. One issue says what broke. It is brought up to date every day and closed when it passes |

@@ -65,6 +65,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-27 The example never starts by itself: a new install shows one server to set up, and it is off.
 - 2026-12-27 The first lobby is Airport 3v3: a map of the game itself that many know; 6 players, teams of 3, and still 2 to start.
 - 2026-12-27 The page starts in dark: Signal in dark on a first visit, whatever the device prefers; light and "Same as my device" stay one click away.
+- 2026-12-28 `dev` gets the short tests, `main` the full suite: `:dev` moves a few minutes after a push; the full suite runs once before a release.
 - 2026-12-28 The server name is changed at the top: a pencil or a double click, and a check mark that saves the name alone.
 - 2026-12-28 WARHOST looks up the public address: Public WAN IP is empty and under Show more settings; Amazon and Cloudflare are asked; a new address restarts an empty server.
 - 2026-12-27 Nicknames are private: only the page shows them, never Eugen's server, the log, or the text people copy to join.
@@ -350,7 +351,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 ## 2026-12-24 — Nothing gets a name before it is tested
 
-**Decision:** `rebuild-image.yml` pushes an image by digest only, runs the release suite of the lab on it, and then moves `:dev` or `:latest`. A release is a draft until its image has the number, and `:latest` moves last. The daily run builds the released commit on Eugen's new image and keeps the number. Each image that reaches `:latest` also gets a name with the day that never moves. A red daily run keeps one issue up to date. `scripts/pipeline/plan.py` alone decides whether there is anything to do. [RELEASING.md](RELEASING.md) has all cases.
+**Decision:** `rebuild-image.yml` pushes an image by digest only, runs the tests on it, and then moves `:dev` or `:latest`. Which tests: see "`dev` gets the short tests, `main` the full suite", 2026-12-28. A release is a draft until its image has the number, and `:latest` moves last. The daily run builds the released commit on Eugen's new image and keeps the number. Each image that reaches `:latest` also gets a name with the day that never moves. A red daily run keeps one issue up to date. `scripts/pipeline/plan.py` alone decides whether there is anything to do. [RELEASING.md](RELEASING.md) has all cases.
 
 **Reason:** Every push and every new image of Eugen used to reach all servers without the game server having been started once. The commit and build time in the labels decide what is newer, so that an old job started again takes nothing back. GitHub would by default cancel waiting runs, a release among them, so the workflow uses `queue: max`.
 
@@ -431,6 +432,12 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** A first visit shows Signal in dark, whatever the device prefers. Light and "Same as my device" are under Appearance, and a choice is remembered in that browser.
 
 **Reason:** The maintainer wants dark as the default, because that is what most players choose. Before, the page followed the device.
+
+## 2026-12-28 — `dev` gets the short tests, `main` the full suite
+
+**Decision:** A push to `dev` runs the repository check, the main groups of the page in Chromium, its pictures, and the lab's suite `quick` on the new image. Then `:dev` moves. The full suite, the planted faults, and a review come before a push to `main`, once for everything together, or when somebody asks. The way to `:latest` is unchanged, and new images of Eugen always go through the full suite.
+
+**Reason:** Three small changes to the page took 40 minutes on 2026-12-28, 30 of them waiting for tests. Then `:dev` waited for another 15. The owner tries `:dev` himself, and its faults reach nobody else.
 
 ## 2026-12-28 — The server name is changed at the top
 

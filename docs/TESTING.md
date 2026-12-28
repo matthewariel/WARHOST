@@ -2,6 +2,7 @@
 
 | Command | What it uses | Time |
 | --- | --- | --- |
+| `sh scripts/check_quick.sh` | the first of these, and the main paths and the pictures of the second, beside each other | 2 minutes |
 | `sh scripts/check_repo.sh` | the files, PID 1, the page's backend, the pipeline, and the weekly look against fakes. No Docker, no browser | 1.5 minutes, about 3 on a busy machine |
 | `sh scripts/check_page.sh` | the page in a real browser against made-up servers, and what it looks like. No Docker, except for WebKit on some machines | 6 minutes, with `all` about 7 more |
 | `node tests/demo_page_test.mjs` | the demo for GitHub Pages, in a real browser | 3 minutes |
@@ -9,7 +10,9 @@
 
 While working on the start code, run `python3 tests/engine_test.py`, `python3 tests/lobby_test.py`, `python3 tests/places_test.py` and `python3 tests/supervisor_test.py`. Each takes a second or two. `python3 tests/side_by_side.py 6 tests/start_code_test.py` runs PID 1 as a real process and takes about half a minute.
 
-GitHub runs all four before an image from a push gets its name, and all but the first before a new image of Eugen does, see [RELEASING.md](RELEASING.md). `.github/workflows/lab.yml` holds the last three and also runs on work branches and on pull requests from forks.
+**Before a push to `dev`** run `check_quick.sh`, look at what has changed, and push. For a change that only touches some groups of the page, name them: `sh scripts/check_quick.sh mods,later`. GitHub then runs the short tests (`.github/workflows/quick.yml`): the same, and the suite `quick` of the lab.
+
+**The full suite** comes before a push to `main`, once for everything together, and whenever somebody asks for it. So do the planted faults and a review. On `dev`: `gh workflow run lab.yml --ref dev`. `.github/workflows/lab.yml` holds the last three of the table. It also runs before every release, for a new image of Eugen, on work branches, and on pull requests from forks. See [RELEASING.md](RELEASING.md).
 
 ## Run the lab
 
@@ -83,7 +86,7 @@ PAGE_BROWSER=firefox PAGE_VERSION=1.41.0 sh scripts/check_page.sh   # an old one
 
 - WebKit is the engine of Safari and of every browser on an iPhone. Here it pretends to be an iPhone 13 and an iPad. Playwright's WebKit runs on Debian, Ubuntu, and macOS. On any other Linux the script runs it in Playwright's own container with 4 CPUs and the host's network, and removes the container afterwards.
 - `PAGE_NEWEST=1` takes the newest Playwright and its browsers, `PAGE_VERSION` any other from 1.41 on, whose browser always runs in the container. Both go into `build/`. The pinned version stays as it is.
-- GitHub runs all three on every push. Only Chromium has the ten looks, the pictures, and the two long groups `controls` and `walker` there. The weekly look runs these two in the newest version of all three browsers: `flows,controls,walker`.
+- The full suite on GitHub has all three. Only Chromium has the ten looks, the pictures, and the two long groups `controls` and `walker` there. The weekly look runs these two in the newest version of all three browsers: `flows,controls,walker`.
 - Only Chromium can swipe, measure the CPU time of scrolling, and pretend to have a camera in its screen, so these three are not checked in the others. WebKit asks for the two lists of maps a second time whatever `index.html` says, so there the test lets it. `tests/ui/browsers.mjs` holds what else differs.
 - The tests open the page at this machine's own address and not at `127.0.0.1`. Over plain http in a home network a browser keeps some functions from a page, such as the clipboard, and on `127.0.0.1` it does not.
 - What no test shows: a real iPhone. Its zoom into small fields, its links on numbers, and its way to mark text are checked by the rules they follow, not by seeing them.

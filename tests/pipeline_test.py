@@ -227,6 +227,7 @@ class Cases(unittest.TestCase):
         commit = self.world.push("dev", "warhost/engine.py")
         done = Run(self.world, "dev")
         self.assertOut("dev", done)
+        self.assertEqual(done.plan["tests"], "quick")
         self.assertStays("latest")
         labels = self.world.look("dev")[1]
         self.assertEqual((labels["org.opencontainers.image.version"], labels["org.opencontainers.image.revision"]), ("1.23-dev", commit))
@@ -247,7 +248,7 @@ class Cases(unittest.TestCase):
         before = self.world.git("rev-parse", "dev")
         self.world.push("dev", "tests/lab/check.py")
         done = Run(self.world, "dev", before=before)
-        self.assertEqual((done.plan["build"], done.plan["lab_only"]), ("false", "true"))
+        self.assertEqual((done.plan["build"], done.plan["lab_only"], done.plan["tests"]), ("false", "true", "quick"))
         self.assertStays("dev")
 
     def test_red_lab_on_dev(self):
@@ -593,6 +594,15 @@ class Files(unittest.TestCase):
 
     def test_only_the_pipeline_can_write_images(self):
         self.assertEqual(sorted(name for name, text in self.workflows.items() if "packages: write" in text), ["rebuild-image.yml", "release.yml"])
+
+    def test_only_dev_gets_an_image_after_the_short_tests(self):
+        def condition(job):
+            return re.search(rf"(?m)^  {job}:\n(?:    .*\n)*?    if: (?:>-\n)?((?:.*\n)+?)    (?=[a-z])", self.workflows["rebuild-image.yml"])[1]
+        self.assertIn("needs.plan.outputs.tests == 'full'", condition("lab"))
+        self.assertIn("needs.plan.outputs.tests == 'quick'", condition("quick"))
+        self.assertIn("needs.lab.result == 'success'", condition("release"))
+        self.assertNotIn("quick", condition("release"))
+        self.assertIn("(needs.quick.result == 'success' && needs.plan.outputs.channel == 'dev')", condition("publish"))
 
     def test_a_monthly_build_repairs_what_is_in_eugens_image(self):
         self.assertRegex((ROOT / "Dockerfile").read_text(), r"apt-get update \\\n && \S* ?apt-get upgrade -y")

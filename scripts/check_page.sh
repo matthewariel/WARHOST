@@ -3,6 +3,7 @@
 #
 #   sh scripts/check_page.sh              everything but the ten looks, and in Chromium the comparison with the approved pictures
 #   sh scripts/check_page.sh all          the ten looks too
+#   sh scripts/check_page.sh quick        what a push to dev has to pass. scripts/check_quick.sh runs it with the rest of the short check
 #   sh scripts/check_page.sh save,rules   some groups, see tests/ui/page_test.mjs
 #   sh scripts/check_page.sh pictures     only the pictures, see tests/ui/pictures.mjs. Always in the pinned Chromium
 #   sh scripts/check_page.sh pictures --approve    the page is meant to look as it does now

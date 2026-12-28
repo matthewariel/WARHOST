@@ -398,6 +398,7 @@ sh -n moved/moved.sh
 sh -n scripts/lab.sh
 sh -n scripts/pipeline/build.sh
 sh -n scripts/check_page.sh
+sh -n scripts/check_quick.sh
 for script in tests/lab/fakes/wget tests/lab/fakes/DepotDownloader tests/lab/fakes/entrypoint2.sh; do
   sh -n "$script"
 done

@@ -1,8 +1,8 @@
 # From a push, a new image of Eugen, or fresh Debian packages once a month, to :dev and :latest. docs/RELEASING.md explains it with a table of all cases.
 #
-#   plan -> build (into the registry, without a name) -> the test lab on exactly that image -> the names move
+#   plan -> build (into the registry, without a name) -> the tests on exactly that image -> the names move
 #
-# A push to dev gives :dev. A push to main gives a release, when something changed that a host runs or sees in Unraid.
+# A push to dev gives :dev after the short tests (quick.yml). Everything else needs the full suite (lab.yml). A push to main gives a release, when something changed that a host runs or sees in Unraid.
 # When a step fails, :dev and :latest stay where they are.
 name: Rebuild WARHOST image
 
@@ -51,6 +51,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       release: ${{ steps.plan.outputs.release }}
       lab_only: ${{ steps.plan.outputs.lab_only }}
+      tests: ${{ steps.plan.outputs.tests }}
       upstream: ${{ steps.plan.outputs.upstream }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -111,8 +112,10 @@ jobs:
           docker buildx create --name warhost --driver docker-container --use
           sh scripts/pipeline/build.sh product
 
+  # Before a release, and for every new image of Eugen.
   lab:
     needs: [plan, build]
+    if: needs.plan.outputs.tests == 'full'
     permissions:
       contents: read
     uses: ./.github/workflows/lab.yml
@@ -120,21 +123,33 @@ jobs:
       image: ${{ needs.build.outputs.tested }}
       commit: ${{ needs.plan.outputs.lab_commit }}
 
+  # For a push to dev, so that a small change can be tried a few minutes later.
+  quick:
+    needs: [plan, build]
+    if: needs.plan.outputs.tests == 'quick'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/quick.yml
+    with:
+      image: ${{ needs.build.outputs.tested }}
+      commit: ${{ needs.plan.outputs.lab_commit }}
+
   # The tests changed and the image did not, so the new tests run on the image that is out.
-  lab-only:
+  quick-only:
     needs: plan
     if: needs.plan.outputs.lab_only == 'true'
     permissions:
       contents: read
-    uses: ./.github/workflows/lab.yml
+    uses: ./.github/workflows/quick.yml
     with:
       image: ${{ needs.plan.outputs.image }}:dev
 
   # :dev, or :latest with the same number on a new image of Eugen or fresh packages.
   publish:
-    needs: [plan, checks, build, lab]
+    needs: [plan, checks, build, lab, quick]
     if: >-
-      !cancelled() && needs.lab.result == 'success' && needs.plan.outputs.release != 'true'
+      !cancelled() && needs.plan.outputs.release != 'true'
+      && (needs.lab.result == 'success' || (needs.quick.result == 'success' && needs.plan.outputs.channel == 'dev'))
       && (needs.checks.result == 'success' || needs.checks.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -1,0 +1,88 @@
+# The short tests, which a push to dev has to pass before :dev moves: the main paths of the page in Chromium, what it looks like, and
+# the main paths of the real game server. It takes a few minutes. The full suite is lab.yml. It runs before every release, for every new
+# image of Eugen, and whenever somebody starts it: gh workflow run lab.yml --ref dev
+name: Short tests
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: The image to test, as name@digest or name:tag
+        type: string
+        required: true
+      commit:
+        description: The commit whose tests are used. Empty is the commit of this run
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    name: page, ${{ matrix.groups }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false  # everything that broke at once, not one thing after the other
+      matrix:
+        groups: [quick-look, quick-use, pictures]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
+      - name: Drive the page against made-up servers
+        env:
+          WHAT: ${{ matrix.groups }}
+        run: sh scripts/check_page.sh "$WHAT"
+      # Each has the approved picture, the new one, and what differs.
+      - name: Keep the pictures that differ
+        if: failure() && matrix.groups == 'pictures'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pictures
+          path: build/pictures/
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
+
+  lab:
+    name: lab ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
+      - name: Install the pinned browser
+        env:
+          PART: ${{ matrix.part }}/4
+        run: |
+          if [ "$(python3 tests/lab/run.py --suite quick --part "$PART" --needs-browser)" = yes ]; then
+            npm ci --prefix tests/ui --ignore-scripts --no-audit --no-fund
+            cd tests/ui
+            npx --no-install playwright install --with-deps --only-shell chromium
+          fi
+      - name: Run the quick suite
+        env:
+          IMAGE: ${{ inputs.image }}
+          PART: ${{ matrix.part }}/4
+        run: sh scripts/lab.sh --image "$IMAGE" --suite quick --part "$PART"
+      - name: Show the report
+        if: always()
+        run: cat build/lab/*/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Keep the report, logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: lab-quick-${{ matrix.part }}
+          path: build/lab/
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
