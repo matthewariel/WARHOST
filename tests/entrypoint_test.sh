@@ -208,7 +208,7 @@ cmp -s "${settings}/variables.ini" "${ROOT}/samples/variables.ini.example" || fa
 cmp -s "${settings}/params_for_ai.json" "${ROOT}/samples/params_for_ai.json.example" || fail "params_for_ai.json drifted from the sample"
 grep -qx 'reached-upstream' "${WORKDIR}/stdout.txt" || fail "upstream entrypoint did not run from the settings directory"
 grep -qx "args:--from-unraid -statusfile=${server}/settings/.warhost-status" "${WORKDIR}/stdout.txt" || fail "arguments were not passed through with -statusfile"
-grep -qx 'Wrote WARNO settings for WARHOST - Default Server Name on port 10400. Map _2x2_Hesse_2vs2_CONQ. Key last 4 alue.' "${WORKDIR}/stdout.txt" || fail "default log named a mod list or the wrong server name"
+grep -qx 'Wrote WARNO settings for WARHOST - Default Server Name on port 10400. Map _3x3_Airport_3vs3_CONQ. Key last 4 alue.' "${WORKDIR}/stdout.txt" || fail "default log named a mod list or the wrong server name"
 grep -q 'Key last 4 alue' "${WORKDIR}/stdout.txt" || fail "default log did not name the key last 4"
 if grep -qE '^(ModList|ModTagList) =' "${settings}/variables.ini"; then
   fail "default run wrote a workshop mod line"
@@ -1338,7 +1338,7 @@ expect_ok "lobby page off rewrites variables.ini" \
   EXPOSEDIP=203.0.113.10 \
   EXPOSEDPORT=21400 \
   MAP=_2x2_Hesse_2vs2_CONQ
-grep -qx 'Map = _2x2_Hesse_2vs2_CONQ' "${server}/settings/variables.ini" || fail "lobby page off did not write the map"
+grep -qx 'Map = _3x3_Airport_3vs3_CONQ' "${server}/settings/variables.ini" || fail "with the page off, the map is not the first lobby's"
 grep -qx 'WebUI is off. Nothing is listening on port 22400.' "${WORKDIR}/stdout.txt" || fail "lobby page off did not name the closed port"
 
 make_server
@@ -1474,8 +1474,8 @@ restart_pid=$!
 wait_for_text "args:-statusfile=${server}/settings/.warhost-status" "${WORKDIR}/status-out.txt" || fail "status file path was not passed"
 status_now=$(date +%s)
 write_status_snapshot "${server}/settings/.warhost-status" "$status_now" 0 1
-wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 4' "${WORKDIR}/status-out.txt" || fail "lobby status was not reported"
-wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 4' "${server}/settings/.warhost-status.log" || fail "lobby status was not saved"
+wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 6' "${WORKDIR}/status-out.txt" || fail "lobby status was not reported"
+wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 6' "${server}/settings/.warhost-status.log" || fail "lobby status was not saved"
 if grep -F -q 'host-key-value' "${WORKDIR}/status-out.txt" "${WORKDIR}/status-err.txt" "${server}/settings/.warhost-status.log"; then
   fail "dedicated key appeared in the status log"
 fi
@@ -1483,10 +1483,10 @@ if grep -F -q 'Secret=' "${WORKDIR}/status-out.txt" "${server}/settings/.warhost
   fail "an unrecognized status line was printed"
 fi
 write_status_snapshot "${server}/settings/.warhost-status" "$status_now" 0 2
-wait_for_text 'status: lobby, 2 players, including AI, minimum 2 reached, maximum 4, warmup setting 60s' "${WORKDIR}/status-out.txt" || fail "minimum reached was not reported"
-wait_for_text 'status: lobby, 2 players, including AI, minimum 2 reached, maximum 4, warmup setting 60s' "${server}/settings/.warhost-status.log" || fail "minimum reached was not saved"
+wait_for_text 'status: lobby, 2 players, including AI, minimum 2 reached, maximum 6, warmup setting 60s' "${WORKDIR}/status-out.txt" || fail "minimum reached was not reported"
+wait_for_text 'status: lobby, 2 players, including AI, minimum 2 reached, maximum 6, warmup setting 60s' "${server}/settings/.warhost-status.log" || fail "minimum reached was not saved"
 write_status_snapshot "${server}/settings/.warhost-status" "$status_now" 3 4
-wait_for_text 'status: GameState 3, 4 players, including AI, maximum 4' "${WORKDIR}/status-out.txt" || fail "match status was not reported"
+wait_for_text 'status: GameState 3, 4 players, including AI, maximum 6' "${WORKDIR}/status-out.txt" || fail "match status was not reported"
 write_status_snapshot "${server}/settings/.warhost-status" 1 0 1
 wait_for_text 'warning: dedicated server status is stale' "${WORKDIR}/status-out.txt" || fail "stale status was not reported"
 sleep 3
@@ -1499,7 +1499,7 @@ fresh_after_stale=0
 while [ "$i" -lt 80 ]; do
   if awk '
     /warning: dedicated server status is stale/ { seen = 1 }
-    seen && /status: lobby, 1 player, including AI, minimum 2, maximum 4/ { found = 1 }
+    seen && /status: lobby, 1 player, including AI, minimum 2, maximum 6/ { found = 1 }
     END { exit !found }
   ' "${server}/settings/.warhost-status.log"; then
     fresh_after_stale=1
@@ -1511,8 +1511,8 @@ done
 [ "$fresh_after_stale" -eq 1 ] || fail "a fresh lobby line did not follow the stale warning"
 dd if=/dev/zero bs=1048576 count=1 of="${server}/settings/.warhost-status.log" status=none
 write_status_snapshot "${server}/settings/.warhost-status" "$status_now" 0 3
-wait_for_text 'status: lobby, 3 players, including AI, minimum 2 reached, maximum 4, warmup setting 60s' "${WORKDIR}/status-out.txt" || fail "status after rotation was not reported"
-wait_for_text 'status: lobby, 3 players, including AI, minimum 2 reached, maximum 4, warmup setting 60s' "${server}/settings/.warhost-status.log" || fail "new status history missed the line after rotation"
+wait_for_text 'status: lobby, 3 players, including AI, minimum 2 reached, maximum 6, warmup setting 60s' "${WORKDIR}/status-out.txt" || fail "status after rotation was not reported"
+wait_for_text 'status: lobby, 3 players, including AI, minimum 2 reached, maximum 6, warmup setting 60s' "${server}/settings/.warhost-status.log" || fail "new status history missed the line after rotation"
 [ -f "${server}/settings/.warhost-status.log.1" ] || fail "status history was not rotated"
 rotated_size=$(stat -c '%s' "${server}/settings/.warhost-status.log.1")
 [ "$rotated_size" -ge 1048576 ] || fail "rotated status history was ${rotated_size} bytes"
@@ -1521,7 +1521,7 @@ printf 'untouched-history\n' > "$history_target"
 rm -f "${server}/settings/.warhost-status.log"
 ln -s "$history_target" "${server}/settings/.warhost-status.log"
 write_status_snapshot "${server}/settings/.warhost-status" "$status_now" 0 4
-wait_for_text 'status: lobby, 4 players, including AI, minimum 2 reached, maximum 4, warmup setting 60s' "${WORKDIR}/status-out.txt" || fail "status was not printed when the history path is a symlink"
+wait_for_text 'status: lobby, 4 players, including AI, minimum 2 reached, maximum 6, warmup setting 60s' "${WORKDIR}/status-out.txt" || fail "status was not printed when the history path is a symlink"
 grep -F -q 'untouched-history' "$history_target" || fail "status history symlink target was replaced"
 if grep -F -q 'including AI' "$history_target"; then
   fail "status history symlink was followed"
@@ -1586,7 +1586,7 @@ if [ -f "${server}/settings/.warhost-status" ]; then
 fi
 status_now=$(date +%s)
 write_status_snapshot "${server}/settings/.warhost-status" "$status_now" 0 1
-wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 4' "${WORKDIR}/leftover-out.txt" || fail "status after clearing a leftover file was not reported"
+wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 6' "${WORKDIR}/leftover-out.txt" || fail "status after clearing a leftover file was not reported"
 rm -f "$status_hold"
 kill -TERM "$restart_pid" 2>/dev/null || true
 i=0
@@ -1667,7 +1667,7 @@ if grep -F -q -- "${server}/settings/.warhost-status" "${WORKDIR}/custom-out.txt
 fi
 status_now=$(date +%s)
 write_status_snapshot "$custom_status" "$status_now" 0 1
-wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 4' "${WORKDIR}/custom-out.txt" || fail "a caller status file was not read"
+wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 6' "${WORKDIR}/custom-out.txt" || fail "a caller status file was not read"
 if grep -F -q 'host-key-value' "${WORKDIR}/custom-out.txt" "${WORKDIR}/custom-err.txt" "${server}/settings/.warhost-status.log"; then
   fail "dedicated key appeared while reading a caller status file"
 fi
@@ -1723,7 +1723,7 @@ restart_pid=$!
 wait_for_text "args:-statusfile=${server}/settings/.warhost-status" "${WORKDIR}/fork-out.txt" || fail "forking setsid did not pass the status file"
 status_now=$(date +%s)
 write_status_snapshot "${server}/settings/.warhost-status" "$status_now" 0 1
-wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 4' "${WORKDIR}/fork-out.txt" || fail "forking setsid dropped lobby status"
+wait_for_text 'status: lobby, 1 player, including AI, minimum 2, maximum 6' "${WORKDIR}/fork-out.txt" || fail "forking setsid dropped lobby status"
 if grep -F -q 'host-key-value' "${WORKDIR}/fork-out.txt" "${WORKDIR}/fork-err.txt"; then
   fail "dedicated key appeared when setsid forks"
 fi

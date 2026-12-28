@@ -1,10 +1,10 @@
 ServerName = WARHOST - Default Server Name
-NbMaxPlayer = 4
+NbMaxPlayer = 6
 NbMinPlayer = 2
-MaxTeamSize = 2
+MaxTeamSize = 3
 GameType = 0
 CombatRule = 2
-Map = _2x2_Hesse_2vs2_CONQ
+Map = _3x3_Airport_3vs3_CONQ
 MapRotationType = 0
 InitMoney = 750
 TimeLimit = 1200

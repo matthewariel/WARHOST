@@ -37,7 +37,7 @@ On the **Docker** tab, turn on **Autostart** for the container if it should star
 
 ## 4. Set up your first server
 
-On the **Docker** tab, click the container and choose **WebUI**. The first of the five places has an example, a 2v2 on Hesse. It is off, and nobody can see it.
+On the **Docker** tab, click the container and choose **WebUI**. The first of the five places has an example, a 3v3 on Airport. It is off, and nobody can see it.
 
 1. Choose **Name it** and give the server a name. This is what your friends look for.
 2. Pick a map on the **Maps** tab. If it belongs to a map pack, the pack is switched on with it.

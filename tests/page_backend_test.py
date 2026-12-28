@@ -606,7 +606,7 @@ class TheEngine(Case):
             self.refused(call(self.first, self.at(3, command), body), 422, "not_set_up")
         self.refused(call(self.first, self.at(1, "create"), {}), 422, "not_set_up")
         made = call(self.first, self.at(3, "create"), {}).data
-        self.assertEqual((made["state"], made["example"], made["auto_start"], made["saved"]["map"]), ("stopped", True, False, "_2x2_Hesse_2vs2_CONQ"))
+        self.assertEqual((made["state"], made["example"], made["auto_start"], made["saved"]["map"]), ("stopped", True, False, "_3x3_Airport_3vs3_CONQ"))
         self.assertEqual(self.states(), ["lobby", "closed", "empty", "stopped", "empty"])
         saved = call(self.first, self.at(3, "save"), {"lobby": {"serverName": "Mine"}, "revision": made["revision"]}).data
         self.assertEqual((saved["example"], saved["saved"]["serverName"]), (False, "Mine"))

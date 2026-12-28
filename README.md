@@ -16,7 +16,7 @@ If you have hosted game servers before, the field descriptions on the Unraid for
 
 In the Unraid **Apps** tab, search for **WARHOST**, choose **Install**, fill in the [form](#form-fields), and **Apply**. Then click the container on the **Docker** tab and choose **WebUI**.
 
-Nothing runs yet. The first server on the page is an example, a 2v2 on Hesse without mods, and it is off. Give it a name, pick a map, and press **Save and start**. Then turn on **Auto start** if it should come back by itself after an update or a reboot.
+Nothing runs yet. The first server on the page is an example, a 3v3 on Airport without mods, and it is off. Give it a name, pick a map, and press **Save and start**. Then turn on **Auto start** if it should come back by itself after an update or a reboot.
 
 You have WARHOST already? [Upgrading](docs/INSTALL-UNRAID.md#upgrading-from-an-older-version) says how your servers get into one container.
 

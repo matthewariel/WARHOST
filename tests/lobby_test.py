@@ -17,6 +17,8 @@ from warhost.log import Refused  # noqa: E402
 
 CATALOG = catalog.load(str(REPO / "webui/scenarios.json"))
 HESSE, RAMSTEIN_MAP, RAMSTEIN = "_2x2_Hesse_2vs2_CONQ", "_2x2_Ramstein_Conquest", "3705706772"
+# The first lobby of a new install, made a 2v2. Most tests count on its four players.
+TWO_ON_TWO = lobby.SEED.replace("NbMaxPlayer = 6\n", "NbMaxPlayer = 4\n").replace("MaxTeamSize = 3\n", "MaxTeamSize = 2\n").replace(lobby.DEFAULT_MAP, HESSE)
 SAMPLE = json.dumps({"0": [{"deckContent": "SAMPLE0", "iaLevel": 1}], "1": [{"deckContent": "SAMPLE1", "iaLevel": 2}]})
 EMPTY_DECKS = '{"0": [], "1": []}'
 DECK = {"name": "Mine", "deckContent": "CODE", "iaLevel": 3}
@@ -37,7 +39,7 @@ InitMoney = 750
 """
 
 
-def save(changes, text=lobby.SEED, decks=EMPTY_DECKS, **options):
+def save(changes, text=TWO_ON_TWO, decks=EMPTY_DECKS, **options):
     return lobby.save(changes, text, decks, CATALOG, options.pop("sample", SAMPLE), **options)
 
 
@@ -72,12 +74,20 @@ class Reading(unittest.TestCase):
             json.dumps(lobby.read(text, text))
             lobby.kept_unseen(text, text)
 
+    def test_the_first_lobby_fits_its_map(self):
+        """The map can change, and then its places have to change with it. No pack may be needed for it."""
+        first = lobby.read(lobby.SEED, None)
+        entry = next(entry for group in json.loads((REPO / "webui/scenarios.json").read_text())["groups"] if not group["modList"]
+                     for entry in group["scenarios"] if entry["id"] == lobby.DEFAULT_MAP)
+        self.assertEqual((first["map"], first["players"], first["team"], first["combatRule"], first["mods"]),
+                         (lobby.DEFAULT_MAP, entry["players"], entry["team"], entry["rule"], []))
+
     def test_what_is_kept_but_not_shown_is_said(self):
-        self.assertEqual(lobby.kept_unseen(lobby.SEED, EMPTY_DECKS), "")
+        self.assertEqual(lobby.kept_unseen(TWO_ON_TWO, EMPTY_DECKS), "")
         note = lobby.kept_unseen(BY_HAND + "word\nMapRotationType = 1\nInitMoney = 5\n", '{"0": [{"iaLevel": 9}]}')
         for words in ("line 14 cannot be read", "InitMoney is there more than once", "AutoFillAI", "maps.txt", "has decks this page keeps"):
             self.assertIn(words, note)
-        self.assertIn("cannot be read", lobby.kept_unseen(lobby.SEED, '{"0": [,]}'))
+        self.assertIn("cannot be read", lobby.kept_unseen(TWO_ON_TWO, '{"0": [,]}'))
 
 
 class Saving(unittest.TestCase):
@@ -87,7 +97,7 @@ class Saving(unittest.TestCase):
         self.assertIn(words, str(caught.exception))
 
     def test_a_save_without_a_change_changes_nothing(self):
-        for text in (lobby.SEED, BY_HAND, BY_HAND.replace("\n", "\r\n"), "ServerName = \"NATO; PACT\"\n"):
+        for text in (TWO_ON_TWO, BY_HAND, BY_HAND.replace("\n", "\r\n"), "ServerName = \"NATO; PACT\"\n"):
             self.assertEqual(save(lobby.read(text, EMPTY_DECKS), text)[:2], (text, None))
 
     def test_only_the_changed_value_is_touched(self):
@@ -115,7 +125,7 @@ class Saving(unittest.TestCase):
         for name in ('"Best" Server', 'The "Best" [EU]', 'A "b"; c', "   ", "", None, 5, "x" * 65, *(f"a{char}b" for char in "  \u0085\x0b\x0c\x1c\x00\n\r\ud800")):
             self.refused("name", {"serverName": name})
         # v1.21 saved a name that starts with a quote, and the game server runs with it.
-        text = lobby.SEED.replace(lobby.DEFAULT_NAME, '"Best" Server')
+        text = TWO_ON_TWO.replace(lobby.DEFAULT_NAME, '"Best" Server')
         self.assertIn('ServerName = "Best" Server\n', save({**lobby.read(text, EMPTY_DECKS), "initMoney": 1500}, text)[0])
 
     def test_values(self):
@@ -127,7 +137,7 @@ class Saving(unittest.TestCase):
             with self.subTest(changes):
                 self.refused(words, changes)
         self.assertEqual(value(save({"gameType": 3})[0], "GameType"), "3")
-        odd = lobby.SEED.replace("InitMoney = 750", "InitMoney = 751")
+        odd = TWO_ON_TWO.replace("InitMoney = 750", "InitMoney = 751")
         self.assertEqual(value(save({"serverName": "x"}, odd)[0], "InitMoney"), "751", "a value from the file stays saveable")
 
     def test_the_minimum_is_never_more_than_the_lobby_holds(self):
@@ -188,10 +198,10 @@ class Saving(unittest.TestCase):
     def test_whatever_comes_in_is_an_answer_or_a_sentence(self):
         pick = random.Random(130)
         odd = (None, 0, -1, 1.5, True, "", "x", "2", "\n", [], [1], {}, {"0": 1}, {"0": [{}], "1": []}, [["1"]], "9" * 5000, 10 ** 400, "\ud800")
-        fields = [*lobby.read(lobby.SEED, None), "unknown"]
+        fields = [*lobby.read(TWO_ON_TWO, None), "unknown"]
         for _ in range(3000):
             changes = {pick.choice(fields): pick.choice(odd) for _ in range(pick.randint(1, 3))}
-            text = pick.choice((lobby.SEED, BY_HAND, "", "nonsense\n", "a\n=\n[x]\n"))
+            text = pick.choice((TWO_ON_TWO, BY_HAND, "", "nonsense\n", "a\n=\n[x]\n"))
             try:
                 new, decks, _ = save(changes, text, pick.choice((EMPTY_DECKS, "", "[]", '{"0": 5}', SAMPLE)))
             except Refused as problem:
@@ -227,7 +237,7 @@ class PlayersAgainstAI(unittest.TestCase):
             save({"setup": "pve", "decks": {"1": [DECK]}}, sample="")
 
     def test_twenty_places_give_nineteen_computer_players(self):
-        self.assertEqual(lobby.read(lobby.SEED.replace("NbMaxPlayer = 4", "NbMaxPlayer = 20"), None)["ai"], 19)
+        self.assertEqual(lobby.read(TWO_ON_TWO.replace("NbMaxPlayer = 4", "NbMaxPlayer = 20"), None)["ai"], 19)
 
     def test_there_and_back_loses_nothing(self):
         text, decks, remembered = save({"players": 4, "team": 2, "minPlayers": 4})
@@ -243,16 +253,16 @@ class PlayersAgainstAI(unittest.TestCase):
         odd = {"deckContent": "ODD", "iaLevel": 9}
         extra = {**DECK, "mine": True}
         there = json.dumps({"0": [odd, extra], "1": [], "note": "mine"})
-        self.assertEqual(lobby.read(lobby.SEED, there)["decks"]["0"], [DECK])
+        self.assertEqual(lobby.read(TWO_ON_TWO, there)["decks"]["0"], [DECK])
         new = json.loads(save({"decks": {"0": [{**DECK, "name": "New"}, DECK], "1": []}}, decks=there)[1])
         self.assertEqual(new, {"0": [odd, {**DECK, "name": "New"}, extra], "1": [], "note": "mine"}, "what the page does not show keeps its place")
 
     def test_more_decks_than_the_page_shows(self):
         many = json.dumps({"0": [{**DECK, "name": f"Deck {number}"} for number in range(60)], "1": []})
-        self.assertEqual(len(lobby.read(lobby.SEED, many)["decks"]["0"]), 50)
-        self.assertIn("decks this page keeps but does not show", lobby.kept_unseen(lobby.SEED, many))
+        self.assertEqual(len(lobby.read(TWO_ON_TWO, many)["decks"]["0"]), 50)
+        self.assertIn("decks this page keeps but does not show", lobby.kept_unseen(TWO_ON_TWO, many))
         self.assertIsNone(save({"serverName": "x"}, decks=many)[1])
-        first = lobby.read(lobby.SEED, many)["decks"]
+        first = lobby.read(TWO_ON_TWO, many)["decks"]
         new = json.loads(save({"decks": {**first, "0": first["0"][1:]}}, decks=many)[1])
         self.assertEqual([deck["name"] for deck in new["0"]][-10:], [f"Deck {number}" for number in range(50, 60)])
         self.assertEqual(len(new["0"]), 59)
@@ -262,7 +272,7 @@ class PlayersAgainstAI(unittest.TestCase):
         for odd in ({"deckContent": "ODD", "iaLevel": 0}, {"name": "x" * 90, "deckContent": "ODD", "iaLevel": 1}, {"name": 5, "deckContent": "ODD", "iaLevel": 1},
                     {"deckContent": " ODD ", "iaLevel": 1}):
             for sides in ({"0": [odd], "1": [DECK]}, {"0": [odd], "1": [odd]}):
-                text, decks = lobby.SEED + "CoopVsAI = 1\n", json.dumps(sides)
+                text, decks = TWO_ON_TWO + "CoopVsAI = 1\n", json.dumps(sides)
                 self.assertEqual((lobby.read(text, decks)["humanSide"], lobby.read(text, decks)["ai"]), (2, 4))
                 new = save({"serverName": "New"}, text, decks)
                 self.assertEqual(new[:2], (text.replace(lobby.DEFAULT_NAME, "New"), None))
@@ -270,15 +280,15 @@ class PlayersAgainstAI(unittest.TestCase):
     def test_a_save_of_something_else_leaves_the_ai_alone(self):
         for number, decks in (("1", "// mine\n" + json.dumps({"0": [DECK], "1": [DECK]})), ("3", json.dumps({"0": [DECK], "1": [DECK]})), ("2", EMPTY_DECKS)):
             with self.subTest(number):
-                text = lobby.SEED.replace("DeltaMaxTeamSize = 0", "DeltaMaxTeamSize = 7") + f"CoopVsAI = {number}\n"
+                text = TWO_ON_TWO.replace("DeltaMaxTeamSize = 0", "DeltaMaxTeamSize = 7") + f"CoopVsAI = {number}\n"
                 self.assertEqual(save({"serverName": "New"}, text, decks)[:2], (text.replace(lobby.DEFAULT_NAME, "New"), None))
-        text = lobby.SEED + "CoopVsAI = 3\n"
+        text = TWO_ON_TWO + "CoopVsAI = 3\n"
         self.assertIn("CoopVsAI is 3, which this page cannot show. It stays until you change the setup.", lobby.kept_unseen(text, EMPTY_DECKS))
         self.assertEqual(value(save({"setup": "pve", "humanSide": 1, "decks": {"1": [DECK]}}, text)[0], "CoopVsAI"), "2")
-        self.assertEqual(value(save({"players": 6}, lobby.SEED + "CoopVsAI = 2\n", json.dumps({"0": [DECK], "1": [DECK]}))[0], "DeltaMaxTeamSize"), "6")
+        self.assertEqual(value(save({"players": 6}, TWO_ON_TWO + "CoopVsAI = 2\n", json.dumps({"0": [DECK], "1": [DECK]}))[0], "DeltaMaxTeamSize"), "6")
 
     def test_an_ai_without_decks_on_both_sides_is_off(self):
-        text = lobby.SEED + "CoopVsAI = 1\n"
+        text = TWO_ON_TWO + "CoopVsAI = 1\n"
         for sides, words in (({"0": [], "1": [DECK]}, "The next save in the WebUI repairs it."), ({}, "Add a deck for the computer"),
                              ({"0": [{**DECK, "iaLevel": 7}], "1": [DECK]}, "The next save in the WebUI")):
             decks = json.dumps(sides)
@@ -294,7 +304,7 @@ class PlayersAgainstAI(unittest.TestCase):
 
     def test_a_lobby_the_old_page_saved_means_what_the_owner_chose_there(self):
         """v1.22 wrote CoopVsAI = 1 for people on the first side, and decks only for the other one."""
-        text, decks = lobby.SEED + "CoopVsAI = 1\n", json.dumps({"0": [], "1": [DECK]})
+        text, decks = TWO_ON_TWO + "CoopVsAI = 1\n", json.dumps({"0": [], "1": [DECK]})
         found = lobby.read(text, decks)
         self.assertEqual(found["humanSide"], 1)
         new, new_decks, _ = save(found, text, decks)

@@ -117,7 +117,7 @@ A start of the game server checks the Game Port, looks up the mods, writes the s
 | `banned_clients.ini` | by Eugen's server |
 | `.warhost-status.log`, `.1` | changes of the lobby line with their local time, up to 1 MB each |
 
-The first lobby is `SEED` in `warhost/lobby.py`, the same as `samples/variables.ini.example`: Hesse 2v2 Conquest, no mods.
+The first lobby is `SEED` in `warhost/lobby.py`, the same as `samples/variables.ini.example`: Airport 3v3 Conquest, 6 players in teams of 3, no mods.
 
 - Files are written in a private mode-`700` folder `.warhost-stage.*` and renamed into place. A link at the final name is replaced and never followed. A folder at the name of one of the three Eugen files stops the start.
 - With the page on, `variables.ini` and `params_for_ai.json` get mode `644`, for the owner on a network share. The page does not read them.

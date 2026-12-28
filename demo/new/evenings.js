@@ -17,7 +17,7 @@ const SETUPS = [
 ];
 
 // The server a new install begins with, and what Set up puts into an empty slot.
-export const EXAMPLE = { ...COMMON, serverName: "WARHOST - Default Server Name", map: "_2x2_Hesse_2vs2_CONQ", initMoney: 750, timeLimit: 1200 };
+export const EXAMPLE = { ...COMMON, serverName: "WARHOST - Default Server Name", map: "_3x3_Airport_3vs3_CONQ", players: 6, team: 3, initMoney: 750, timeLimit: 1200 };
 
 // How many versions newer than in the lists a mod is, so that an update waits.
 export const NEWER = { [RAMSTEIN]: 1 };

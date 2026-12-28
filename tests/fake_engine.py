@@ -56,15 +56,17 @@ LIMIT = 512 * 1024
 CATALOG = catalog.load(REPO / "webui/scenarios.json")
 # Eugen's own sample decks are only in the image. This stands in for them.
 SAMPLE = '{"0": [{"deckContent": "SAMPLEDECKONE", "iaLevel": 3}], "1": [{"deckContent": "SAMPLEDECKTWO", "iaLevel": 3}]}'
+# A server starts out as the first lobby of a new install, which is a 3v3.
+TWO_ON_TWO = {"players": 4, "team": 2}
 SETUPS = [
     {"serverName": "Friday 3v3 | Ramstein Air Base", "map": "_2x2_Ramstein_Conquest", "players": 6, "team": 3, "mods": ["3705706772"],
      "initMoney": 1500, "timeLimit": 2400, "upkeep": 5},
-    {"serverName": "Quick 2v2 | Jungle Law", "map": "RDPort_JungleLaw_2v2_CONQ", "mods": ["3811913066"], "initMoney": 1000, "scoreLimit": 1000, "upkeep": 5},
+    {"serverName": "Quick 2v2 | Jungle Law", "map": "RDPort_JungleLaw_2v2_CONQ", **TWO_ON_TWO, "mods": ["3811913066"], "initMoney": 1000, "scoreLimit": 1000, "upkeep": 5},
     {"serverName": "Big Team Night | Asgard 10v10", "map": "RDPort_Asgard_10v10_CONQ", "players": 20, "team": 10, "mods": ["3811913066"],
      "initMoney": 2000, "timeLimit": 3600, "scoreLimit": 4000, "upkeep": 7},
-    {"serverName": "Long Evening 2v2 | Paddy Field", "map": "RDPort_PaddyField_2v2_CONQ", "mods": ["3811913066"], "initMoney": 3000, "timeLimit": 0,
-     "scoreLimit": 4000, "upkeep": 7},
-    {"serverName": "Beginners | Hesse 2v2", "initMoney": 1000, "timeLimit": 3600},
+    {"serverName": "Long Evening 2v2 | Paddy Field", "map": "RDPort_PaddyField_2v2_CONQ", **TWO_ON_TWO, "mods": ["3811913066"], "initMoney": 3000,
+     "timeLimit": 0, "scoreLimit": 4000, "upkeep": 7},
+    {"serverName": "Beginners | Hesse 2v2", "map": "_2x2_Hesse_2vs2_CONQ", **TWO_ON_TWO, "initMoney": 1000, "timeLimit": 3600},
 ]
 AGAINST_AI = {"setup": "pve", "humanSide": 1, "decks": {"0": [], "1": [{"name": "PACT starter armour", "deckContent": "FBKxYRAHgqTQxNpEXicHUD", "iaLevel": 2}]}}
 # Mod id -> [Version that runs and is the latest, the game it was built for]. As read on 2026-12-23, see docs/EVIDENCE.md.

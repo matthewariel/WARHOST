@@ -6,8 +6,8 @@ from checks.mods import lobby
 from common import expect, wait_for
 from rig import KEY, LOBBY_OPEN, LOGIN, SETTINGS, docker
 
-SEED = {"ServerName": "WARHOST - Default Server Name", "Map": "_2x2_Hesse_2vs2_CONQ", "NbMaxPlayer": "4", "NbMinPlayer": "2",
-        "MaxTeamSize": "2", "CombatRule": "2"}
+SEED = {"ServerName": "WARHOST - Default Server Name", "Map": "_3x3_Airport_3vs3_CONQ", "NbMaxPlayer": "6", "NbMinPlayer": "2",
+        "MaxTeamSize": "3", "CombatRule": "2"}
 OWN = ("variables.ini", "params_for_ai.json", "login.ini")
 
 
@@ -62,7 +62,7 @@ def first_start(rig):
     loaded = server.loaded()
     expect(loaded.get("ServerName") == SEED["ServerName"] and loaded.get("Map") == SEED["Map"], f"the game server loaded {loaded}")
     lobby = server.page.lobby()
-    expect((lobby["name"], lobby["map"], lobby["players"], lobby["mods"]) == (SEED["ServerName"], SEED["Map"], 4, []), f"the page shows {lobby}")
+    expect((lobby["name"], lobby["map"], lobby["players"], lobby["mods"]) == (SEED["ServerName"], SEED["Map"], 6, []), f"the page shows {lobby}")
     login = server.read("login.ini") or ""
     expect(LOGIN in login and KEY in login, "login.ini does not hold the login and key from the form")
     expect(server.mode("login.ini") == ["600", "0"], f"login.ini has mode and owner {server.mode('login.ini')}, not 600 and root")

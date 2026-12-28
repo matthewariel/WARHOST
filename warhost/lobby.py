@@ -21,12 +21,12 @@ from warhost.form import is_number
 from warhost.log import Refused
 
 DEFAULT_NAME = "WARHOST - Default Server Name"
-DEFAULT_MAP = "_2x2_Hesse_2vs2_CONQ"
+DEFAULT_MAP = "_3x3_Airport_3vs3_CONQ"
 SEED = f"""\
 ServerName = {DEFAULT_NAME}
-NbMaxPlayer = 4
+NbMaxPlayer = 6
 NbMinPlayer = 2
-MaxTeamSize = 2
+MaxTeamSize = 3
 GameType = 0
 CombatRule = 2
 Map = {DEFAULT_MAP}

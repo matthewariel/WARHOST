@@ -145,7 +145,7 @@ const flows = {
 
   // Stop with people in, and each of the three answers.
   async "stop-with-people"({ page, server }) {
-    await server.waitForState("3 of 4");
+    await server.waitForState("3 of 6");
     await server.press();
     expect(/^3 people are in the lobby/.test(await server.question()), `the question is: ${await server.question()}`);
     expect((await server.answers()).join("|") === "Stop when everyone has left|Stop now|Cancel", `the answers are ${await server.answers()}`);
@@ -167,7 +167,7 @@ const flows = {
     await lab("four play a match");
     await server.press();
     await server.waitForState("In a match");
-    await server.waitForState("4 of 4");
+    await server.waitForState("4 of 6");
     await server.press();
     expect(/^4 people are in a match.*ends the match/.test(await server.question()), `the question is: ${await server.question()}`);
     await server.confirm();
@@ -176,7 +176,7 @@ const flows = {
 
   // The next map is ready while a match goes on, and comes once everyone has left.
   async "next-map"({ page, server }) {
-    await server.waitForState("4 of 4");
+    await server.waitForState("4 of 6");
     await server.search(asked.map);
     await server.pickMap(asked.map);
     await server.saveAndRestart();
@@ -275,7 +275,7 @@ const flows = {
 
   // Unsaved changes outlive a reload, a machine that does not answer, and an engine that is gone.
   async "gone-and-back"({ page, server }) {
-    await server.waitForState("2 of 4");
+    await server.waitForState("2 of 6");
     await server.setName(asked.name);
     await server.reload();
     expect((await server.unsaved()).includes(asked.name) && await server.name() === asked.name, `after a reload the change is gone: ${await server.unsaved()}`);
@@ -287,7 +287,7 @@ const flows = {
       expect((await server.unsaved()).includes(asked.name), `${gone}: the unsaved change is not there`);
       await picture(page, gone.replaceAll(" ", "-"));
       await lab(back);
-      await server.waitForState("2 of 4");
+      await server.waitForState("2 of 6");
       expect(!new RegExp(says).test(await server.notices()) && await server.canSave(), `${back}: the page says ${await server.notices()}`);
     }
     await server.save();

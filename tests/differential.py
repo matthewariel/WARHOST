@@ -10,7 +10,9 @@ download was started, and what Eugen's entrypoint2.sh was given: arguments, envi
 folder, umask, signals.
 
 What is meant to differ in every case stands in INTENDED, and nowhere else. A single case that
-is meant to differ says so and checks the new result instead: see DIFFERENT.
+is meant to differ says so and checks the new result instead: see DIFFERENT. The first lobby of
+a new install is another one since 1.30, so the copy of v1.22 that runs here writes the new one:
+see FIRST_LOBBY.
 
 Not compared, and tested elsewhere:
 - when a line is said that only today's code has (tests/start_code_test.py, tests/engine_test.py)
@@ -757,6 +759,20 @@ def compare(case, programs, tools, show, again=False):
         return "\n".join(problems)
 
 
+# What v1.22 wrote into a new variables.ini -> what is written now. The last one is the map it names in the log.
+FIRST_LOBBY = (("\nNbMaxPlayer = 4\nNbMinPlayer = 2\nMaxTeamSize = 2\n", "\nNbMaxPlayer = 6\nNbMinPlayer = 2\nMaxTeamSize = 3\n"),
+               ("\nMap = _2x2_Hesse_2vs2_CONQ\n", "\nMap = _3x3_Airport_3vs3_CONQ\n"),
+               ('lobby_map="_2x2_Hesse_2vs2_CONQ"', 'lobby_map="_3x3_Airport_3vs3_CONQ"'))
+
+
+def with_first_lobby(script):
+    """v1.22 word for word, except for the lobby it gives a new install. Stops when a part of that is not there exactly once."""
+    for before, after in FIRST_LOBBY:
+        assert script.count(before) == 1, f"tests/start-script-v1.22.sh has {script.count(before)} times: {before.strip()}"
+        script = script.replace(before, after)
+    return script
+
+
 def lay_out(work):
     """Both programs beside the same page, and one folder with every tool except the ones a case fakes."""
     programs = {}
@@ -767,6 +783,8 @@ def lay_out(work):
             (folder / "webui/launch.sh").write_text(OLD_PAGE)
             (folder / "webui/launch.sh").chmod(0o755)
         shutil.copy(script, folder / "entrypoint-unraid.sh")
+        if side == "old":
+            (folder / "entrypoint-unraid.sh").write_text(with_first_lobby(script.read_text()))
         if side == "new" and (REPO / "warhost").is_dir():
             shutil.copytree(REPO / "warhost", folder / "warhost", ignore=shutil.ignore_patterns("__pycache__"))
         programs[side] = folder / "entrypoint-unraid.sh"

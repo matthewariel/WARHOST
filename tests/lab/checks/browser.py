@@ -7,6 +7,7 @@ import subprocess
 from checks import BOTH, check
 from checks.mods import OSLO, lobby
 from checks.several import expect_same, fill
+from checks.starting import SEED
 from checks.switching import UNKNOWN
 from common import Infra, expect
 from rig import REPO, docker
@@ -53,7 +54,7 @@ def ui_load(rig):
     for layout in ("many", "one"):
         server = rig.server(layout, layout=layout).start().ready()
         server.page.save(name='<b>Bold</b> & "quoted" 2v2')
-        browse(rig, server, "load", name='<b>Bold</b> & "quoted" 2v2', map="_2x2_Hesse_2vs2_CONQ",
+        browse(rig, server, "load", name='<b>Bold</b> & "quoted" 2v2', map=SEED["Map"],
                places=[server.game_port + number for number in range(5 if layout == "many" else 1)], hint=layout == "one")
 
 
@@ -205,7 +206,7 @@ def ui_against_ai(rig):
     server = rig.server().start().ready()
     browse(rig, server, "against-ai", deck=deck)
     loaded = server.loaded()
-    expect(loaded.get("NbPlayersAndIA") == "4", f"the server opened as {loaded}")
+    expect(loaded.get("NbPlayersAndIA") == "6", f"the server opened as {loaded}")
     sides = set(re.findall(r'^Client \d+ variable PlayerAlliance set to "(\d)"', server.logs().rsplit("Overriding Server Properties", 1)[-1], re.M))
     expect(sides == {"1"}, f"people play NATO, and the computer plays on side {sides}, not on side 1")
     expect(server.told("state")["running"]["decks"]["1"][0]["deckContent"] == deck, "the deck did not arrive")
