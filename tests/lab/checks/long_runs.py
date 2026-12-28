@@ -64,7 +64,8 @@ def soak_idle(rig):
             expect(age < 40 * PATIENCE, f"the status file of port {port} is {age:.0f} s old")
         time.sleep(5)
     expect_same(server, games, ports, "while nobody did anything")
-    rig.number("idle CPU", 100 * (server.cpu_seconds() - cpu) / (time.monotonic() - begin), "% of one core")
+    # The questions above run in the container and count too. Left alone it needs less than a tenth of this, see docs/EVIDENCE.md.
+    rig.number("CPU with the lab's questions", 100 * (server.cpu_seconds() - cpu) / (time.monotonic() - begin), "% of one core")
     rig.number("memory growth", server.memory_mib() - memory, "MiB")
     rig.number("settings folder", int(rig.sh(f"du -sk {server.host}").split()[0]), "KiB")
     expect(server.memory_mib() < memory + 50, "memory grew by more than 50 MiB")

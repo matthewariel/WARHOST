@@ -67,6 +67,8 @@ Measured with Eugen's real server in a container without a network. Each of the 
 - There were five TCP and five UDP ports. Each server had its own name and wrote its own status file.
 - About 7 MB of memory for each server.
 - The server creates `banned_clients.ini` when it is missing, also through a link that leads nowhere yet: the file then is where the link points to. It wrote nothing else into its settings folder.
+- Left alone for 30 minutes, a container with five servers needed about 0.3 % of one core. With the page open it was 0.5 to 0.7 %. The page and WARHOST grow by about 11 MB in the first two minutes and then stay as they are.
+- A game server that cannot reach Eugen's matchmaking tries again every 20 seconds, and each failed try leaves one connection open for good. That costs about 4 KB of memory each and one of its open files (`ulimit -n`). With a limit of 40 it took 10 minutes until it wrote `Failed to open status file`, then `Server will exit as soon as possible.`, and ended with exit code 0. With the usual 1024 or 2048 that is after 6 to 12 hours without contact, added up since its start. v1.22 does the same, and its container ended with it and stayed off. Since 1.30 the server is started again 5 seconds later.
 
 ## DepotDownloader measurements
 
