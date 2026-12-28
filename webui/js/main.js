@@ -3,11 +3,12 @@
 import { byId, calmMotion, h, phone, say } from "./dom.js";
 import { file, get } from "./api.js";
 import { mapLine, mapOf, onGround, readCatalog, readSheets } from "./catalog.js";
-import { endQuestion, focusName, onChange, openServer, press, stopNow, unhush, wantRestart } from "./actions.js";
+import { endQuestion, goToName, onChange, openServer, press, stopNow, unhush, wantRestart } from "./actions.js";
 import { buildAddress, readAddress, trackLayers, writeAddress } from "./address.js";
 import { buildAppearance, closePanel, isPanelOpen } from "./appearance.js";
 import { buildLarge, openLarge } from "./large.js";
 import { buildMods, renderMods } from "./mods.js";
+import { buildNaming, renderNaming } from "./naming.js";
 import { renderNotices } from "./notices.js";
 import { buildPlate, redrawPlate, renderPlate } from "./plate.js";
 import { renderQuestion } from "./question.js";
@@ -53,7 +54,6 @@ function render() {
   }
   byId("room").hidden = false;
   holdStill(draw);
-  focusName();
   announce();
   hangWall();
   trackLayers();
@@ -68,6 +68,7 @@ function draw() {
   document.body.classList.toggle("unread", !page.current.base && !isEmpty(page.current) && !isClosed(page.current)); // its settings are still on their way
   renderTiles();
   renderStrip();
+  renderNaming();
   renderNotices();
   renderPlate();
   renderTabs();
@@ -170,8 +171,9 @@ function watchSizes() {
 // ---------- begin ----------
 
 function build() {
-  buildTiles(openServer, press);
+  buildTiles(openServer, press, goToName);
   buildStrip({ press, stopNow, restart: wantRestart });
+  buildNaming(render);
   buildPlate(render, () => {
     openLarge({ onPick: pick, onZones: render });
     trackLayers();

@@ -83,7 +83,7 @@ function silent() {
 
 function example(server) {
   const again = server.toldExample ? " To start it as it is, press Start again." : "";
-  return { key: "example" + again, title: "This is an example server.", body: () => h("p", {}, "It is off, and nobody can see it yet. Give it a name, pick a map, then press Save and start." + again),
+  return { key: "example" + again, title: "This is an example server.", body: () => h("p", {}, "It is off, and nobody can see it yet. Give it a name, pick a map, and start it." + again),
     acts: () => [button("slip-name", "Name it", false, () => goToName(server))] };
 }
 

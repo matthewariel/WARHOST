@@ -2,6 +2,7 @@
 """Shows that the page tests notice a broken page: breaks a copy of webui/ and expects red.
 
     python3 tests/ui/prove.py [--only WORDS] [--jobs 3]
+    python3 tests/ui/prove.py --fits     only whether every fault still fits the code, in a moment. scripts/check_repo.sh does it
 
 Each entry is a fault as it can happen in an ordinary change, with the group of scripts/check_page.sh that has to notice it.
 Exit 0 when every fault was caught, 1 when one got through, 2 when an entry no longer fits the code. Too long for every push.
@@ -72,7 +73,7 @@ FAULTS = [
     ("the buttons of the save bar moved by 4 px", "pictures unsaved",
      [("webui/app.css", '.dock .acts { display: flex; gap: 8px; }', '.dock .acts { display: flex; gap: 12px; }')]),
     ("the legend of the large map is gone", "pictures large map",
-     [("webui/js/large.js", 'legend.hidden = !sheetOf(map);', 'legend.hidden = true;')]),
+     [("webui/js/large.js", 'legend.hidden = !sheetOf(map)?.spawns.length;', 'legend.hidden = true;')]),
     ("the columns of the mods collapse", "pictures mods",
      [("webui/app.css", '.mods .l-head, .mod { grid-template-columns:', '.mods .l-head { grid-template-columns:')]),
     ("the sign-in page lost its map", "pictures sign-in",
@@ -174,6 +175,24 @@ FAULTS = [
      [("webui/app.css", '.about .text { min-height: 40px;', '.about .text { font-size: var(--t-s); min-height: 40px;')]),
     ("the name players see is gone from a tile with a nickname", "pictures evening",
      [("webui/js/tiles.js", 'tile.under.hidden = !under;', 'tile.under.hidden = true;')]),
+    ("the server name at the top: the tick saves the picked map as well", "name",
+     [("webui/js/servers.js", 'const stored = { ...copyOf(server.base), serverName: server.draft.serverName };', 'const stored = copyOf(server.draft);')]),
+    ("the server name at the top: the cross leaves what was typed as a change", "name",
+     [("webui/js/naming.js", 'if (open.isTyped) server.draft.serverName =', 'if (!open.isTyped) server.draft.serverName =')]),
+    ("the server name at the top: a map pack stays on for a map that was dropped again", "name",
+     [("webui/js/settings.js", '  if (mine.auto) result.auto = mine.auto.filter((id) => !isOn(theirs, id));\n', '')]),
+    ("the server name at the top: a double click on the pencil closes the field again", "name",
+     [("webui/js/naming.js", '    hushHere();\n', '')]),
+    ("the server name at the top: the pencil does nothing right after a nickname was typed", "name",
+     [("webui/js/naming.js", '  byId("name-edit").addEventListener("mousedown", (e) => e.preventDefault());\n', '')]),
+    ("the server name at the top: the field opens by itself once an empty slot has a server", "name",
+     [("webui/js/naming.js", 'if (page.naming && (page.naming !== server || isEmpty(server) || isClosed(server)))', 'if (page.naming && page.naming !== server)')]),
+    ("the server name at the top: players are said to see a name that waits for the next start", "name",
+     [("webui/js/about.js", 'isUp(server) ? facing(server).serverName : publicName(server)', 'publicName(server)')]),
+    ("the server name at the top: a phone does not show the name that waits", "name",
+     [("webui/js/naming.js", 'classList.toggle("waits", says.startsWith("From"))', 'classList.toggle("waits", false)')]),
+    ("the server name at the top: typing far down moves the page up", "name",
+     [("webui/app.css", 'html:has(#name-edit:focus, #naming :focus) { scroll-padding-top: 0; }', '')]),
     ("unsaved changes are dropped while WARHOST is silent", "container",
      [("webui/js/servers.js", 'if (isGone(tile)) clear(server);', 'if (isGone(tile) || tile.state === "no_answer") clear(server);')]),
     ("a newer WARHOST is never mentioned", "container",
@@ -210,6 +229,7 @@ def main():
     options = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     options.add_argument("--only", default="", help="only the faults with these words in their name")
     options.add_argument("--jobs", type=int, default=3, help="how many faults at a time, 3 when nothing is said")
+    options.add_argument("--fits", action="store_true", help="plant nothing, only see whether each fault still fits the code")
     given = options.parse_args()
     only = given.only
     chosen = [fault for fault in FAULTS if only in fault[0]]
@@ -217,6 +237,9 @@ def main():
     if stale or not chosen:
         print("\n".join(stale) or f"no fault has {only!r} in its name", file=sys.stderr)
         return 2
+    if given.fits:
+        print(f"all {len(chosen)} faults fit the code")
+        return 0
     missed, places, one_line = [], threading.local(), threading.Lock()
     with tempfile.TemporaryDirectory(prefix="warhost-prove-", dir="/var/tmp") as folder:
         def try_one(fault):

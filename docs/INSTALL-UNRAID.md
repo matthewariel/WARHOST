@@ -38,14 +38,14 @@ On the **Docker** tab, turn on **Autostart** for the container if it should star
 
 On the **Docker** tab, click the container and choose **WebUI**. The first of the five places has an example, a 3v3 on Airport. It is off, and nobody can see it.
 
-1. Choose **Name it** and give the server a name. This is what your friends look for.
+1. Choose **Name it**, type the server name, and press the check mark. This is what your friends look for. The pencil beside the name changes it later.
 2. Pick a map on the **Maps** tab. If it belongs to a map pack, the pack is switched on with it.
-3. Choose **Save and start** in the bar at the bottom.
+3. Choose **Start**. It says **Save and start** when you have picked another map.
 4. Turn on **Auto start** under the map if the server should start with the container, also after an update or a reboot. Without it the server stays off until you press Start.
 
 When the server says `In lobby`, look at `WARNO online` under the map. It has to say `Connected`. If it does not, the page says what to check.
 
-**Nickname** is there too. It is your own name for the server, and only this page shows it.
+**Nickname** is there too. It is your own name for the server, and only this page shows it. Players never see it.
 
 The container's log (click the container, **Logs**) has the lines of all servers. Each one starts with the game port of its server, such as `[10400]`. [Some lines of Eugen's server look like errors but are normal](../README.md#logs).
 

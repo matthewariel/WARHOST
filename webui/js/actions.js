@@ -21,7 +21,7 @@ export const hush = () => {
 };
 export const unhush = () => { quietUntil = 0; };
 // After a button that turns into another one only the same place is quiet, because somebody may start three servers in a second.
-function hushHere() {
+export function hushHere() {
   if (!last || (performance.now() < quietUntil && !quietPlace)) return; // the whole page is quiet already
   hush();
   quietPlace = last;
@@ -38,6 +38,10 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   e.stopPropagation();
 }, true);
+// The second click of a double click on a button that is gone by then lands on what is under it, and so does the double click itself.
+document.addEventListener("dblclick", (e) => { if (isQuiet(e)) e.stopPropagation(); }, true);
+// Neither does its press take the focus from a field that the first click has opened.
+document.addEventListener("mousedown", (e) => { if (quietPlace && isQuiet(e)) e.preventDefault(); }, true);
 
 // ---------- which server is on show ----------
 
@@ -104,20 +108,11 @@ function nameFirst(server) {
   say("This is still the example. Give it a name first, or press Start again to start it as it is.");
 }
 
+// naming.js opens the field for it.
 export function goToName(server) {
   if (page.current !== server) show(server);
-  page.tab = "rules";
   page.naming = server;
   render();
-}
-
-// After drawing. A server that was not open yet has its name field only once its settings are here.
-export function focusName() {
-  if (page.naming && page.naming !== page.current) page.naming = null;
-  if (!page.naming || !page.current.base) return;
-  page.naming = null;
-  byId("r-serverName").focus();
-  byId("r-serverName").select();
 }
 
 export function stopNow(server) {

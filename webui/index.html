@@ -25,6 +25,7 @@
 <link rel="modulepreload" href="/js/drafts.js">
 <link rel="modulepreload" href="/js/large.js">
 <link rel="modulepreload" href="/js/mods.js">
+<link rel="modulepreload" href="/js/naming.js">
 <link rel="modulepreload" href="/js/notices.js">
 <link rel="modulepreload" href="/js/plate.js">
 <link rel="modulepreload" href="/js/question.js">
@@ -64,6 +65,8 @@
     <symbol id="g-up" viewBox="0 0 16 16"><path d="M2.500 10.500L8 5l5.500 5.500"/></symbol>
     <symbol id="g-large" viewBox="0 0 12 12"><path d="M7 1h4v4M5 11H1V7M11 1L7 5M1 11l4-4"/></symbol>
     <symbol id="g-tick" viewBox="0 0 16 16"><path d="M2.500 8.500l3.800 3.800L13.500 4"/></symbol>
+    <symbol id="g-cross" viewBox="0 0 16 16"><path d="M3.500 3.500l9 9M12.500 3.500l-9 9"/></symbol>
+    <symbol id="g-pen" viewBox="0 0 16 16"><path d="M2.500 13.500l.8-3.300L11 2.500l2.500 2.500-7.700 7.700zM9.300 4.200l2.500 2.500"/></symbol>
     <symbol id="g-silent" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" stroke-dasharray="2.4 2.312"/><path d="M10 6v5 M10 12.600v1.700"/></symbol>
     <symbol id="g-asking" viewBox="0 0 20 20"><path d="M3 10h2.500 M8.750 10h2.500 M14.500 10H17"/></symbol>
     <symbol id="wordmark" viewBox="0 -1.200 589.640 102.400"><path d="M14.46 100 0 0H28.88L35.17 69.3H36.59L45.67 0H77.39L86.76 69.3H88.17L93.58 0H122.33L107.78 100H69.65L61.78 42.59H60.46L52.59 100ZM117.83 100 139.55 0H181.02L202.73 100H173.76L170.96 83.73H148.92L146.17 100ZM152.95 62.05H166.87L160.45 24.63H159.32ZM207.23 100V0H249.71Q258.9 0 264.52 2.13Q270.14 4.26 272.96 8.54Q275.79 12.82 276.74 19.05Q277.69 25.28 277.69 33.52Q277.69 40.17 277.03 45.72Q276.37 51.27 274.27 55.48Q272.17 59.7 267.98 62.55L279.96 100H250.2L240.42 62.88L245.31 66.19Q244.42 66.74 243.36 66.87Q242.3 66.99 240.2 66.99H236.22V100ZM236.22 45.67H240.93Q243.61 45.67 245.17 45.27Q246.74 44.87 247.48 43.69Q248.21 42.51 248.41 40.13Q248.61 37.74 248.61 33.92Q248.61 29.97 248.46 27.65Q248.32 25.34 247.63 24.18Q246.95 23.02 245.36 22.61Q243.77 22.2 240.88 22.2H236.22ZM286.46 0h21.5v100h-21.5zM344.96 0h21.5v100h-21.5zM307.56 25.5h37.8v13h-37.8zM329.96 28.9v6.2h11v-6.2zM307.56 43.5h37.8v13h-37.8zM329.96 46.9v6.2h11v-6.2zM307.56 61.5h37.8v13h-37.8zM329.96 64.9v6.2h11v-6.2zM409.76 101.16Q399.51 101.16 392.78 99.94Q386.05 98.71 382.05 95.55Q378.05 92.38 376.08 86.61Q374.12 80.84 373.54 71.86Q372.96 62.89 372.96 50Q372.96 37.11 373.54 28.14Q374.12 19.16 376.08 13.39Q378.05 7.62 382.05 4.45Q386.05 1.29 392.78 0.06Q399.51 -1.16 409.76 -1.16Q420.01 -1.16 426.79 0.06Q433.56 1.29 437.59 4.45Q441.61 7.62 443.56 13.39Q445.5 19.16 446.1 28.14Q446.7 37.11 446.7 50Q446.7 62.89 446.1 71.86Q445.5 80.84 443.56 86.61Q441.61 92.38 437.59 95.55Q433.56 98.71 426.79 99.94Q420.01 101.16 409.76 101.16ZM409.76 78.66Q412.07 78.66 413.52 78.32Q414.97 77.98 415.83 76.63Q416.68 75.27 417.03 72.25Q417.37 69.23 417.47 63.82Q417.57 58.41 417.57 50Q417.57 41.59 417.47 36.18Q417.37 30.77 417.03 27.75Q416.68 24.73 415.83 23.37Q414.97 22.02 413.52 21.68Q412.07 21.34 409.76 21.34Q407.45 21.34 406 21.68Q404.55 22.02 403.77 23.37Q402.98 24.73 402.61 27.75Q402.24 30.77 402.17 36.18Q402.1 41.59 402.1 50Q402.1 58.41 402.17 63.82Q402.24 69.23 402.61 72.25Q402.98 75.27 403.77 76.63Q404.55 77.98 406 78.32Q407.45 78.66 409.76 78.66ZM485.51 101.16Q480.47 101.16 474.7 100.8Q468.92 100.44 463.49 99.81Q458.06 99.18 453.96 98.45V77.48Q458.78 77.83 463.01 78.14Q467.24 78.46 470.79 78.56Q474.35 78.66 476.8 78.66Q481.03 78.66 483.75 78.44Q486.48 78.22 487.4 77.22Q488.03 76.54 488.32 75.77Q488.61 74.99 488.73 73.74Q488.85 72.49 488.85 70.81Q488.85 68.08 488.51 66.49Q488.17 64.91 487.14 64.03Q486.11 63.14 483.96 62.61Q481.81 62.08 478.28 61.5L464.25 59.23Q460.68 58.65 458.28 56.43Q455.89 54.22 454.4 50.5Q452.92 46.78 452.31 41.51Q451.7 36.24 451.7 29.6Q451.7 19.53 454.34 13.4Q456.97 7.28 461.63 4.13Q466.29 0.98 472.43 -0.09Q478.58 -1.16 485.75 -1.16Q491.2 -1.16 496.41 -0.73Q501.63 -0.29 506.11 0.32Q510.6 0.92 513.45 1.61V22.57Q510.28 22.13 506.57 21.86Q502.85 21.59 499.06 21.47Q495.27 21.34 491.64 21.34Q488.06 21.34 485.88 21.49Q483.7 21.63 482.54 22.55Q481.47 23.37 481.05 24.78Q480.64 26.2 480.64 28.73Q480.64 31.57 480.98 33.16Q481.32 34.74 482.74 35.44Q484.16 36.13 487.29 36.72L499.57 38.7Q503.07 39.23 505.91 40.34Q508.74 41.45 511.09 43.56Q513.43 45.66 515.15 49.6Q516.07 51.53 516.63 54.24Q517.2 56.96 517.49 60.25Q517.79 63.53 517.79 67.59Q517.79 75.44 516.62 81.17Q515.46 86.91 512.97 90.73Q510.49 94.55 506.67 96.85Q502.86 99.16 497.59 100.16Q492.32 101.16 485.51 101.16ZM540.65 100V23.44H520.79V0H589.64V23.44H569.73V100Z"/></symbol>
@@ -101,7 +104,13 @@
     <section class="strip" id="strip" aria-label="Server status">
       <div class="strip-in">
         <button class="all-five" id="all-five" type="button"><svg class="glyph" aria-hidden="true" focusable="false"><use href="#g-up"/></svg><span id="all-word"></span><span class="sr"> servers</span></button>
-        <h1 id="srv-name" tabindex="-1"></h1>
+        <div class="named" id="named"><h1 id="srv-name" tabindex="-1"></h1><p id="srv-below" hidden></p><button class="pen" id="name-edit" type="button" title="Change the server name"><svg class="glyph" aria-hidden="true" focusable="false"><use href="#g-pen"/></svg><span class="sr">Change the server name</span></button></div>
+        <form class="naming" id="naming" hidden>
+          <label for="name-new">Server name</label><p id="name-note"></p>
+          <input class="text" id="name-new" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done" dir="auto" aria-describedby="name-note">
+          <button class="quiet keep" id="name-keep" type="submit" title="Save the name"><svg class="glyph" aria-hidden="true" focusable="false"><use href="#g-tick"/></svg><span class="sr">Save the name</span></button>
+          <button class="quiet" id="name-drop" type="button" title="Cancel"><svg class="glyph" aria-hidden="true" focusable="false"><use href="#g-cross"/></svg><span class="sr">Cancel</span></button>
+        </form>
         <div class="cell c-state"><span class="state" id="srv-state"></span><small id="srv-state-sub"></small><button class="to-slips" id="to-slips" type="button" hidden><span class="sr">Read what is wrong</span></button></div>
         <div class="cell c-seats" id="srv-seats"></div>
         <div class="cell c-map"><small id="srv-map-l"></small><strong id="srv-map"></strong></div>
@@ -127,8 +136,9 @@
         <div class="plate-foot">
           <div class="about" id="about">
             <div class="cap"><label class="lab" for="nickname">Nickname</label><span class="hint" id="hint-nickname">Only on this page</span></div>
-            <input class="text" id="nickname" type="text" maxlength="40" autocomplete="off" spellcheck="false" enterkeyhint="done" dir="auto" aria-describedby="hint-nickname">
+            <input class="text" id="nickname" type="text" maxlength="40" placeholder="Optional" autocomplete="off" spellcheck="false" enterkeyhint="done" dir="auto" aria-describedby="hint-nickname nick-note">
             <label class="tick"><input type="checkbox" id="auto-start" aria-describedby="auto-words"><span>Auto start</span></label>
+            <p class="calm" id="nick-note"><span class="only-l">Players don't see it. In WARNO this server is called </span><span class="only-s">Players see: </span><bdi id="nick-public"></bdi></p>
             <p class="calm" id="auto-words"></p>
           </div>
           <div id="plate-memos"></div>

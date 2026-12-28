@@ -7,11 +7,12 @@ import { againstAi } from "./settings.js";
 import { mainAct, stillIn, wordsOf } from "./words.js";
 
 const tiles = new Map(); // game port, or "free" for the row all empty slots share on a phone -> the parts of a tile that change
-let onOpen = () => {}, onPress = () => {};
+let onOpen = () => {}, onPress = () => {}, onRename = () => {};
 
-export function buildTiles(open, press) {
+export function buildTiles(open, press, rename) {
   onOpen = open;
   onPress = press;
+  onRename = rename;
   // The tiles are stuck out of sight above the strip, and no browser brings back what is stuck. Only somebody with a keyboard gets there.
   // Under a mouse on a tile that is half gone the page must not jump, or the click is lost.
   byId("tiles").addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible") && e.target.getBoundingClientRect().top < 0) scrollTo({ top: 0, behavior: "instant" }); });
@@ -26,14 +27,22 @@ function slotForAll() {
 // The button that opens a server.
 export const tileOf = (server) => byId("srv-" + (tiles.has(server.port) ? server.port : "free"));
 
+// A double click on the name changes it. The whole tile is one button, so the place of the click has to tell. Not on a phone, where the
+// row is small and a thumb often taps twice.
+function isOnName(e, names) {
+  const box = names.getBoundingClientRect();
+  return !phone.matches && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+}
+
 function newTile(port) {
   const find = () => port === "free" ? slotForAll() : serverAt(port);
   const name = h("bdi"), publicName = h("bdi"), under = h("small", { hidden: true }, publicName), flag = h("span", { class: "t-flag", hidden: true }, h("i", { class: "flag" }), "Not saved");
+  const names = h("span", { class: "t-names" }, h("b", {}, name), under);
   const auto = h("span", { class: "t-auto", hidden: true }, "Auto", h("span", { class: "sr" }, " start"));
   const map = h("span", { class: "t-map on-sheet" }), lines = h("span", { class: "t-lines" });
   const state = h("span", { class: "t-state", id: "ts-" + port }), short = h("span", { class: "t-short", "aria-hidden": "true" });
-  const open = h("button", { class: "t-open", type: "button", id: "srv-" + port, "aria-describedby": "ts-" + port, on: { click() { onOpen(find()); } } },
-    h("span", { class: "t-name" }, h("span", { class: "t-names" }, h("b", {}, name), under), flag), h("span", { class: "t-set" }, map, lines, auto));
+  const open = h("button", { class: "t-open", type: "button", id: "srv-" + port, "aria-describedby": "ts-" + port, on: { click() { onOpen(find()); }, dblclick(e) { if (isOnName(e, names) && !isEmpty(find())) onRename(find()); } } },
+    h("span", { class: "t-name" }, names, flag), h("span", { class: "t-set" }, map, lines, auto));
   const go = h("button", { class: "go", type: "button", id: "go-" + port, on: { click() { onPress(find(), go); } } });
   const item = h("li", { class: "tile" }, open, h("div", { class: "t-foot" }, h("div", { class: "t-line2" }, state, short), go));
   return { name, under, publicName, flag, auto, map, lines, state, short, open, go, item, key: "" };

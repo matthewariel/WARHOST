@@ -54,7 +54,7 @@ const stop = (port) => ({ asks: [[port, "stop", { when: "now" }]], seen: (now) =
 const restart = (port, before) => ({ asks: [[port, "restart", {}]], seen: (now) => isMoving(now, port, /^(Stopp|Starting)/) && !now.ask || now.slips !== before.slips && isMoving(now, port, /^In lobby/) });
 const question = (kind) => ({ asks: [], seen: (now) => now.ask && now.askKind === kind && now.focus === "ask-title" });
 const saves = (port, more = []) => [[port, "save", "the changes"], ...more];
-const toTheName = { asks: [], seen: (now) => now.tab === "rules" && now.focus === "r-serverName" };
+const toTheName = { asks: [], seen: (now) => now.focus === "name-new" };
 
 function command(words, port, scene, before) {
   const people = scene.people[port], waits = /restarts? (once|when) everyone/i;
@@ -116,6 +116,12 @@ export const PROMISES = {
   go: byWords, "go-big": byWords, restart: byWords, "stop-now": byWords, "stop-now-s": byWords, "stop-trying": byWords, "restart-plain": byWords, "set-up": byWords,
   "all-five": (_, scene, before) => only((now) => now.top === 0 && now.focus === (before.open in before.names ? "srv-" + before.open : "srv-free")),
   "to-slips": () => only((now) => now.notice),
+  // The name at the top. The tick saves the name and leaves the other changes alone, the cross brings back the one from before.
+  "name-edit": () => toTheName,
+  // Typed and finished with Enter, which is the tick.
+  "name-new": (control) => ({ asks: [[control.port, "save", "the changes", (used) => ({ serverName: used })]], seen: (now) => now.focus === "name-edit" && !("name-new" in now.shownFields) && now.said.includes("Server name saved.") }),
+  "name-keep": (control, scene, before) => ({ asks: /Server name:/.test(before.dock) ? saves(control.port) : [], seen: (now) => now.focus === "name-edit" && !("name-new" in now.shownFields) }),
+  "name-drop": () => only((now) => now.focus === "name-edit" && !("name-new" in now.shownFields) && !now.dock.includes("Server name:")),
 
   // Notices
   "slip-start": byWords, "slip-off": byWords, "slip-fix": byWords, "slip-restart": byWords, "slip-restart-e": byWords, "slip-later": byWords, "slip-keep": byWords,

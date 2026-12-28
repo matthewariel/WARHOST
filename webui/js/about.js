@@ -1,7 +1,7 @@
 // The first row under the server's own sheet: its nickname, Auto start, and in words what that means for the next time the container starts.
 // WARHOST keeps both at once, so they have nothing to do with the bar for changes that are not saved. servers.js sends them.
 import { byId, setText } from "./dom.js";
-import { aboutOf, change, page, reachable } from "./servers.js";
+import { aboutOf, change, facing, isUp, page, publicName, reachable } from "./servers.js";
 import { autoWords } from "./words.js";
 
 const HINT = "Only on this page", SHOWN_FOR = 4000; // milliseconds
@@ -59,6 +59,7 @@ export function renderAbout(server) {
   field.disabled = !owner && !reachable(server);
   Object.assign(byId("auto-start"), { checked: auto, disabled: !reachable(server) });
   setText(byId("auto-words"), autoWords(server));
+  setText(byId("nick-public"), isUp(server) ? facing(server).serverName : publicName(server)); // a new name waits for the next start
   if (drawn !== server) hintOnly();
   drawn = server;
   if (server.justSaved !== "nickname") return;

@@ -377,17 +377,28 @@ export function check(server) {
   return !Object.keys(server.mistakes).length;
 }
 
+// One step of a save. `stored` is what the server has after it.
+async function write(server, stored, name, body) {
+  server.sent = { base: server.base, settings: stored, arrived: false, turn: server.turn };
+  settle(server, await send(server, name, body), stored);
+}
+
+// The name alone. Everything else that is not saved stays a change.
+export function saveName(server) {
+  mendRule(server.draft);
+  const stored = { ...copyOf(server.base), serverName: server.draft.serverName };
+  mendRule(stored);
+  return doing(server, "save", () => write(server, stored, "save", { lobby: lobbyFrom(stored), revision: server.revision }));
+}
+
 // Saves first and pins then, because only a save tells whether somebody else was faster.
 export async function save(server, andStart) {
   mendRule(server.draft);
-  const wanted = copyOf(server.draft), before = server.base, write = async (stored, name, body) => {
-    server.sent = { base: server.base, settings: stored, arrived: false, turn: server.turn };
-    settle(server, await send(server, name, body), stored);
-  };
+  const wanted = copyOf(server.draft), before = server.base;
   if (andStart) server.startedAt = Date.now();
   return doing(server, andStart ? "start" : "save", async () => {
     if (!sameLobby(before, wanted)) {
-      await write({ ...copyOf(wanted), pins: before.pins }, "save", { lobby: lobbyFrom(wanted), revision: server.revision });
+      await write(server, { ...copyOf(wanted), pins: before.pins }, "save", { lobby: lobbyFrom(wanted), revision: server.revision });
     }
     for (const id of wanted.mods) {
       const pin = wanted.pins[id] || null;
@@ -395,7 +406,7 @@ export async function save(server, andStart) {
       const stored = copyOf(server.base);
       if (pin) stored.pins[id] = pin;
       else delete stored.pins[id];
-      await write(stored, "mod", pin ? { id, mode: "pin", version: pin } : { id, mode: "follow" });
+      await write(server, stored, "mod", pin ? { id, mode: "pin", version: pin } : { id, mode: "follow" });
     }
     if (andStart) took(server, await send(server, "start"));
   });

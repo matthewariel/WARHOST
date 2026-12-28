@@ -111,9 +111,13 @@ async function clickThrough(phone) {
   await page.locator(".tick:has(#auto-start)").click();
   ok(size + "and starts with the container from now on", await page.locator("#auto-start").isChecked() && await says(page, "#srv-10401 .t-auto", "Auto"));
   await page.locator("#go-big").click();
-  ok(size + "its first Start asks for a name", await page.evaluate(() => document.activeElement.id) === "r-serverName");
-  await page.locator("#r-serverName").fill("Snacks 2v2");
-  await page.locator("#dock-go").click();
+  ok(size + "its first Start asks for a name", await page.evaluate(() => document.activeElement.id) === "name-new");
+  await quiet(page);
+  await page.locator("#name-new").fill("Snacks 2v2");
+  await page.locator("#name-keep").click();
+  ok(size + "the tick saves it", await says(page, "#nick-public", "^Snacks 2v2$") && await page.locator("#slip-name").count() === 0 && await page.locator("#dock").isHidden());
+  await quiet(page);
+  await page.locator("#go-big").click();
   ok(size + "with one it starts", await says(page, "#strip", "In lobby") && await page.locator("#slip-name").count() === 0);
 
   await evening(page, "Busy night");

@@ -58,7 +58,7 @@ function keepDiary() {
   for (const kind of ["click", "input", "change"]) {
     addEventListener(kind, (e) => {
       const el = e.target instanceof Element && (e.target.closest("button, a, input, select, summary, label") || e.target);
-      if (el) diary.push({ kind, id: el.id, said: el.getAttribute("aria-label") || "", pane: el.closest("#rules, #view-mods, #wall, #dock, #plate-memos, #slips, #large") ? "edit" : "", ...now() });
+      if (el) diary.push({ kind, id: el.id, said: el.getAttribute("aria-label") || "", pane: el.closest("#rules, #naming, #view-mods, #wall, #dock, #plate-memos, #slips, #large") ? "edit" : "", ...now() });
     }, true);
   }
 }
@@ -100,7 +100,7 @@ async function readPage() {
 
 const HARMLESS = ["check_mods", "sign-in", "sign-out"];
 // The buttons that may change something on a server. Everything else on the page must never do that.
-const COMMANDS = /^(go-\d+|go-free|go-big|set-up|restart|restart-plain|stop-now|stop-now-s|stop-trying|slip-(start|off|fix|restart|restart-e|later|keep)|ask-(now|later)|dock-(save|go))$/;
+const COMMANDS = /^(go-\d+|go-free|go-big|set-up|restart|restart-plain|stop-now|stop-now-s|stop-trying|slip-(start|off|fix|restart|restart-e|later|keep)|ask-(now|later)|dock-(save|go)|name-keep)$/;
 
 // What a seed decides before the first step.
 function kindOf(seed) {
@@ -354,7 +354,7 @@ class Walk {
       if (["save", "mod"].includes(name)) {
         const isGoingOn = name === "mod" && port in this.chain;
         if (!isGoingOn && this.allowed?.port !== port) return `a ${name} went to ${this.unport(String(port))} without a press that is meant for it`;
-        if (!isGoingOn) this.chain[port] = this.allowed.id !== "dock-save";
+        if (!isGoingOn) this.chain[port] = !["dock-save", "name-keep"].includes(this.allowed.id);
         this.allowed = null;
       } else if (this.chain[port]) this.chain[port] = false;
       else if (this.allowed?.port === port) {

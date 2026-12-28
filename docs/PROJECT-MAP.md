@@ -116,6 +116,7 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | `actions.js` | What a press on a button does: what is asked and said first |
 | `tiles.js`, `strip.js`, `question.js` | The servers along the top, the bar that never leaves, the question before people are sent out |
 | `notices.js`, `plate.js`, `savebar.js` | The slips above the maps, the server's own sheet or what an empty slot says instead of it, the violet bar |
+| `naming.js` | The server name in the bar at the top, and the field to change it there |
 | `about.js` | Nickname and Auto start under the map, which are saved at once |
 | `container.js` | The slips about the whole container: room for five servers, other containers, folders that are not used |
 | `wall.js`, `large.js`, `mods.js`, `rules.js` | The wall of maps with its filters, the large map, the Mods tab, the Match rules tab |

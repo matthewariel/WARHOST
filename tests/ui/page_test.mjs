@@ -541,7 +541,7 @@ groups.slots = async ({ id, machine, ok, part: screen }) => {
   ok(named("one server needs no count"), await text(page, "#wh-count") === "", await text(page, "#wh-count"));
   ok(named("the example says what it is"), /^Stopped ?, ?Example/i.test(await text(page, `#ts-${id(0)}`)) && /This is an example server[\s\S]*nobody can see it yet[\s\S]*Name it/.test(await text(page, "#slips")), await text(page, `#ts-${id(0)}`) + " | " + await text(page, "#slips"));
   await page.click("#go-big");
-  const field = () => page.evaluate(() => { const at = document.activeElement; return at.id === "r-serverName" && at.selectionStart === 0 && at.selectionEnd === at.value.length; });
+  const field = () => page.evaluate(() => { const at = document.activeElement; return at.id === "name-new" && at.selectionStart === 0 && at.selectionEnd === at.value.length; });
   ok(named("the first Start of an unchanged example leads to its name, which can be typed over, and starts nothing"), await field() && !asked.length && /press Start again/.test(await text(page, "#slips")), asked.join() + " | " + await text(page, "#slips"));
   await calm(page);
   await page.keyboard.type("Thursday 2v2");
@@ -554,7 +554,7 @@ groups.slots = async ({ id, machine, ok, part: screen }) => {
   await page.evaluate(() => scrollTo(0, 0));
   await (isShared ? page.tap("#srv-free") : page.click(tileOf(2)));
   const at = isShared ? 1 : 2;
-  ok(named("a tap on an empty slot only opens it"), await until(page, "#shut", new RegExp(`This slot is free.*game port ${id(at)}`)) && await page.locator("#table").isHidden() && await page.locator("#plate").isHidden() && new URL(page.url()).hash === `#${id(at)}/rules` && !asked.length, await text(page, "#shut") + " " + page.url() + " " + asked.join());
+  ok(named("a tap on an empty slot only opens it"), await until(page, "#shut", new RegExp(`This slot is free.*game port ${id(at)}`)) && await page.locator("#table").isHidden() && await page.locator("#plate").isHidden() && new URL(page.url()).hash === `#${id(at)}/maps` && !asked.length, await text(page, "#shut") + " " + page.url() + " " + asked.join());
   await calm(page);
   await page.click(isShared ? "#go-free" : "#set-up");
   ok(named("Set up makes a stopped example there"), await until(page, "#srv-state", /Stopped/) && await page.locator("#table").isVisible() && asked.length === 1 && asked[0].startsWith(`/api/s/${id(at)}/create`) && (await state(host, at)).example === true && (await state(host, at)).state === "stopped", asked.join());
@@ -765,6 +765,199 @@ groups.about = async ({ id, machine, ok, part: screen }) => {
 // ---------- a press that leaves a field ----------
 
 // Leaving a field changes the page before the mouse button is up again. What is pressed then still has to work.
+groups.name = async ({ id, machine, ok, part: screen }) => {
+  const host = await machine({ states: ["lobby", "stopped", "stopped", "example"], step: 0.3 }), page = await open(host, screen), named = (what) => `${screen}: ${what}`;
+  const asked = [], field = page.locator("#name-new"), name = () => text(page, "#srv-name"), focus = () => page.evaluate(() => document.activeElement.id), top = () => page.evaluate(() => scrollY);
+  page.on("request", (request) => { if (request.method() === "POST") asked.push(new URL(request.url()).pathname.replace("/api/s/", "")); });
+  const visit = async (n) => { await page.evaluate(() => scrollTo(0, 0)); await click(page, `#srv-${id(n)}`); await isRead(page); await calm(page); };
+  const press = async (selector) => tap(page, screen, await middle(page, selector)), typed = async (words) => { await press("#name-edit"); await page.keyboard.type(words); };
+  const has = async (n, words) => { for (let look = 0; look < 40 && (await state(host, n)).saved.serverName !== words; look += 1) await wait(150); return (await state(host, n)).saved.serverName === words; };
+  const isShut = async () => await field.isHidden() && await page.locator("#srv-name").isVisible();
+
+  // A stopped server.
+  await visit(1);
+  const old = await name();
+  await press("#name-edit");
+  ok(named("the pencil opens a field with the name in it, ready to be typed over, that says who sees it"), await focus() === "name-new" && await field.inputValue() === old && await field.evaluate((at) => at.selectionStart === 0 && at.selectionEnd === at.value.length) && /Players see this in WARNO/.test(await text(page, "#naming")), await focus());
+  await page.keyboard.type("Not this one");
+  ok(named("what is typed is a change that is not saved"), /Server name: Not this one/.test(await text(page, "#dock")) && /Not saved/.test(await text(page, `#srv-${id(1)}`)), await text(page, "#dock"));
+  await click(page, "#tab-rules");
+  ok(named("and the field on the Match rules tab has it as well"), await page.inputValue("#r-serverName") === "Not this one");
+  await click(page, "#tab-maps");
+  await press("#name-drop");
+  ok(named("the cross brings the old name back, and nothing was sent"), await isShut() && await name() === old && await page.locator("#dock").isHidden() && !asked.length && await focus() === "name-edit", await name() + " " + asked.join());
+  await calm(page);
+  await typed("Nor this one");
+  await page.keyboard.press("Escape");
+  ok(named("so does Escape"), await isShut() && await name() === old && await page.locator("#dock").isHidden() && !asked.length);
+  await calm(page);
+  await pick(page, AIRPORT);
+  await page.evaluate(() => scrollTo(0, 0));
+  await typed("  Saturday 3v3 ");
+  await press("#name-keep");
+  ok(named("the tick saves the name and nothing else, and the picked map still waits"), await has(1, "Saturday 3v3") && (await state(host, 1)).saved.map !== AIRPORT && await until(page, "#dock", /^Map: .*Airport/) && !/Server name/.test(await text(page, "#dock")) && await isShut() && await name() === "Saturday 3v3" && asked.join() === `${id(1)}/save`, asked.join() + " | " + await text(page, "#dock"));
+  await click(page, "#dock-undo");
+  await calm(page);
+  asked.length = 0;
+  await press("#name-edit");
+  await page.keyboard.press("Enter");
+  ok(named("Enter without a change closes the field and sends nothing"), await isShut() && !asked.length);
+  await calm(page);
+  await typed(" ");
+  await page.keyboard.press("Enter");
+  const unnamed = await accessibility(page);
+  ok(named("the field is still called Server name for a screen reader"), !unnamed.length && await page.getByRole("textbox", { name: "Server name", exact: true }).first().getAttribute("id") === "name-new", unnamed.join("; "));
+  ok(named("no name at all: says why it is not saved, and the field stays"), /Give the server a name/.test(await text(page, "#naming")) && await focus() === "name-new" && !asked.length, await text(page, "#naming"));
+  await page.keyboard.type("Sunday");
+  ok(named("and that goes with the first letter"), /Players see this/.test(await text(page, "#naming")));
+  await click(page, "#dock-save");
+  ok(named("the save bar's own Save closes the field too"), await has(1, "Sunday") && await page.waitForSelector("#naming", { state: "hidden" }).then(() => true) && await name() === "Sunday");
+  await calm(page);
+
+  // Half typed, and then another server.
+  await typed("Half a na");
+  await visit(2);
+  ok(named("another server: the field is closed, and what was typed waits on its own server as not saved"), await isShut() && /Not saved/.test(await text(page, `#srv-${id(1)}`)) && !/Half/.test(await name()), await text(page, `#srv-${id(1)}`));
+  await visit(1);
+  ok(named("back there it is still the change"), /Server name: Half a na/.test(await text(page, "#dock")));
+  await press("#name-edit");
+  ok(named("and the field has it"), await field.inputValue() === "Half a na");
+  await host.tell({ server: 1, save: { serverName: "Theirs" } });
+  ok(named("somebody else has saved another name: the save bar asks, and the tick waits for that"), await until(page, "#dock", /Somebody else changed this server/) && await page.locator("#name-keep").isDisabled());
+  await click(page, "#dock-theirs");
+  ok(named("their name is in"), await until(page, "#srv-name", /^Theirs$/), await name());
+  await calm(page);
+
+  // The field is open, nobody types, and the saved name changes. The cross must not bring back the older one.
+  await press("#name-edit");
+  await host.tell({ server: 1, save: { serverName: "Theirs again" } });
+  await page.waitForFunction(() => document.getElementById("name-new").value === "Theirs again");
+  await press("#name-drop");
+  ok(named("another name was saved while the field was open: the cross keeps that one"), await name() === "Theirs again" && await page.locator("#dock").isHidden(), await name());
+  await calm(page);
+  await press("#name-edit");
+  await page.keyboard.press("End");
+  await page.keyboard.type("x");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type(" new");
+  ok(named("the old name in between does not close the field"), await field.inputValue() === "Theirs again new", await field.inputValue());
+  await field.evaluate((at) => at.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 229, bubbles: true })));
+  ok(named("Escape that only drops a word of Japanese or Chinese keeps the field"), await field.inputValue() === "Theirs again new" && await field.isVisible());
+  await page.keyboard.press("Escape");
+  await calm(page);
+
+  // A pack that came with a map which is not saved yet goes with it, also when a name was saved in between.
+  await host.tell({ server: 1, save: { map: HESSE, mods: [], serverName: "Packs" } });
+  await until(page, "#srv-name", /^Packs$/);
+  await pick(page, PADDY);
+  await page.evaluate(() => scrollTo(0, 0));
+  await typed("Packed");
+  await press("#name-keep");
+  await has(1, "Packed");
+  await calm(page);
+  await pick(page, HESSE);
+  ok(named("the name is saved in the middle of a choice: the pack for the other map still goes with that map"), await page.waitForSelector("#dock", { state: "hidden", timeout: 4000 }).then(() => true, () => false), await page.locator("#dock").isVisible() ? await text(page, "#dock") : "");
+
+  // The pencil right after a nickname, with the button held as a hand holds it.
+  await page.evaluate(() => scrollTo(0, 0));
+  for (const [nickname, what] of [["Crew", "a new nickname"], ["", "an emptied one"]]) {
+    await page.locator("#nickname").focus();
+    await page.keyboard.press("ControlOrMeta+A");
+    await (nickname ? page.keyboard.type(nickname) : page.keyboard.press("Delete"));
+    const at = await middle(page, "#name-edit");
+    if (isTouch(screen)) await page.touchscreen.tap(...at);
+    else {
+      await page.mouse.move(...at);
+      await page.mouse.down();
+      await page.waitForTimeout(90);
+      await page.mouse.up();
+    }
+    ok(named(`the pencil pressed right after ${what}: the field opens, and the nickname is kept`), await until(page, "#strip", /Server name/) && await focus() === "name-new" && await until(page, "#hint-nickname", /^Saved$/) && (await state(host, 1)).nickname === nickname, await focus());
+    await page.keyboard.press("Escape");
+    await calm(page);
+  }
+
+  // A server that runs, with a nickname.
+  await host.tell({ server: 0, do: { command: "about", nickname: "Friday crew" } });
+  await visit(0);
+  await until(page, "#srv-name", /^Friday crew$/);
+  ok(named("the note under the nickname says what players see instead"), (isTouch(screen) ? /^Players see: Friday 3v3 \| Ramstein Air Base$/ : /^Players don't see it. In WARNO this server is called Friday 3v3 \| Ramstein Air Base$/).test(await text(page, "#nick-note")) && (isTouch(screen) || await text(page, "#srv-below") === "Players see: Friday 3v3 | Ramstein Air Base"), await text(page, "#nick-note"));
+  await press("#name-edit");
+  ok(named("with a nickname the field still has the name for the players"), await field.inputValue() === "Friday 3v3 | Ramstein Air Base", await field.inputValue());
+  await page.keyboard.type("Next week 3v3");
+  await page.keyboard.press("Enter");
+  ok(named("on a server that runs the new name waits for the next start, and the page says so"), await has(0, "Next week 3v3") && await until(page, "#slips", /Waiting for the next start.*Server name: .*Next week 3v3/) && await name() === "Friday crew" && await text(page, "#srv-below") === "From the next start: Next week 3v3" && (await state(host, 0)).running.serverName === "Friday 3v3 | Ramstein Air Base", await text(page, "#slips"));
+
+  ok(named("until then the note has the name that players still see"), /Friday 3v3 \| Ramstein Air Base$/.test(await text(page, "#nick-note")), await text(page, "#nick-note"));
+
+  // The field is part of the strip, which stays at the top of the screen.
+  await calm(page);
+  for (const down of [260, 900]) {
+    await page.evaluate((to) => scrollTo({ top: to, behavior: "instant" }), down);
+    await page.waitForTimeout(150);
+    await press("#name-edit");
+    const before = await top();
+    await page.keyboard.type("Typed far down the page");
+    await page.waitForTimeout(150);
+    ok(named(`typing ${down} px down does not move the page`), await focus() === "name-new" && Math.abs(await top() - before) < 2, `${before} to ${await top()}`);
+    await page.keyboard.press("Escape");
+    await calm(page);
+  }
+
+  // A double click.
+  await visit(1);
+  const [x, y] = await page.evaluate(() => { const box = document.getElementById("srv-name").getBoundingClientRect(); return [box.x + 20, box.y + box.height / 2]; });
+  if (!isTouch(screen)) {
+    await page.mouse.dblclick(...await middle(page, "#name-edit"));
+    ok(named("a double click on the pencil opens the field too, and leaves it open"), await focus() === "name-new" && await field.isVisible(), await focus());
+    await page.keyboard.press("Escape");
+    await calm(page);
+    await page.mouse.dblclick(x, y);
+    ok(named("a double click on the name opens the field"), await focus() === "name-new");
+    await page.keyboard.type("Clicked twice");
+    await page.mouse.dblclick(...await middle(page, "#name-keep"));
+    ok(named("a double click on the tick saves, and does not open the field again"), await has(1, "Clicked twice") && await isShut());
+    await calm(page);
+    await page.mouse.dblclick(...await middle(page, `#srv-${id(2)} .t-names b`));
+    ok(named("a double click on the name in a tile opens that server and its field"), await until(page, "#strip", /Server name/) && await focus() === "name-new" && page.url().includes(`#${id(2)}/`) && await field.inputValue() === (await state(host, 2)).saved.serverName, page.url());
+    await page.keyboard.press("Escape");
+    await calm(page);
+    await page.mouse.dblclick(...await middle(page, `#srv-${id(1)} .t-map`));
+    ok(named("anywhere else on a tile it only opens the server"), page.url().includes(`#${id(1)}/`) && await isShut());
+    await page.mouse.dblclick(...await middle(page, `#srv-${id(4)}`));
+    ok(named("an empty slot has no name to change"), await until(page, "#shut", /This slot is free/) && await isShut() && await page.locator("#name-edit").isHidden());
+    await page.mouse.dblclick(...await middle(page, "#srv-name"));
+    await calm(page);
+    await page.click("#set-up");
+    ok(named("and what was clicked twice there is forgotten once it has a server"), await until(page, "#srv-state", /Stopped/) && await page.waitForTimeout(400).then(isShut) && await focus() !== "name-new", await focus());
+  }
+
+  // The example, from its notice to the first start.
+  await visit(3);
+  await page.click("#slip-name");
+  ok(named("Name it on the example opens the field, on the tab that is open"), await focus() === "name-new" && await page.locator("#view-maps").isVisible());
+  await page.keyboard.type("Thursday");
+  asked.length = 0;
+  await press("#name-keep");
+  ok(named("with a name it is no example any more, and still off"), await has(3, "Thursday") && await until(page, "#slips", /^(?!.*example)/) && (await state(host, 3)).state === "stopped" && !(await state(host, 3)).example && asked.join() === `${id(3)}/save`, asked.join() + await text(page, "#slips"));
+  await calm(page);
+
+  // WARHOST refuses, and is silent.
+  await host.tell({ server: 3, mood: "refuse" });
+  await typed("Refused");
+  await press("#name-keep");
+  ok(named("a refused name is said, and it stays a change"), await until(page, "#slips", /did not work/) && /Server name: Refused/.test(await text(page, "#dock")), await text(page, "#slips"));
+  await host.tell({ server: 3, mood: "good" });
+  ok(named("and nothing has changed there"), (await state(host, 3)).saved.serverName === "Thursday");
+  await click(page, "#dock-undo");
+  await calm(page);
+  await press("#name-edit");
+  const troubles = [...await page.evaluate(tooWide), ...isTouch(screen) ? await page.evaluate(tooSmall) : [], ...await page.evaluate(cutOff), ...await accessibility(page)];
+  ok(named("the open field: nothing is too wide, too small or cut off, and a screen reader can use it"), !troubles.length, troubles.join("; "));
+  if (isTouch(screen)) ok(named("the field has letters of 16 px, or an iPhone zooms in"), await field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)) >= 16);
+  await close(page);
+};
+
 groups.leaving = async ({ id, machine, ok }) => {
   const host = await machine({ states: ["lobby", "stopped", "stopped"], step: 0.2 }), page = await open(host), field = page.locator("#nickname");
   const press = async (selector, held = 150) => {
@@ -1419,11 +1612,11 @@ groups.keyboard = async ({ id, machine, ok }) => {
   await tiles(page, 3);
   await page.focus("#look-open");
   const order = [];
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < 13; i += 1) {
     await page.keyboard.press("Tab");
     order.push(await at());
   }
-  ok("Tab goes tile, its button, next tile, the empty slots too, and then to the strip", order.join() === [0, 1, 2, 3, 4].flatMap((n) => [`srv-${id(n)}`, `go-${id(n)}`]).concat("restart", "go-big").join(), order.join());
+  ok("Tab goes tile, its button, next tile, the empty slots too, and then to the strip", order.join() === [0, 1, 2, 3, 4].flatMap((n) => [`srv-${id(n)}`, `go-${id(n)}`]).concat("name-edit", "restart", "go-big").join(), order.join());
   await page.focus(`#srv-${id(2)}`);
   await page.keyboard.press("Enter");
   await page.focus(`#go-${id(2)}`);
@@ -2249,7 +2442,7 @@ groups.walker = (tools) => walker({ ...tools, browser });
 // ---------- run ----------
 
 // Groups that say everything once per screen, theme, or number of servers. Each of these runs on its own.
-const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"], later: ["desk", "phone"], slots: ["desk", "phone"], about: ["desk", "phone"], container: ["desk", "phone"], controls: controlParts, walker: SEEDS };
+const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes: [1, 2, 3, 5], start: ["desk", "phone"], taps: ["phone", "upright", "laptop"], later: ["desk", "phone"], slots: ["desk", "phone"], about: ["desk", "phone"], name: ["desk", "phone"], container: ["desk", "phone"], controls: controlParts, walker: SEEDS };
 // The two long groups are the same page in every browser, so on every push only Chromium has them. The weekly run asks for them by name.
 const GROUPS = { all: Object.keys(groups), flows: Object.keys(groups).filter((name) => name !== "looks" && (isChromium || !["controls", "walker"].includes(name))) };
 const names = [...new Set(asked.split(",").flatMap((name) => GROUPS[name] || [name]))];

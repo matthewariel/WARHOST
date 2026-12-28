@@ -15,6 +15,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { scroll-padding-top: calc(var(--strip-now) + 20px); scroll-padding-bottom: calc(var(--dock-h) + 20px); -webkit-text-size-adjust: 100%; }
+/* The field for the name is in the strip itself. With room kept for the strip above it, every letter would push the page up. */
+html:has(#name-edit:focus, #naming :focus) { scroll-padding-top: 0; }
 body {
   overflow-anchor: none; /* see holdStill in js/main.js. On html it would have no effect */
   margin: 0; background: var(--table-print), var(--table); color: var(--ink);
@@ -130,7 +132,18 @@ h1:focus-visible, h2:focus-visible { outline: 0; } /* headings only take the foc
 /* strip */
 .strip { position: relative; background: var(--bar); color: var(--on-bar); border-top: 2px solid var(--rule); border-bottom: 1px solid var(--rule); --focus: var(--on-bar); }
 .strip-in { display: grid; grid-template-columns: var(--side-w) minmax(150px, auto) minmax(196px, auto) minmax(0, 1fr) auto; align-items: center; column-gap: var(--room-gap); min-height: var(--strip-h); padding: 6px var(--gut-r) 6px var(--gut-l); }
-.strip h1 { font-size: var(--t-l); font-weight: 700; font-stretch: 94%; line-height: 1.24; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.strip h1 { font-size: var(--t-l); font-weight: 700; font-stretch: 94%; line-height: 1.24; padding-top: 5px; margin-top: -5px; /* for the marks on tall letters */ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* the name, with the pencil beside the one that it changes */
+.named { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: start; align-items: center; column-gap: 6px; min-width: 0; }
+.named p { grid-area: 2 / 1; font-size: var(--t-xs); line-height: 1.3; color: var(--bar-2); font-stretch: 92%; overflow-wrap: anywhere; } .named p bdi { color: var(--on-bar); font-weight: 600; }
+.named.below h1 { grid-column: 1 / -1; -webkit-line-clamp: 1; }
+.pen { display: grid; place-items: center; width: 32px; height: 32px; color: var(--bar-2); border-radius: 2px; } .pen .glyph { width: 16px; height: 16px; } .pen:hover { color: var(--on-bar); box-shadow: inset 0 0 0 1.5px var(--bar-line); }
+.named.below .pen { grid-area: 2 / 2; height: 24px; width: 28px; } .named.below .pen .glyph { width: 14px; height: 14px; }
+.naming { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 3px 8px; align-items: center; min-width: 0; }
+.naming label { grid-area: 1 / 1; font-size: var(--t-xs); font-weight: 700; line-height: 1.3; } .naming p { grid-area: 1 / 1 / auto / -1; justify-self: end; font-size: var(--t-xs); line-height: 1.3; color: var(--bar-2); font-stretch: 92%; }
+.naming p.wrong { justify-self: start; color: var(--bar-bad); font-weight: 600; } .naming:has(.wrong) label { opacity: 0; }
+.naming .text { grid-area: 2 / 1; min-height: 38px; padding: 5px 10px; color: var(--ink); border-color: var(--on-bar); font-weight: 600; } .naming .text[aria-invalid=true] { border-color: var(--bad); } .naming .text:focus-visible { outline-offset: 0; }
+.naming .quiet { min-height: 38px; padding: 0; display: grid; place-items: center; } .naming .glyph { width: 17px; height: 17px; } .naming .keep { background: var(--on-bar); border-color: var(--on-bar); color: var(--bar); } .naming .quiet:disabled { opacity: .5; }
 .cell { font-size: var(--t-s); line-height: 1.25; min-width: 0; }
 .cell > small { display: block; font-size: var(--t-xs); color: var(--bar-2); font-stretch: 92%; }
 .cell strong { font-weight: 600; } .cell.mute { visibility: hidden; }
@@ -208,7 +221,7 @@ h1:focus-visible, h2:focus-visible { outline: 0; } /* headings only take the foc
 .plate-foot { padding: 0 16px 4px; }
 .about { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 14px; align-items: center; padding: 9px 0 10px; border-bottom: 1px solid var(--hair); }
 .about .cap, .about .calm { grid-column: 1 / -1; }
-.about .text { min-height: 40px; padding-block: 5px; } .about .calm { margin-top: 3px; line-height: 1.35; }
+.about .text { min-height: 40px; padding-block: 5px; } .about .calm { margin-top: 3px; line-height: 1.35; } #nick-note { overflow-wrap: anywhere; } #nick-public { color: var(--ink); font-weight: 600; }
 .tick { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; font-size: var(--t-s); font-weight: 700; cursor: pointer; }
 .tick input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--key); }
 .about .text:disabled, .tick:has(:disabled) { color: var(--ink-2); cursor: default; } .about .text:disabled { border-style: dashed; }
@@ -518,6 +531,8 @@ select.text { padding-right: 8px; text-overflow: ellipsis; }
 }
 /* on a low screen all rules stay above the save bar */
 @media (min-width: 73.8125em) and (max-height: 50em) { .block .rule { padding-block: 5px 7px; gap: 3px; } }
+/* Start is as wide from the beginning as it gets with the first letter of a new name, or the field would jump */
+@media (min-width: 53.8125em) and (max-width: 73.75em) { .renaming .big { min-width: 184px; } }
 @media (max-width: 73.75em) {
   :root { --side-w: 18.75rem; --room-gap: 22px; }
   .strip-in { grid-template-columns: minmax(0, 1fr) auto auto auto; }
@@ -575,7 +590,12 @@ select.text { padding-right: 8px; text-overflow: ellipsis; }
   .tile.current .go, .tile.current.live .go, .tile.current:not(.live):not(.bad):not(.busy) .go { background: transparent; border-color: var(--on-bar); color: var(--on-bar); }
   .t-open:focus-visible::after { outline-offset: -3px; }
   .strip-in { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "all name go" "all stat go" "left left left"; gap: 0; padding-block: 7px 9px; }
-  .strip h1 { grid-area: name; font-size: 1.0625rem; font-stretch: 78%; line-height: 1.3; -webkit-line-clamp: 1; }
+  .named { grid-area: name; column-gap: 0; grid-template-columns: minmax(0, max-content) 1fr; } .strip h1 { font-size: 1.0625rem; font-stretch: 78%; line-height: 1.3; -webkit-line-clamp: 1; }
+  /* the pencil is as high as the line, and a thumb gets more */
+  .named p, .named.below p { display: none; } .named .pen, .named.below .pen { grid-area: 1 / 2; justify-self: start; position: relative; z-index: 2; width: 44px; height: 44px; margin: -8px -5px -12px; box-shadow: none; } .named.below h1 { grid-column: 1; } .pen:focus-visible { outline-offset: -9px; }
+  .named p.waits, .named.below p.waits { display: block; grid-area: 2 / 1 / auto / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .renaming .strip-in { grid-template-areas: "edit edit edit" "all stat go" "left left left"; }
+  .naming { grid-area: edit; margin-bottom: 8px; position: relative; z-index: 2; grid-template-columns: minmax(0, 1fr) 48px 48px; } .naming .text, .naming .quiet { min-height: 44px; } .naming .text { font-size: 1rem; }
   .c-state { grid-area: stat; display: flex; align-items: baseline; gap: 0; white-space: nowrap; overflow: hidden; }
   .c-state { position: static; } .to-slips { inset: 0; } .strip .acts-main, .all-five { position: relative; z-index: 2; } /* the whole strip but its buttons, for a thumb */
   .c-state small { overflow: hidden; text-overflow: ellipsis; font-size: var(--t-s); color: var(--on-bar); } .c-state small:not(.bare)::before { content: ":"; margin-right: 4px; }
@@ -628,7 +648,7 @@ select.text { padding-right: 8px; text-overflow: ellipsis; }
   .wall { grid-template-columns: repeat(auto-fill, minmax(min(9.375rem, calc(50% - 5px)), 1fr)); gap: 10px; }
   .sheet { padding: 6px 7px 8px; } .two > * { min-height: 44px; font-stretch: 76%; } .two .mk { display: none; }
   .shut { padding: 18px 16px; } .shut .btn { width: 100%; }
-  .about { padding: 6px 0 7px; } .about .text, .tick { min-height: 44px; } .about .calm { margin-top: 0; font-size: var(--t-xs); font-stretch: 84%; line-height: 1.3; }
+  .about { padding: 4px 0 5px; row-gap: 1px; } #nick-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .about .text, .tick { min-height: 44px; } .about .calm { margin-top: 0; font-size: var(--t-xs); font-stretch: 84%; line-height: 1.3; }
   .about:has(+ #plate-memos:empty):has(~ .facts:not(.open)) { border-bottom: 0; }
   .ledger { padding: 2px 14px 10px; } .l-head h3 span { display: block; margin: 0; }
   .mod { gap: 4px; } .mod .ver, .mod .mod-pol { margin-left: 0; } .mod-pol { gap: 0 22px; margin-top: 4px; }

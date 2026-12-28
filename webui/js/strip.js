@@ -78,7 +78,7 @@ export function renderStrip() {
   byId("to-slips").hidden = words.look !== "bad" || isClosed(server); // what is wrong with a closed one stands right below
   sub.classList.toggle("bare", !words.long && !words.seats);
   sub.replaceChildren(
-    ...(words.seats ? [h("span", { class: "only-s" }, draining ? "" : words.seats + (state === "match" ? ", " : ""))] : []),
+    ...(words.seats ? [h("span", { class: "only-s" }, draining ? "" : words.seats + (state === "match" || words.look === "bad" ? ", " : ""))] : []),
     h("span", { class: words.look === "live" && state === "lobby" && !draining ? "only-l" : "" }, words.long),
     ...(words.tail ? [h("span", { class: "only-l" }, words.tail)] : []));
 

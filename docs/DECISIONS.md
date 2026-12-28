@@ -65,6 +65,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-27 The example never starts by itself: a new install shows one server to set up, and it is off.
 - 2026-12-27 The first lobby is Airport 3v3: a map of the game itself that many know; 6 players, teams of 3, and still 2 to start.
 - 2026-12-27 The page starts in dark: Signal in dark on a first visit, whatever the device prefers; light and "Same as my device" stay one click away.
+- 2026-12-28 The server name is changed at the top: a pencil or a double click, and a check mark that saves the name alone.
 - 2026-12-28 WARHOST looks up the public address: Public WAN IP is empty and under Show more settings; Amazon and Cloudflare are asked; a new address restarts an empty server.
 - 2026-12-27 Nicknames are private: only the page shows them, never Eugen's server, the log, or the text people copy to join.
 - 2026-12-27 Each server runs in a folder of links: `/run/warhost/<port>/` leads to the program and to the owner's files; nothing is copied.
@@ -430,6 +431,12 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** A first visit shows Signal in dark, whatever the device prefers. Light and "Same as my device" are under Appearance, and a choice is remembered in that browser.
 
 **Reason:** The maintainer wants dark as the default, because that is what most players choose. Before, the page followed the device.
+
+## 2026-12-28 — The server name is changed at the top
+
+**Decision:** The bar at the top has a pencil beside the server name, and a double click works too. A check mark saves the name alone, and a cross keeps the old one. "Name it" on the example opens the same field. The box for the nickname says that players do not see it, and what the server is called for them.
+
+**Reason:** The nickname was the large field under the map, and the server name one of twelve match rules, so it was easy to type the name for the players into the wrong field. The field on the Match rules tab stays, because the name belongs to the settings that are saved together.
 
 ## 2026-12-28 — WARHOST looks up the public address
 

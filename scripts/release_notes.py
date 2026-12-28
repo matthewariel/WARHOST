@@ -139,8 +139,8 @@ Before this, every server needed its own container, with the same login and key 
 - Every server has its own Start and Stop. You can keep different setups ready, like a 2v2, a 10v10 and one against the AI, and just start the one you want that evening.
 - To add a server, open an empty place on the page and press Set up. Then forward its game port. They use 10400 to 10404, one each.
 - Auto start decides which servers come back after an update or a reboot, the same idea as Autostart on Unraid's Docker tab. With it off, a server stays off until you press Start.
-- You can give each server a nickname. Only your page shows it, players still see the server name.
-- On a new install nothing starts by itself anymore. You get an example server that is off. Name it, pick a map, press Save and start. That way WARNO's server list doesn't fill up with default servers nobody plays on.
+- You can change the server name right at the top now, just click the pencil next to it. You can also give each server a nickname, only your page shows that one and players still see the server name.
+- On a new install nothing starts by itself anymore. You get an example server that is off. Name it, pick a map and start it. That way WARNO's server list doesn't fill up with default servers nobody plays on.
 - You don't have to look up your public IP address anymore. WARHOST finds it by itself, and if your provider gives you a new one, the server restarts with it once nobody is in. For that it asks a page of Amazon, or one of Cloudflare. If you want to type the address in, the field is still there under Show more settings. A container you already have keeps the address from its form, [the install guide](https://github.com/matthewariel/WARHOST/blob/main/docs/INSTALL-UNRAID.md#let-warhost-look-up-the-public-address) shows how to switch.
 - One server crashing or having bad settings doesn't touch the others. Restarting or updating the container does stop all of them though, so do that when nobody is playing.
 

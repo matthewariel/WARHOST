@@ -36,6 +36,8 @@ const typeName = typeInto("#r-serverName"), search = typeInto("#q");
 const changed = inTurn(pick(AIRPORT), typeName("Typed before 2v2"), press("[aria-label='More: Max players']"));
 const CHANGES = { map: AIRPORT, players: 7, serverName: "Typed before 3v3" };
 
+const naming = inTurn(press("#name-edit"), waitFor("#name-new"));
+
 const crowd = [
   { name: "people in the lobby", all: true, how: ["mouse", "finger", "keys"] },
   { name: "nobody in the lobby", tell: [{ state: "lobby" }] },
@@ -56,6 +58,9 @@ const crowd = [
   { name: "a mod that stays on its version", tell: [{ do: { command: "mod", id: RAMSTEIN_MOD, mode: "pin", version: 14 } }], within: "#view-mods", tabs: ["mods"] },
   { name: "changes on a server with people", prepare: changed, wants: CHANGES, how: ["mouse", "finger", "keys"] },
   { name: "changes on an empty server", tell: [{ state: "lobby" }], prepare: changed, wants: CHANGES, within: "#head, #dock", tabs: ["maps"] },
+  { name: "the name at the top, opened", prepare: naming, within: "#strip", tabs: ["maps"], how: ["mouse", "finger", "keys"] },
+  { name: "the name at the top, typed", prepare: inTurn(naming, typeInto("#name-new")("Typed at the top")), wants: { serverName: "Typed at the top" }, within: "#strip", tabs: ["maps"], how: ["mouse", "finger", "keys"] },
+  { name: "the name at the top, on a stopped server", tell: [{ state: "stopped" }], prepare: inTurn(naming, typeInto("#name-new")("Typed at the top")), wants: { serverName: "Typed at the top" }, within: "#strip", tabs: ["maps"] },
   { name: "changes on a stopped server", tell: [{ state: "stopped" }], prepare: changed, wants: CHANGES, within: "#head, #slips, #plate, #dock", tabs: ["maps"] },
   { name: "changes while it starts", tell: [{ state: "stopped", more: { state: "starting" } }], prepare: changed, wants: CHANGES, within: "#dock", tabs: ["maps"] },
   { name: "somebody else saved, too", tabs: ["rules"], within: "#dock", anew: true, prepare: async (page, host) => {
@@ -115,7 +120,7 @@ const slots = [
   { name: "a slot whose port is taken", open: 3, within: "#head, #slips, #shut", tabs: ["maps"], prepare: says("cannot be used now") },
   { name: "a server that another container has", open: 4, within: "#head, #slips, #shut", tabs: ["maps"], prepare: says("Another container") },
   { name: "the example", open: 1, within: "#head, #slips, #plate", tabs: ["maps"], prepare: waitFor("#slip-name"), how: ["mouse", "finger", "keys"] },
-  { name: "the example, after a first Start", open: 1, within: "#go-big", tabs: ["maps"], prepare: inTurn(waitFor("#slip-name"), press("#go-big"), (page) => page.waitForFunction(() => document.activeElement.id === "r-serverName")) },
+  { name: "the example, after a first Start", open: 1, within: "#go-big", tabs: ["maps"], prepare: inTurn(waitFor("#slip-name"), press("#go-big"), (page) => page.waitForFunction(() => document.activeElement.id === "name-new")) },
   { name: "WARHOST is silent", within: "#head, #slips", tabs: ["maps"], container: [{ mood: "silent" }], unread: true, prepare: (page) => page.waitForFunction(() => /WARHOST does not answer/.test(document.getElementById("slips").innerText), null, { timeout: 20000 }) },
 ];
 const folders = { left_out: [{ port: 20410, folder: "20410/settings" }], strays: [{ folder: "warno-pve", why: "name" }] };
@@ -162,16 +167,17 @@ function portOf(control, open, states) {
 // Whether `lobby` has everything `wants` has.
 const carries = (lobby, wants) => Object.entries(wants).filter(([field, value]) => JSON.stringify(lobby?.[field]) !== JSON.stringify(value)).map(([field]) => `${field} is ${JSON.stringify(lobby?.[field])}`);
 
-// `asks` has [port, name, body]. A body can be a function of what was typed.
+// `asks` has [port, name, body]. A body can be a function of what was typed. With "the changes" the save has to carry what the scene
+// wants, or what a fourth entry makes of the words that were typed.
 function wrongAsk(asked, asks, scene, used) {
   const said = asked.map(({ port, name, body }) => `${name} to ${port ?? "the page"} ${JSON.stringify(body).slice(0, 90)}`).join(", ") || "nothing";
   if (asked.length !== asks.length) return `it asked ${said}, and not ${asks.map(([port, name]) => `${name} to ${port ?? "the page"}`).join(", ") || "nothing"}`;
-  for (const [i, [port, name, wanted]] of asks.entries()) {
+  for (const [i, [port, name, wanted, typed]] of asks.entries()) {
     const body = typeof wanted === "function" ? wanted(used) : wanted;
     if (asked[i].port !== port || asked[i].name !== name) return `it asked ${said}, and not ${name} to ${port}`;
     if (body !== "the changes" && JSON.stringify(asked[i].body) !== JSON.stringify(body)) return `${name} said ${JSON.stringify(asked[i].body)}`;
     if (body === "the changes") {
-      const missing = carries(asked[i].body.lobby, scene.wants || {});
+      const missing = carries(asked[i].body.lobby, typed ? typed(used) : scene.wants || {});
       if (asked[i].body.revision !== scene.states[port].revision) return "it did not save on top of the settings it had read";
       if (missing.length) return "the save does not carry the changes: " + missing.join(", ");
     }
@@ -319,8 +325,8 @@ class Visitor {
       if (!await until(agrees, 12000)) return `the page never says what the server does. It says ${now.states[port] ?? now.state}`;
     }
     if (now.dock && asks.some(([, what]) => what === "save")) return "the changes are still called not saved: " + now.dock;
-    for (const [port, what] of asks) {
-      const missing = what === "save" ? carries((await this.host.state(port - this.host.id(0))).saved, scene.wants || {}) : [];
+    for (const [port, what, , typed] of asks) {
+      const missing = what === "save" ? carries((await this.host.state(port - this.host.id(0))).saved, typed ? typed(used) : scene.wants || {}) : [];
       if (missing.length) return "the server did not get the changes: " + missing.join(", ");
     }
     return this.trouble.concat(this.asked.length > asks.length ? [wrongAsk(this.asked, asks, scene, used)] : []).join("; ");
