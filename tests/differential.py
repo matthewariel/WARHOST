@@ -689,10 +689,25 @@ class Side:
                 "steam was asked": questions(calls.read_text() if calls.exists() else "")}
 
 
+PROMISED = []
+
+
 def free_port():
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+    """A port nobody else gets as long as this process runs. Not one the system picks: it gives those to every connection that goes out
+    as well, so another program can have it before the page under test opens it. The tests of the page use the ports above 20000."""
+    while True:
+        port = random.SystemRandom().randrange(12000, 20000)
+        # Two test files that run at the same time see each other's promise by this name. It is gone when the process ends.
+        promise = socket.socket(socket.AF_UNIX)
+        try:
+            promise.bind(f"\0warhost-test-port-{port}")
+            with socket.socket() as probe:
+                probe.bind(("0.0.0.0", port))
+        except OSError:
+            promise.close()
+            continue
+        PROMISED.append(promise)
+        return port
 
 
 def compare(case, programs, tools, show, again=False):
