@@ -1495,8 +1495,12 @@ groups.wall = async ({ machine, ok, note }) => {
     await page.waitForTimeout(40);
     most = Math.max(most, await drawn());
   }
-  await page.waitForTimeout(600);
-  const holes = await page.evaluate(() => [...document.querySelectorAll(".sheet")].filter((sheet) => { const box = sheet.getBoundingClientRect(); return box.height && box.bottom > 0 && box.top < innerHeight && !sheet.querySelector(".map path"); }).length);
+  const countHoles = () => page.evaluate(() => [...document.querySelectorAll(".sheet")].filter((sheet) => { const box = sheet.getBoundingClientRect(); return box.height && box.bottom > 0 && box.top < innerHeight && !sheet.querySelector(".map path"); }).length);
+  let holes = await countHoles();
+  for (let look = 0; look < 50 && holes; look += 1) { // a busy machine takes its time to draw them
+    await page.waitForTimeout(100);
+    holes = await countHoles();
+  }
   ok("only sheets near the screen are drawn, and none in view is empty", top < 80 && most < 90 && holes === 0, `${top} at the start, never more than ${most}, ${holes} empty`);
 
   const count = async (choose) => {

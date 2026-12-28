@@ -692,7 +692,7 @@ def free_port():
         return probe.getsockname()[1]
 
 
-def compare(case, programs, tools, show):
+def compare(case, programs, tools, show, again=False):
     """Returns the differences of one case as text, or nothing."""
     with tempfile.TemporaryDirectory(prefix="warhost-diff-") as work, socket.socket() as holder:
         os.chmod(work, 0o755)
@@ -710,6 +710,9 @@ def compare(case, programs, tools, show):
                 run.process.terminate()
                 time.sleep(3)
                 run.process.kill()
+                # On a very busy machine v1.22, a shell script, can miss an interrupt. That says nothing about today's code, so the case gets one more try.
+                if side == "old" and not again:
+                    return compare(case, programs, tools, show, again=True)
                 log = b"".join((folder / name).read_bytes() for name in ("out", "err"))
                 return f"  {side}: {problem}\n{log.decode(errors='replace')}"
             finally:

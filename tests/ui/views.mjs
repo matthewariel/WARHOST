@@ -195,10 +195,16 @@ export async function open(browser, host, name, [screen, palette, light] = ["des
   return page;
 }
 
-// A picture of the page once it stands still: every map has its ground, and two pictures in a row are the same.
+// The page draws maps a few at a time, and only near the screen. On a busy machine one can still be empty when nothing else moves any more.
+const emptyMaps = (page) => page.evaluate(() => [...document.querySelectorAll("#wall .map:not(:has(path))")].filter((map) => {
+  const { top, bottom, height } = map.getBoundingClientRect();
+  return height && bottom > 0 && top < innerHeight;
+}).length);
+
+// A picture of the page once it stands still: every map on the screen is drawn, and two pictures in a row are the same.
 export async function photograph(page) {
   for (let last = null, tries = 0; tries < 100; tries += 1) {
-    const waiting = page.under.size, now = await page.screenshot({ caret: "hide", animations: "disabled" });
+    const waiting = page.under.size + await emptyMaps(page), now = await page.screenshot({ caret: "hide", animations: "disabled" });
     if (!waiting && !page.under.size && last && now.equals(last)) return now;
     last = now;
     await page.waitForTimeout(150);
