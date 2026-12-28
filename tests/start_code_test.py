@@ -166,6 +166,21 @@ class StartCode(unittest.TestCase):
         wanted = "-".join(f"{mod}/[0-9]+" for mod in LISTED)
         self.assertRegex((self.settings / "variables.ini").read_text(), f"(?m)^ModList = {wanted}$")
 
+    def test_the_public_address_is_looked_up_when_the_field_is_empty(self):
+        self.script("bin/wget", "#!/bin/sh\necho 203.0.113.77\n")
+        self.script("server/entrypoint2.sh", STAYS.replace("echo Entering", 'echo "It got $EXPOSEDIP" > "$PIDS.address"\necho Entering'))
+        self.start(EXPOSEDIP="")
+        self.runs()
+        self.assertEqual((self.work / "pids.address").read_text(), "It got 203.0.113.77\n")
+        self.assertIn("Public WAN IP is empty, so WARHOST has looked up the public address", self.log())
+        self.assertNotIn("203.0.113.77", self.log(), "people post their logs")
+
+    def test_without_a_page_and_an_address_the_container_ends_with_a_sentence(self):
+        self.start(EXPOSEDIP="")
+        self.assertEqual(self.ends(), 1)
+        self.assertIn("could not look up the public IP address of your internet connection", self.log())
+        self.assertFalse(self.pids.exists())
+
     def test_a_dead_server_is_named_in_the_log(self):
         self.start()
         os.kill(self.runs(), signal.SIGKILL)

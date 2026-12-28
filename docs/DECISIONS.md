@@ -65,6 +65,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-27 The example never starts by itself: a new install shows one server to set up, and it is off.
 - 2026-12-27 The first lobby is Airport 3v3: a map of the game itself that many know; 6 players, teams of 3, and still 2 to start.
 - 2026-12-27 The page starts in dark: Signal in dark on a first visit, whatever the device prefers; light and "Same as my device" stay one click away.
+- 2026-12-28 WARHOST looks up the public address: Public WAN IP is empty and under Show more settings; Amazon and Cloudflare are asked; a new address restarts an empty server.
 - 2026-12-27 Nicknames are private: only the page shows them, never Eugen's server, the log, or the text people copy to join.
 - 2026-12-27 Each server runs in a folder of links: `/run/warhost/<port>/` leads to the program and to the owner's files; nothing is copied.
 - 2026-12-27 The clean-up counts every folder in use: a container with the folder above uses all servers in it.
@@ -429,6 +430,12 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** A first visit shows Signal in dark, whatever the device prefers. Light and "Same as my device" are under Appearance, and a choice is remembered in that browser.
 
 **Reason:** The maintainer wants dark as the default, because that is what most players choose. Before, the page followed the device.
+
+## 2026-12-28 — WARHOST looks up the public address
+
+**Decision:** Public WAN IP is optional, empty, and under Show more settings. WARHOST asks `checkip.amazonaws.com`, and `ipv4.icanhazip.com` when that does not answer or says a new address, before a start and every 10 minutes while a server runs. After a change an empty server restarts by itself. An address on the form counts as it is, and then nobody is asked, so containers from before 1.30 go on as they were.
+
+**Reason:** Everybody had to look the address up on another page, and most home connections get a new one now and then. Then nobody could join until the owner had changed the form. The image has all it needs for this. Two services of large companies mean that one can be away: Amazon runs the first, and Cloudflare the second [since 2021](https://major.io/p/a-new-future-for-icanhazip). Both learn no more than any website does. The field stays for a VPN, for two internet connections, and for networks that block both.
 
 ## 2026-12-27 — Nicknames are private
 

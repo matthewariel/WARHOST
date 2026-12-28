@@ -141,6 +141,7 @@ Before this, every server needed its own container, with the same login and key 
 - Auto start decides which servers come back after an update or a reboot, the same idea as Autostart on Unraid's Docker tab. With it off, a server stays off until you press Start.
 - You can give each server a nickname. Only your page shows it, players still see the server name.
 - On a new install nothing starts by itself anymore. You get an example server that is off. Name it, pick a map, press Save and start. That way WARNO's server list doesn't fill up with default servers nobody plays on.
+- You don't have to look up your public IP address anymore. WARHOST finds it by itself, and if your provider gives you a new one, the server restarts with it once nobody is in. For that it asks a page of Amazon, or one of Cloudflare. If you want to type the address in, the field is still there under Show more settings. A container you already have keeps the address from its form, [the install guide](https://github.com/matthewariel/WARHOST/blob/main/docs/INSTALL-UNRAID.md#let-warhost-look-up-the-public-address) shows how to switch.
 - One server crashing or having bad settings doesn't touch the others. Restarting or updating the container does stop all of them though, so do that when nobody is playing.
 
 ### If you already have WARHOST
@@ -198,12 +199,13 @@ The servers keep their ports, so there's nothing to change on the router. You do
 
 ### Going back
 
-- To go back, edit the container and set Repository to `ghcr.io/matthewariel/warhost:1.22`. If you changed Settings Folder, set it back to `/mnt/user/appdata/warno/10400/settings` in the same step, because 1.22 runs one server per container. Your settings work there too, but that version has no password, no Stop and no Auto start, so its server always runs.
+- To go back, edit the container and set Repository to `ghcr.io/matthewariel/warhost:1.22`. If you changed Settings Folder, set it back to `/mnt/user/appdata/warno/10400/settings` in the same step, because 1.22 runs one server per container. It also needs your public IP address in the field Public WAN IP again. Your settings work there too, but that version has no password, no Stop and no Auto start, so its server always runs.
 - If something of yours reads the file `.warhost-status` in the settings folder, it's gone from there. It's in the container now, `/run/warhost/status`, or `/run/warhost/10400/status` for each server once they share one container.
 
 ### Not tested yet
 
 - I haven't moved several containers into one on a real Unraid server yet, and I haven't had real players on more than one server of the same container.
+- WARHOST looking up the public IP is new too. I haven't seen a provider change the address while a server runs yet.
 - I haven't seen a player join a Red Dragon or Galactic Divide server with the older WARNO yet. If you try it, let me know in the [forum thread](https://forums.unraid.net/topic/200981-support-warhost-game-server-for-warno/) how it went.""",
 }
 

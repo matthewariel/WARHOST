@@ -1,5 +1,6 @@
 """First start, form fields, ports, disks, names."""
 import json
+import time
 
 from checks import BOTH, check
 from checks.mods import lobby
@@ -117,7 +118,7 @@ def wrong_login(rig):
     cases = (("no-login", {"EUGEN_LOGIN": ""}, "login"), ("no-key", {"EUGEN_DEDICATED_KEY": ""}, "key"),
              ("space", {"EUGEN_LOGIN": "SPACED OUT"}, "login"), ("quote", {"EUGEN_DEDICATED_KEY": 'QUO"TED'}, "key"),
              ("short", {"EUGEN_DEDICATED_KEY": "XQZ"}, "key"), ("two-lines", {"EUGEN_DEDICATED_KEY": "FIRST\nSECOND"}, "key"),
-             ("no-ip", {"EXPOSEDIP": ""}, "ip"), ("bad-port", {"EXPOSEDPORT": "ten"}, "port"),
+             ("space-ip", {"EXPOSEDIP": "203.0.113.10 203.0.113.20"}, "ip"), ("bad-port", {"EXPOSEDPORT": "ten"}, "port"),
              ("high-port", {"EXPOSEDPORT": "40000"}, "port"))
     servers = [(rig.server(name, env=env).start(), env, word) for name, env, word in cases]
     for server, env, word in servers:
@@ -129,6 +130,52 @@ def wrong_login(rig):
         expect(word in ("ip", "port") or not value or value not in log, f"{server.name}: the log repeats the rejected value")
         written = [path for path in server.everything(seeing=f"{server.home()}/warhost.json") if path.endswith("login.ini")]
         expect(not written, f"{server.name}: {written} was written from a rejected form")
+
+
+def address_given(server):
+    """What Eugen's server was started with. The stand-in for it has no arguments, only the variable they are made from."""
+    name = "EXPOSEDIP=" if server.stub else "-ip="
+    return next((line.removeprefix(name) for line in server.given(server.game()["pid"]).splitlines() if line.startswith(name)), "nothing")
+
+
+@check("public-address", "With Public WAN IP empty Eugen's server gets the address that was looked up. The log does not name it, because people post their logs", BOTH)
+def public_address(rig):
+    # The example text of old compose files counts as empty.
+    server = rig.server(env={"EXPOSEDIP": "YOUR_PUBLIC_IP_HERE" if rig.layout == "one" else ""})
+    server.steam.public_address("203.0.113.77")
+    server.start().ready()
+    expect(address_given(server) == "203.0.113.77", f"it was started with -ip={address_given(server)}")
+    expect("has looked up the public address" in server.log() and "203.0.113.77" not in server.log(), f"the log says {server.last_words()}")
+    server.steam.public_address("<html>Sign in</html>")
+    server.again().ready()
+    expect(address_given(server) == "203.0.113.77", "the address of the last start is lost when nobody answers")
+
+
+@check("public-address-changes", "A new public address: a server with people in goes on and the page says why nobody new gets in. Once it is empty it restarts with the new one")
+def public_address_changes(rig):
+    server = rig.server(stub=True, env={"EXPOSEDIP": "", "WARHOST_ADDRESS_CHECK": "5", "WARHOST_EMPTY_FOR": "15"})
+    server.steam.public_address("203.0.113.77")
+    server.play(2)
+    server.start().ready()
+    before = server.game()["pid"]
+    server.steam.public_address("203.0.113.88")
+    wait_for(lambda: server.told("state")["address_changed"], 40, "the news about the address")
+    time.sleep(20)
+    expect(server.game()["pid"] == before, "it was restarted with people in")
+    server.play(0)
+    wait_for(lambda: (game := server.game()) and game["pid"] != before, 90, "the restart of the empty server")
+    server.becomes("lobby")
+    expect(address_given(server) == "203.0.113.88" and not server.told("state")["address_changed"], f"it was started with -ip={address_given(server)}")
+
+
+@check("no-public-address", "Nobody tells the public address at the first start: the page says what to do, and the server starts by itself once it is known")
+def no_public_address(rig):
+    server = rig.server(env={"EXPOSEDIP": ""})
+    state = server.start().becomes("failed", 60)
+    expect(state["problem_code"] == "address" and "Public WAN IP" in state["problem"] and state["starts_again_at"], f"the state is {state}")
+    server.steam.public_address("203.0.113.77")
+    server.becomes("lobby", 100)
+    expect(address_given(server) == "203.0.113.77", f"it was started with -ip={address_given(server)}")
 
 
 @check("name-as-address", "A name as public address does not keep a server from starting, as in v1.22, and the log says what is wrong with it")

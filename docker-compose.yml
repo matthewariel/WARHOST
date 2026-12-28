@@ -1,6 +1,6 @@
 # WARHOST on any Linux machine with Docker. On Unraid, install it from Community Applications instead.
 #
-#   1. Fill in the three values marked CHANGE.
+#   1. Fill in the two values marked CHANGE.
 #   2. docker compose up -d
 #   3. Open http://<address of this machine>:11400/ to set up your first server. Nothing starts before that.
 #
@@ -16,11 +16,11 @@ services:
     environment:
       EUGEN_LOGIN: "YOUR_EUGEN_LOGIN_HERE"                  # CHANGE: from Eugen's reply
       EUGEN_DEDICATED_KEY: "YOUR_EUGEN_DEDICATED_KEY_HERE"  # CHANGE: from the same reply
-      EXPOSEDIP: "YOUR_PUBLIC_IP_HERE"                      # CHANGE: your public IP address
       EXPOSEDPORT: "10400"         # the first of five game ports. Forward 10400 to 10404, or the ones you use, as TCP and UDP
       WEB_UI: "true"
       WEB_PORT: "11400"            # the page. Do not forward this one
       WEB_PASSWORD: ""             # optional password for the page. Write a $ in it as $$
+      EXPOSEDIP: ""                # your public IP address. Empty: WARHOST looks it up by itself
     volumes:
       # Did you have ./warhost/10400 here before? Then your server is found in ./warhost and keeps its settings.
       - ./warhost:/server/settings

@@ -7,9 +7,11 @@
     mods          {id: {"pin", "time", "version", "built_for", "title", "checked"}}, each as text or a number
     restarts      [{"time", "mod", "version"}] of the last day, one entry per mod a restart was for
     other_setup   the player numbers of the setup that is not in use, player against player or against AI
+    address       the public IP address the server had at its last start, when WARHOST has looked it up
 
 A missing file or field has its default. A file that is there and cannot be read means that Auto start is off.
 """
+import ipaddress
 import json
 import os
 import unicodedata
@@ -56,6 +58,13 @@ def clean_nickname(text):
     return text if len(text) <= LONGEST_NICKNAME else None
 
 
+def clean_address(text):
+    try:
+        return str(ipaddress.IPv4Address(text)) if isinstance(text, str) else ""
+    except ValueError:
+        return ""
+
+
 class Memory:
     def __init__(self, settings, port=None, new=False, ran_before=True):
         """`new` is a server WARHOST makes up right now. `ran_before` says that a folder without the mark for Auto start
@@ -77,6 +86,7 @@ class Memory:
         self.mods = {mod: clean_mod(about) for mod, about in mods.items() if is_number(mod) and isinstance(about, dict)} if isinstance(mods, dict) else {}
         self.restarts = [entry for entry in restarts if clean_restart(entry)] if isinstance(restarts, list) else []
         self.other_setup = {name: value for name, value in other.items() if type(value) is int} if isinstance(other, dict) else {}
+        self.address = clean_address(found.get("address"))
         # What is in the file, to write it only when that changes. What this start has decided is not in it yet.
         same = found.get("auto_start") is self.auto_start and found.get("port") == port and not self.broken and not new
         self._saved = self._as_text() if same else None
@@ -99,7 +109,7 @@ class Memory:
 
     def _as_text(self):
         return json.dumps({"auto_start": self.auto_start, "nickname": self.nickname, "example": self.example, "port": self.port, "mods": self.mods,
-                           "restarts": self.restarts, "other_setup": self.other_setup}, indent=2, sort_keys=True) + "\n"
+                           "restarts": self.restarts, "other_setup": self.other_setup, "address": self.address}, indent=2, sort_keys=True) + "\n"
 
     def save(self):
         """Writes the file when something changed. A disk that is full must not keep a server from starting or stopping,

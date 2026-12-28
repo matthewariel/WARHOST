@@ -47,10 +47,10 @@ class Game:
     """Runs until it is told otherwise. `stubborn` is how many seconds it takes to end."""
 
     def __init__(self):
-        self.lives, self.runs, self.stubborn, self.asked, self.fatal = False, 0, 0, [], ""
+        self.lives, self.runs, self.stubborn, self.asked, self.fatal, self.address = False, 0, 0, [], "", None
 
-    def start(self, arguments):
-        self.lives, self.asked = True, []
+    def start(self, arguments, address):
+        self.lives, self.asked, self.address = True, [], address
         self.runs += 1
 
     def alive(self):
@@ -101,6 +101,21 @@ class Steam:
         return Config(str(self.mods[mod][1]), "217301")
 
 
+class Public:
+    """What public_ip.PublicIP is for one server. tests/public_ip_test.py has the real one."""
+
+    def __init__(self):
+        self.typed, self.found, self.answers, self.looks = "203.0.113.10", "", "", 0
+
+    def find(self, called_off):
+        self.found = self.answers or self.found
+        return self.typed or self.found
+
+    def turned_up(self):
+        self.looks += 1
+        return bool(self.find(None))
+
+
 class Job:
     """Slow work that ends when the test says so."""
 
@@ -127,7 +142,7 @@ class World(server.Parts):
         (folder / "settings").mkdir(exist_ok=True)
         self.form = unraid.Form(upstream="/x", server_root=str(folder), settings=str(folder / "settings"), port=10400, web_port="", port_table="",
                                 write_config=True, web_ui=page, login="YOUR_EUGEN_LOGIN_HERE", key="YOUR_EUGEN_DEDICATED_KEY_HERE")
-        super().__init__(self.form, [], {}, clock, memory, CATALOG, None, lambda kind, job: getattr(self.engine, kind)(job))
+        super().__init__(self.form, [], {}, clock, memory, CATALOG, None, lambda kind, job: getattr(self.engine, kind)(job), Public())
         self.on_steam, self.taken, self.report, self.jobs, self.engine = Steam(), False, None, [], None
 
     def port_taken(self):
@@ -995,6 +1010,132 @@ class SaveAndRestart(Test):
         state = self.answer("state")
         after = self.answer("save", lobby={**state["saved"], "serverName": "Later"}, revision=state["revision"])
         self.assertEqual((after["saved"]["serverName"], after["running"]["serverName"], self.game.runs), ("Later", "WARHOST - Default Server Name", 1))
+
+
+class NewAddress(Test):
+    """The field Public WAN IP is empty."""
+
+    def new_container(self):
+        super().new_container()
+        self.world.public.typed, self.world.public.answers = "", "203.0.113.20"
+
+    def moves(self):
+        self.world.public.found = self.world.public.answers = "203.0.113.30"
+
+    def test_the_server_gets_the_address_that_was_looked_up(self):
+        self.boot()
+        self.assertEqual((self.game.address, self.saved()["address"]), ("203.0.113.20", "203.0.113.20"))
+        self.assertFalse(self.answer("state")["address_changed"])
+        self.assertNotIn("203.0.113", self.log(), "people post their logs")
+
+    def test_a_typed_address_counts_and_nothing_else(self):
+        self.boot()
+        self.engine.stop()
+        self.engine.tick()
+        self.world.public.typed, self.world.public.found = "203.0.113.99", ""
+        self.engine.start()
+        self.work()
+        self.opened()
+        self.go(HOUR, report=EMPTY)
+        self.assertEqual((self.game.address, self.game.runs, self.saved()["address"]), ("203.0.113.99", 2, "203.0.113.20"))
+
+    def test_without_an_answer_the_address_of_the_last_start_has_to_do(self):
+        self.boot()
+        self.new_container()
+        self.world.public.answers = ""
+        self.boot()
+        self.assertEqual((self.game.address, self.engine.state), ("203.0.113.20", "running"))
+        self.assertIn("so the server gets the one of its last start", self.log())
+        self.assertNotIn("203.0.113", self.log())
+
+    def test_a_first_start_without_an_answer_waits_until_there_is_one(self):
+        self.world.public.answers = ""
+        self.engine.boot()
+        self.work()
+        state = self.answer("state")
+        self.assertEqual((state["state"], state["problem_code"], self.game.runs), ("failed", "address", 0))
+        self.assertIn("fill in Public WAN IP", state["problem"])
+        self.assertIsNotNone(state["starts_again_at"])
+        self.go(5 * 60)
+        self.assertEqual((self.game.runs, self.world.public.looks, self.log().count("could not look up")), (0, 10, 1), "one line, however long it takes")
+        self.world.public.answers = "203.0.113.20"
+        self.go(30)
+        self.work()
+        self.assertEqual((self.game.runs, self.game.address), (1, "203.0.113.20"))
+
+    def test_a_new_address_restarts_an_empty_server_after_two_minutes(self):
+        self.boot()
+        self.go(60, report=EMPTY)
+        self.moves()
+        self.go(5, report=EMPTY)
+        state = self.answer("state")
+        self.assertEqual((state["address_changed"], state["restarts_when_empty"], self.game.runs), (True, True, 1))
+        self.assertIn("New players cannot get in before this server restarts. It restarts by itself", self.log())
+        self.assertNotIn("203.0.113", self.log())
+        self.go(70, report=EMPTY)
+        self.work()
+        self.opened()
+        self.assertEqual((self.game.runs, self.game.address, self.answer("state")["address_changed"]), (2, "203.0.113.30", False))
+        self.go(HOUR, report=EMPTY)
+        self.assertEqual(self.game.runs, 2)
+
+    def test_a_match_is_never_interrupted_for_it(self):
+        self.boot()
+        self.moves()
+        self.go(3 * HOUR, report=MATCH)
+        self.assertEqual((self.game.runs, self.world.jobs), (1, []))
+        self.assertEqual(self.log().count("internet connection has changed"), 1)
+
+    def test_somebody_who_comes_in_during_the_look_keeps_the_server(self):
+        self.boot()
+        self.moves()
+        self.go(130, report=EMPTY)
+        self.assertEqual(len(self.world.jobs), 1)
+        self.go(10, report=TWO_IN)
+        self.work()
+        self.assertEqual((self.game.runs, self.engine.state), (1, "running"))
+
+    def test_an_address_that_is_the_old_one_again_restarts_nothing(self):
+        self.boot()
+        self.moves()
+        self.go(130, report=EMPTY)
+        self.world.public.answers = "203.0.113.20"
+        self.work()
+        self.go(HOUR, report=EMPTY)
+        self.assertEqual((self.game.runs, self.answer("state")["address_changed"]), (1, False))
+
+    def test_with_computer_players_the_owner_has_to_do_it(self):
+        self.lobby(CoopVsAI=1)
+        self.decks.write_text(SAMPLE)
+        self.boot()
+        self.moves()
+        self.go(HOUR, report=EMPTY)
+        state = self.answer("state")
+        self.assertEqual((self.world.jobs, state["counts_ai"], state["address_changed"], state["restarts_when_empty"]), ([], True, True, False))
+        self.assertIn("Restart it when nobody is in.", self.log())
+
+    def test_a_line_that_changes_all_day_restarts_it_six_times_at_most(self):
+        self.boot()
+        for number in range(40, 60):
+            self.world.public.found = self.world.public.answers = f"203.0.113.{number}"
+            self.go(HOUR, report=EMPTY)
+            self.work()
+            self.opened()
+        self.assertEqual(self.game.runs, 1 + 6)
+        self.assertIn("Restart it when nobody is in.", self.log().splitlines()[-1], "it does not promise what it will not do")
+
+    def test_a_restart_that_waits_for_the_owner_brings_the_new_address_too(self):
+        self.boot()
+        self.moves()
+        self.engine.restart()
+        self.work()
+        self.opened()
+        self.assertEqual((self.game.runs, self.game.address), (2, "203.0.113.30"))
+
+    def test_nonsense_in_the_file_is_no_address(self):
+        for address in (5, "x", "203.0.113.20 -port=1", "::1", None):
+            (self.folder / "settings/warhost.json").write_text(json.dumps({"auto_start": True, "address": address}))
+            self.assertEqual(Memory(str(self.folder / "settings"), 10400).address, "")
 
 
 class ModUpdates(Test):

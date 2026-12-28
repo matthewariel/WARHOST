@@ -90,7 +90,7 @@ function stateOf(machine, server) {
     ok: true, state: server.state, nickname: server.nickname, auto_start: server.autoStart, example: server.example,
     since: seconds(server.since), step: server.step, restarting: server.restarting,
     problem: server.problem, problem_code: server.code, problem_mod: "", starts_again_at: null,
-    stops_when_empty: server.leaving, restarts_when_empty: up && !ai && !server.leaving && (server.waiting || mods.some((mod) => mod.pending)), restart_asked: server.waiting,
+    stops_when_empty: server.leaving, restarts_when_empty: up && !ai && !server.leaving && (server.waiting || mods.some((mod) => mod.pending)), restart_asked: server.waiting, address_changed: false,
     players: ai ? aiPlayers(server.running) : server.players, players_known: up && !ai, counts_ai: ai,
     matchmaking: !up ? "unknown" : server.code === "eugen" ? "failing" : "connected",
     running: withAi(server.running), saved: isReal ? withAi(server.saved) : null, revision: isReal ? String(server.revision) : "", unsaved_note: "",

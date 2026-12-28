@@ -12,11 +12,11 @@ You get a **login** and a **key**. The login is not always your email address, s
 
 1. Give your Unraid server a fixed address in your home network, usually a DHCP reservation in the router.
 2. On the router, forward the ports `10400` to `10404` to that address **as both TCP and UDP**. Eugen's server needs both. Each of your servers has one of these ports, so for a single server `10400` is enough. You can forward the others later.
-3. Find your **public IP address** at <https://www.whatismyip.com/>, from a device in the same network.
+3. Compare the WAN address your router shows with the one at <https://www.whatismyip.com/>, opened on a device in the same network.
 
-Compare that address with the WAN address your router shows. If they are different, there is another router or your provider's own network in between (often an address from `100.64.` to `100.127.`), and the forward does not reach you. Forward the ports on the other router too, or ask your provider for a public address.
+If they are different, there is another router or your provider's own network in between (often an address from `100.64.` to `100.127.`), and the forward does not reach you. Forward the ports on the other router too, or ask your provider for a public address.
 
-When your public address changes, the form needs the new one.
+WARHOST finds out the address by itself, also when it changes.
 
 ## 3. Install the container
 
@@ -26,12 +26,11 @@ In the **Apps** tab, search for **WARHOST** and choose **Install**. The form ope
 | --- | --- |
 | Settings Folder | Keep `/mnt/user/appdata/warno`. |
 | Eugen Login, Eugen Dedicated Key | From Eugen's reply. |
-| Public WAN IP | Your public address from step 2, only the number. |
 | Game Port | Keep `10400`, or the first of the five ports you forwarded. |
 | WebUI Port | Keep `11400`. |
 | WebUI Password | A password for the page, or empty. [What it does](../README.md#password). |
 
-Then choose **Apply**.
+Then choose **Apply**. What is under **Show more settings** can stay as it is.
 
 On the **Docker** tab, turn on **Autostart** for the container if it should start together with Unraid. Which of your servers then start is up to **Auto start** on the page.
 
@@ -83,6 +82,16 @@ Unraid keeps the form a container was made with, so a container from before 1.30
 4. **Add**, then **Apply**. The container restarts, which stops all its servers.
 
 To open the page to everybody at home again, empty the field.
+
+## Let WARHOST look up the public address
+
+A container from before 1.30 has your public address on its form, and that one counts. To let WARHOST look it up and notice when it changes:
+
+1. **Docker** tab, click the container, **Edit**.
+2. Turn on **Advanced View** at the top right.
+3. Next to **Public WAN IP** choose **Remove**, then **Apply**. The container restarts, which stops all its servers.
+
+For a fixed address again, add the field like [the password](#add-the-password-to-an-existing-container), with the Key `EXPOSEDIP`. [What WARHOST asks for this](../README.md#form-fields).
 
 ## Upgrading from an older version
 
@@ -165,8 +174,9 @@ Edit the container, change **Repository**, and Apply:
 
 1. Click the container and choose **Edit**.
 2. Set **Settings Folder** to the folder of one server, such as `/mnt/user/appdata/warno/10400/settings`, and **Game Port** to the port of that same server.
-3. Set **Repository** to `ghcr.io/matthewariel/warhost:1.22`, and **Apply**.
-4. Every further server needs a container of its own again, with its own Name, Settings Folder, Game Port, and WebUI Port.
+3. 1.22 does not look up your public address. Put it into **Public WAN IP** under **Show more settings**. If you have removed the field, [add it again](#let-warhost-look-up-the-public-address). <https://www.whatismyip.com/> shows the address.
+4. Set **Repository** to `ghcr.io/matthewariel/warhost:1.22`, and **Apply**.
+5. Every further server needs a container of its own again, with its own Name, Settings Folder, Game Port, and WebUI Port.
 
 Without step 2, 1.22 finds no server in the folder and makes a new one with the default name.
 
@@ -188,8 +198,7 @@ The page says most of this itself. In the log, look for these lines. The lines o
 
 | Last line in the log | What to do |
 | --- | --- |
-| `Set Public WAN IP.`, `Set your Eugen login.`, or `Set your Eugen dedicated key.` | Edit the container and fill in that field. |
-| `Public WAN IP still has the example text...` | Put in your own public address. |
+| `Set your Eugen login.` or `Set your Eugen dedicated key.` | Edit the container and fill in that field. |
 | `Game port must be from 1 to 32767...` | Choose a lower Game Port and forward the five ports from there. |
 | `Eugen's start script was not found at ...` | Update the container. If it still stops, write in the [forum thread](https://forums.unraid.net/topic/200981-support-warhost-game-server-for-warno/). |
 
@@ -206,6 +215,7 @@ The page stays up and says why. The other servers go on. With **WebUI** on `fals
 | `This settings folder is already used by a running container...` or `Another container runs the server on game port ...` | Two containers have the same folder. One container is enough for all servers: [move over](#i-have-several-containers), or give each its own folder. WARHOST looks every 30 seconds and goes on by itself. |
 | `Could not write into the Settings Folder...`, `Could not use the settings folder ...`, or `Could not prepare a private folder under ...` | Check the path, that the share is not read-only, and that the disk has space. |
 | `Game port 10400 is already in use...` | Something else on Unraid has that port, perhaps an old WARHOST container. Stop that one. WARHOST looks every 30 seconds and goes on by itself. |
+| `WARHOST could not look up the public IP address...` | Check the internet access. WARHOST looks every 30 seconds and goes on by itself. If your network blocks `checkip.amazonaws.com` and `icanhazip.com`, fill in **Public WAN IP** under **Show more settings**. |
 | `Could not read Version for Workshop item ...` | Steam did not answer, or there is no such mod. Check the internet access and press Start again, or switch the mod off on the page. |
 | `The dedicated server ended by itself ...` | Eugen's server stopped or crashed. WARHOST starts it again. After the third time within 10 minutes it stays off until you press Start. Eugen's own lines above it can say more. With `signal 9 (SIGKILL)` the machine may have run out of memory. |
 | `Workshop mod list must be empty or Workshop ids...` | The `ModList` line in `variables.ini` cannot be read. It takes ids joined with hyphens, such as `3811913066-3474588989`. |
@@ -217,9 +227,10 @@ The page stays up and says why. The other servers go on. With **WebUI** on `fals
 | --- | --- |
 | Nobody finds the server, and the log says `Failed to connect to match making server` | Check login and key, that no more than five servers use them, and that Unraid can open connections to the internet. Eugen's service is at `178.32.126.73`, port `10002`. |
 | `Eugen login still has the example text...`, or the same about the key | Put in your own from Eugen's reply. |
-| `Public WAN IP ... is not the address of an internet connection...` | The field has a name, a port, or `http` in it. Eugen's server does not use that, so players may not get in. Put in only the number. |
-| `Public WAN IP ... is an address inside a home network...` | Put in the public address from step 2. |
-| Players at home can join, others cannot | Step 2: TCP and UDP both, and a public address that is still right. |
+| `Public WAN IP ... is not the address of an internet connection...` | The field has a name, a port, or `http` in it. Eugen's server does not use that, so players may not get in. Put in only the number, or [let WARHOST look it up](#let-warhost-look-up-the-public-address). |
+| `Public WAN IP ... is an address inside a home network...` | That is not your public address. [Let WARHOST look it up](#let-warhost-look-up-the-public-address). |
+| `The public IP address of your internet connection has changed...` | The server restarts by itself once nobody has been in for 2 minutes. With computer players in the lobby, press **Restart now**. |
+| Players at home can join, others cannot | [Step 2](#2-prepare-your-network): TCP and UDP both. Then the address: `warhost.json` in the server's folder has the one WARHOST found under `address`. With a VPN it can be the wrong one. If the form has an address, look whether it is still right. |
 | Others can join, you at home cannot | Your router does not lead your own public address back into your home. Look for NAT loopback or hairpin NAT in its settings. The server itself is fine. |
 | `Workshop item ... is pinned at Version ...` | Players with the newer mod are refused. Let the mod follow Steam on the page. |
 | Players are told that a mod is missing | They have to subscribe to it and enable it in WARNO's Mod Center. If the mod was updated just now, restart the server. |

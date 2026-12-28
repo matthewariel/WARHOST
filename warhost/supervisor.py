@@ -17,7 +17,8 @@ from warhost.clock import Clock
 from warhost.control import Control, refusal
 from warhost.engine import AFTER_DOCKER_STOP, AGAIN
 from warhost.log import Refused, Troubles, as_refused, complain, for_the_page, say
-from warhost.server import Server, Shared
+from warhost.public_ip import EVERY, PublicIP
+from warhost.server import Server, Shared, seconds
 from warhost.signals import Signals
 
 RUN = "/run/warhost"
@@ -74,8 +75,10 @@ class Supervisor:
         self.servers, self.closed, self.since, self.look_at = {}, {}, int(self.clock.now()), 0
         lists = catalog.load(f"{home}/webui/scenarios.json")
         self.page = self.arrange_page(environment, home, run, [one.settings for one in chosen])
+        # WARHOST_ADDRESS_CHECK is a test seam, not a form field.
+        self.public = PublicIP(form.address, environment, self.clock, signals.wake, seconds(environment.get("WARHOST_ADDRESS_CHECK", ""), EVERY))
         self.shared = Shared(form, arguments, environment, self.clock, lists, run, self.page, desk.about_all(form, self.page, version.running(), lists),
-                             folder.read_text(f"{os.path.dirname(os.path.abspath(__file__))}/sample_decks.json") or "", self.put)
+                             folder.read_text(f"{os.path.dirname(os.path.abspath(__file__))}/sample_decks.json") or "", self.public, self.put)
         if layout.many:
             self.look_around(layout, chosen, arguments)
         for place in chosen:
@@ -377,12 +380,15 @@ class Supervisor:
     def turn(self):
         if self.signals.stop and not self.leaving:
             self.leaving = True
+            self.public.call_off()
             for server in self.servers.values():
                 self.for_one(server, server.engine.shut_down)
         well = self.take_events()
         if self.waits_for_folders() and self.clock.steady() >= self.look_at:
             self.look_at = self.clock.steady() + AGAIN
             self.look_at_closed()
+        if self.somebody_runs():
+            self.public.tick()
         for server in list(self.servers.values()):
             well = self.for_one(server, server.engine.tick) and well
         if self.page and not self.leaving:
@@ -394,6 +400,9 @@ class Supervisor:
         elif self.events.empty() and self.exit_code() is None:
             self.signals.sleep(self.wait())
 
+    def somebody_runs(self):
+        return not self.leaving and any(server.engine.up for server in self.servers.values())
+
     def waits_for_folders(self):
         return bool(self.closed or self.mount_problem) and not self.leaving
 
@@ -402,6 +411,8 @@ class Supervisor:
         due = [server.engine.wait() for server in self.servers.values()]
         if self.page and not self.leaving:
             due.append(self.page.wait())
+        if self.somebody_runs():
+            due.append(self.public.wait())
         if self.waits_for_folders():
             due.append(max(0, self.look_at - self.clock.steady()))
         return min(due, default=3600)

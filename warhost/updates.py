@@ -1,4 +1,4 @@
-"""When to ask Steam while the server runs, and when an empty server may restart for a new mod.
+"""When to ask Steam while the server runs, and when an empty server may restart by itself: for a new mod, or a new public address.
 
 Pure decisions. The clock is warhost/clock.py's or a test's, and what has to be remembered is in warhost.json.
 """
@@ -67,19 +67,23 @@ class Updates:
         now = self.clock.now()
         return [entry for entry in self.memory.restarts if abs(now - entry["time"]) < DAY]
 
+    def may_restart(self):
+        return len({entry["time"] for entry in self._lately()}) < MOST_A_DAY
+
+    def is_quiet(self, empty):
+        """Whether right now would be a good moment for it."""
+        return empty.seconds() >= self.empty_for and self.clock.steady() >= self.not_before
+
     def allowed(self, running):
         """The part of pending() a restart may be made for: not a second time for the same Version, and not a seventh time in 24 hours."""
-        lately = self._lately()
-        if len({entry["time"] for entry in lately}) >= MOST_A_DAY:
+        if not self.may_restart():
             return {}
-        done = {(entry["mod"], entry["version"]) for entry in lately}
+        done = {(entry["mod"], entry["version"]) for entry in self._lately()}
         return {mod: version for mod, version in self.pending(running).items() if (mod, version) not in done}
 
     def due(self, running, empty):
         """What to restart for right now, or {}."""
-        if empty.seconds() < self.empty_for or self.clock.steady() < self.not_before:
-            return {}
-        return self.allowed(running)
+        return self.allowed(running) if self.is_quiet(empty) else {}
 
     def put_off(self):
         """The restart could not be prepared, so it is not tried again before the next check."""

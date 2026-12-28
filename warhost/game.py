@@ -56,11 +56,12 @@ class Game:
         self.form, self.environment, self.lock, self.notice, self.place = form, environment, lock, notice, place
         self.process, self.readers, self.runs, self.fatal = None, [], 0, ""
 
-    def start(self, arguments):
-        """Starts it in a session of its own, so a signal to its group reaches all it started. It holds the folder's lock too."""
+    def start(self, arguments, address):
+        """Starts it in a session of its own, so a signal to its group reaches all it started. It holds the folder's lock too.
+        `address` is where players find it."""
         form = self.form
         where = self.place or form.server_root
-        given = {**self.environment, "OLDPWD": os.getcwd(), "PWD": where}
+        given = {**self.environment, "EXPOSEDIP": address, "OLDPWD": os.getcwd(), "PWD": where}
         if self.place:
             try:
                 link_files(self.place, form.settings, form.server_root)

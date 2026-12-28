@@ -80,9 +80,13 @@ if template is not None:
         config = by_target.get(target)
         if config is not None and (config.attrib.get("Default"), config.text, config.attrib.get("Display")) != (default, default, display):
             fail(f"template field {target} must have the default {default} and Display={display}")
+    # WARHOST looks the address up, so nobody has to see this field or fill it in.
+    address = by_target.get("EXPOSEDIP")
+    if address is None or (address.attrib.get("Display"), address.attrib.get("Required")) != ("advanced", "false"):
+        fail("template field EXPOSEDIP must have Display=advanced and Required=false")
     if not key_visible:
         fail("EUGEN_DEDICATED_KEY must be a Config with Mask=false")
-    fields = ["/server/settings", "EUGEN_LOGIN", "EUGEN_DEDICATED_KEY", "EXPOSEDIP", "EXPOSEDPORT", "WEB_PORT", "WEB_PASSWORD", "WEB_UI", "WRITE_CONFIG"]
+    fields = ["/server/settings", "EUGEN_LOGIN", "EUGEN_DEDICATED_KEY", "EXPOSEDPORT", "WEB_PORT", "WEB_PASSWORD", "EXPOSEDIP", "WEB_UI", "WRITE_CONFIG"]
     if [config.attrib.get("Target") for config in configs] != fields:
         fail(f"template fields must be {fields} in this order. Containers that exist know them by these names")
     for config in configs:
@@ -371,7 +375,7 @@ print("XML parse recorded. Unraid install behavior was not tested.")
 PY
 
 # The compose file is public: placeholders only, and the ports and folder the README names.
-for line in 'EUGEN_LOGIN: "YOUR_EUGEN_LOGIN_HERE"' 'EUGEN_DEDICATED_KEY: "YOUR_EUGEN_DEDICATED_KEY_HERE"' 'EXPOSEDIP: "YOUR_PUBLIC_IP_HERE"'; do
+for line in 'EUGEN_LOGIN: "YOUR_EUGEN_LOGIN_HERE"' 'EUGEN_DEDICATED_KEY: "YOUR_EUGEN_DEDICATED_KEY_HERE"' 'EXPOSEDIP: ""'; do
   name=${line%%:*}
   if [ "$(grep -c "${name}:" docker-compose.yml)" -ne "$(grep -cF "$line" docker-compose.yml)" ]; then
     echo "docker-compose.yml has a ${name} that is not the placeholder" >&2
@@ -474,6 +478,7 @@ fi
 python3 scripts/run_together.py 'python3 tests/pipeline_test.py' 'python3 -B tests/outside_test.py' \
   'python3 tests/differential.py --fast' 'sh tests/entrypoint_test.sh' 'python3 tests/side_by_side.py 4 tests/start_code_test.py' \
   'python3 tests/lobby_test.py' 'python3 tests/engine_test.py' 'python3 tests/places_test.py' 'python3 tests/supervisor_test.py' \
+  'python3 tests/public_ip_test.py' \
   'python3 -B tests/clean_test.py' \
   'python3 -B tests/page_backend_test.py' 'python3 webui/make_catalog.py --check' 'python3 -B tests/page_files_test.py' 'python3 -B tests/demo_test.py'
 # What the page does needs a browser: scripts/check_page.sh and the lab, see docs/TESTING.md. Here only its syntax is read.

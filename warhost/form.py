@@ -34,6 +34,7 @@ class Form(NamedTuple):
     unraid: bool = False
     password: str = ""
     container: str = ""
+    # What the owner has typed. Usually it is empty, and then public_ip.py finds it out.
     address: str = ""
     # Whether the Settings Folder has a folder for each server, see places.py.
     many: bool = False
@@ -70,8 +71,6 @@ def read(environment):
     server_root = os.path.normpath(os.path.dirname(upstream))
 
     address, port = field("EXPOSEDIP"), field("EXPOSEDPORT")
-    if not address:
-        raise Refused("Set Public WAN IP.")
     if not port:
         raise Refused("Set the game port.")
     one_line("Public WAN IP", address)
@@ -82,7 +81,12 @@ def read(environment):
         raise Refused("Game port must be a whole number.")
     if not 1 <= int(port) <= LAST_GAME_PORT:
         raise Refused(f"Game port must be from 1 to {LAST_GAME_PORT}. Eugen's server does not take a higher one.")
-    address = check_address(address)
+    if address.startswith("YOUR_"):
+        # A server on v1.22 ran with it, and an update must not stop it.
+        say("Public WAN IP still has the example text, so it counts as empty.")
+        address = ""
+    if address:
+        address = check_address(address)
 
     form = Form(upstream=upstream, server_root=server_root, settings=f"{server_root.rstrip('/')}/settings", port=int(port),
                 web_port=field("WEB_PORT"), port_table=field("WARHOST_PORT_TABLE", "/proc/net"),
@@ -101,8 +105,6 @@ def read(environment):
 
 def check_address(text):
     """The game server tells Eugen's matchmaking this address, and players connect to it. Returns it in its usual spelling."""
-    if text.startswith("YOUR_"):
-        raise Refused("Public WAN IP still has the example text. Put in the public IP address of your internet connection.")
     if re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){3}", text):
         # Some programs read 010 as 8, so the server gets the number its owner means.
         text = ".".join(str(int(part)) for part in text.split("."))
@@ -113,11 +115,11 @@ def check_address(text):
     if address is None or address.is_unspecified or address.is_multicast or address == ipaddress.ip_address("255.255.255.255"):
         # Not refused: Eugen's server says "Invalid IP given, default IP will be used" and opens its lobby. v1.22 ran like that.
         say(f"warning: Public WAN IP {text} is not the address of an internet connection. Eugen's server does not use it, so players may not get in. "
-            "Put in only the public address, such as 203.0.113.10, without a name, a port, or http.")
+            "Empty or remove the field, then WARHOST looks the address up itself. Or put in only the address, such as 203.0.113.10, without a name, a port, or http.")
         return text
     if any(address in network for network in PRIVATE if network.version == address.version):
         say(f"warning: Public WAN IP {text} is an address inside a home network, so nobody can join from the internet. "
-            "Put in the public address of your internet connection.")
+            "Empty or remove the field, then WARHOST looks up the public address itself.")
     elif address.version == 6:
         say("warning: Public WAN IP is an IPv6 address. Eugen's server is only known to work with IPv4.")
     return text

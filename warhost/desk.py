@@ -31,8 +31,8 @@ def without_server(port, state, problem, code, since, page, about):
     """The state of a slot that is `empty` or `closed`: every field is there, and nothing in it."""
     return {"ok": True, "state": state, "nickname": "", "auto_start": False, "example": False, "since": since, "step": "", "restarting": False,
             "problem": problem, "problem_code": code, "problem_mod": "", "starts_again_at": None, "stops_when_empty": False,
-            "restarts_when_empty": False, "restart_asked": False, "players": 0, "players_known": False, "counts_ai": False, "matchmaking": "unknown",
-            "running": None, "saved": None, "revision": "", "unsaved_note": "", "mods": [], "last_mod_check": None,
+            "restarts_when_empty": False, "restart_asked": False, "address_changed": False, "players": 0, "players_known": False, "counts_ai": False,
+            "matchmaking": "unknown", "running": None, "saved": None, "revision": "", "unsaved_note": "", "mods": [], "last_mod_check": None,
             "ports": {"game": port, "page": page.port if page else None}, **about}
 
 
@@ -201,7 +201,7 @@ class Desk:
             "example": self.memory.example, "since": engine.since, "step": engine.step, "restarting": engine.is_restarting(),
             "problem": problem, "problem_code": code, "problem_mod": mod, "starts_again_at": engine.starts_again_at,
             "stops_when_empty": engine.stopping_when_empty, "restarts_when_empty": engine.restarts_when_empty(),
-            "restart_asked": engine.restart_asked,
+            "restart_asked": engine.restart_asked, "address_changed": engine.has_moved(),
             "players": report.players if report else 0, "players_known": bool(report and report.fresh and not running.counts_ai),
             "counts_ai": bool(running and running.counts_ai), "matchmaking": engine.matchmaking,
             "running": running.lobby if running else None, "saved": lobby.read(text, decks, self.memory.other_setup),

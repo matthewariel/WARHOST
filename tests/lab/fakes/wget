@@ -1,8 +1,10 @@
 #!/bin/sh
-# Fake Steam, the update-time half. Mounted over wget inside the lab's servers.
+# Fake Steam, the update-time half, and the public address. Mounted over wget inside the lab's servers.
 # tests/lab/rig.py (class Steam) writes the files in /lab-steam that this reads.
+# The same program answers for the services that tell a house its public address: with what is in the file address, or not at all.
 ids=
 for arg in "$@"; do
+  case $arg in https://checkip.amazonaws.com|https://ipv4.icanhazip.com) echo address >> /lab-steam/calls; cat /lab-steam/address 2>/dev/null; exit ;; esac
   case $arg in itemcount=*) ids=$(printf '%s\n' "$arg" | tr '&' '\n' | sed -n 's/^publishedfileids.*=//p') ;; esac
 done
 echo time $ids >> /lab-steam/calls

@@ -40,6 +40,7 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | `samples/` | Placeholder shapes of the three settings files |
 | `scripts/check_repo.sh` | The one check to run. With `scripts/run_together.py` it runs the tests below that need neither Docker nor a browser |
 | `tests/lobby_test.py`, `tests/engine_test.py` | The lobby files, and the state machine with its guards |
+| `tests/public_ip_test.py` | Which service counts for the public address, and when it is asked again |
 | `tests/places_test.py`, `tests/supervisor_test.py` | Which servers a Settings Folder holds, and several servers in one PID 1: a held folder, a full disk, an error in one of them |
 | `tests/start_code_test.py`, `tests/entrypoint_test.sh` | PID 1 as a real process against fakes. They never start the real server |
 | `tests/side_by_side.py` | Runs the tests of one file in several processes at once |
@@ -82,6 +83,7 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | `lobby.py`, `ini.py`, `catalog.py` | The lobby in Eugen's two files, one line of `variables.ini`, the lists in `webui/scenarios.json` |
 | `settings.py` | What a start makes of the settings folder: `prepare` reads and looks up, `publish` writes |
 | `mods.py`, `steam.py` | Which number each mod gets, and the two questions to Steam behind it |
+| `public_ip.py` | The public address of the internet connection, when the form has none |
 | `game.py`, `output.py`, `status.py` | Eugen's server as a child, its log lines, its status file |
 | `page.py`, `sign_in.py` | The page as a child that is started again when it ends, and the values for its sign-in |
 | `form.py`, `folder.py` | The container's variables, checked. A server's folder: lock, private stage, never following a link |

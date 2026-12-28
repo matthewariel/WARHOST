@@ -69,8 +69,8 @@ The labels `org.opencontainers.image.revision`, `.version`, `.created`, and `war
 
 What `warhost/form.py` does with the values:
 
-- It refuses a missing address, port, login, or key, a Game Port outside 1 to 32767 (Eugen's server ends on a higher one), and spaces, quotes, or backslashes in the login and key.
-- It refuses a Public WAN IP that is empty, has spaces, or is still the example text `YOUR_...`. Any other text that is no usable public address, such as a name, is a warning: Eugen's server does not use it and opens its lobby.
+- It refuses a missing port, login, or key, a Game Port outside 1 to 32767 (Eugen's server ends on a higher one), and spaces, quotes, or backslashes in the login and key.
+- An empty Public WAN IP is looked up, see [Public address](#public-address). The example text `YOUR_...` counts as empty. One with spaces is refused. Any other text that is no usable public address, such as a name, is a warning: Eugen's server does not use it and opens its lobby.
 - A login or key that still is the example text is a warning.
 - Lobby fields of old templates (`OLD_LOBBY_FIELDS`) are ignored, and the log says so.
 
@@ -113,7 +113,7 @@ A start of the game server checks the Game Port, looks up the mods, writes the s
 | `params_for_ai.json` | two empty deck lists when it is missing, then only by a save |
 | `*.bak` | the file before the last save |
 | `warhost-workshop-versions.txt` | the mod numbers of the last start, see [Workshop mods](#workshop-mods) |
-| `warhost.json` | what WARHOST has to remember: Auto start, the nickname, whether it is the example, the game port, pins, what is known of the mods, restarts of the last day. `warhost/memory.py` lists the fields |
+| `warhost.json` | what WARHOST has to remember: Auto start, the nickname, whether it is the example, the game port, pins, what is known of the mods, restarts of the last day, the public address it has looked up. `warhost/memory.py` lists the fields |
 | `banned_clients.ini` | by Eugen's server |
 | `.warhost-status.log`, `.1` | changes of the lobby line with their local time, up to 1 MB each |
 
@@ -124,6 +124,15 @@ The first lobby is `SEED` in `warhost/lobby.py`, the same as `samples/variables.
 - A start that changes nothing writes nothing, so it also works on a full disk.
 - `WRITE_CONFIG=false` leaves the owner's three files as they are, sets `login.ini` to `600`, looks up no mods, and refuses a start when one of the three is missing. New servers cannot be set up on the page then, and there is no example.
 - A `warhost.json` that cannot be read means that Auto start is off, and its text is kept as `warhost.json.broken`.
+
+### Public address
+
+Eugen's server gets the address players connect to as `-ip`, and has no way to change it while it runs. With an empty Public WAN IP `warhost/public_ip.py` looks it up with `wget`: `checkip.amazonaws.com`, and `ipv4.icanhazip.com` when that does not answer or says a new one.
+
+- Before a start one answer is enough. Servers that start together ask once. Without an answer the server gets the address of its last start, `address` in `warhost.json`. When there is none either, the start is refused, and with the page on it is tried again every 30 seconds.
+- While a server runs it is looked up every 10 minutes. A new address counts when the second service does not see the old one. That spares needless restarts with two internet connections, but not all of them when the router spreads connections at random, so such an owner fills in the field. After a change a server restarts like for a newer mod: nobody in for 2 minutes, at most six restarts in 24 hours, and never by itself with computer players.
+- An answer that is not one public IPv4 address, such as the sign-in page of a hotel, is none.
+- WARHOST's log never names an address it looked up, because people post their logs. Only the warning about a field with something wrong in it repeats what it says.
 
 ### Hints in the log
 
@@ -238,7 +247,7 @@ All servers of a container share its network, each on its own port. One login an
 
 ## Test seams
 
-These variables are for tests and are not form fields: `UPSTREAM_ENTRYPOINT`, `WARHOST_STATUS_POLL`, `WARHOST_STATUS_HEARTBEAT`, `WARHOST_MOD_CHECK`, `WARHOST_EMPTY_FOR`, `WARHOST_STEAM_PATIENCE` (seconds), `WARHOST_RUN_DIR`, `WARHOST_PORT_TABLE`, `WARHOST_PAGE_PORTS`, `WARHOST_WEB_IP`.
+These variables are for tests and are not form fields: `UPSTREAM_ENTRYPOINT`, `WARHOST_STATUS_POLL`, `WARHOST_STATUS_HEARTBEAT`, `WARHOST_MOD_CHECK`, `WARHOST_ADDRESS_CHECK`, `WARHOST_EMPTY_FOR`, `WARHOST_STEAM_PATIENCE` (seconds), `WARHOST_RUN_DIR`, `WARHOST_PORT_TABLE`, `WARHOST_PAGE_PORTS`, `WARHOST_WEB_IP`.
 
 ## Upstream facts
 

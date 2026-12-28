@@ -1086,6 +1086,12 @@ groups.save = async ({ id, machine, ok }) => {
   // Mods: a newer version, a pin, one nobody here knows.
   await host.tell({ server: 0, state: "stopped" }, { server: 0, save: { map: "_2x2_Ramstein_Conquest", mods: ["3705706772"] } }, { server: 0, state: "lobby", players: 2 }, { server: 0, mod: { id: "3705706772", latest: 15 } });
   ok("a newer mod: one notice that says what happens by itself", await until(page, "#slips", /Ramstein Air Base 15 is out.*restarts once everyone has left.*2 people are in the lobby/), await text(page, "#slips"));
+  await host.tell({ server: 0, more: { address_changed: true } });
+  ok("a new public address: why nobody new gets in, what happens by itself, and what comes along", await until(page, "#slips", /Your public IP address has changed. New players can't get in before this server restarts. It restarts once everyone has left. It also brings: Ramstein Air Base 15 is out.*2 people are in the lobby.*Restart now/), await text(page, "#slips"));
+  await host.tell({ server: 0, more: { address_changed: true, restarts_when_empty: false } });
+  ok("and when it may not restart by itself, it promises nothing", await until(page, "#slips", /before this server restarts. It also brings/), await text(page, "#slips"));
+  await host.tell({ server: 0, more: { address_changed: false, restarts_when_empty: true } });
+  await until(page, "#slips", /15 is out/);
   await page.click("#tab-mods");
   const mod = (id) => text(page, `.mod:has(#mod-${id})`);
   ok("the Mods tab: what runs, the newest, and what it was built for", /Version 14 Update waiting.*Version 15.*v217301/.test(await mod("3705706772")), await mod("3705706772"));

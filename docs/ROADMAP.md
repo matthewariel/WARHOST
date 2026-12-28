@@ -21,6 +21,7 @@ What is open, last updated 2026-12-27 for version 1.30. Take a line out when it 
 - What `GameState` means besides `0`, and what else than `banned_clients.ini` the server writes into its settings folder once players are in.
 - What a sixth server on one key says, and whether there is any play without Eugen's matchmaking.
 - Whether the page's labels for income and for command and control are the game's own for every value.
+- A public address that was looked up, with a player from outside joining, and a real change of it by the provider.
 - A Public WAN IP that is IPv6.
 
 ## Known limits

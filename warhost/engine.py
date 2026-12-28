@@ -18,7 +18,7 @@ STARTING, RUNNING, STOPPING, STOPPED, FAILED = "starting", "running", "stopping"
 AFTER_DOCKER_STOP = 143
 
 # What a preparation is for.
-START, RESTART, EMPTIED, UPDATE = "start", "restart", "emptied", "update"
+START, RESTART, EMPTIED, UPDATE, MOVED = "start", "restart", "emptied", "update", "moved"
 # What follows once the server is down. BEGIN looks at the settings again, LAUNCH has just done that.
 LAUNCH, BEGIN, REST, LEAVE = "launch", "begin", "rest", "leave"
 
@@ -72,6 +72,7 @@ class Engine:
 
     def _forget_server(self):
         self.running = self.reporter = self.report = None
+        self.told_moved = False
         self.matchmaking, self.failing_since, self.told_offline = "unknown", None, False
         # Whether the owner wants this server to restart once everyone has left. A restart for any other reason does it, too.
         self.restart_asked = False
@@ -277,6 +278,8 @@ class Engine:
             answer(problem)
         elif purpose == EMPTIED:
             self._restart_emptied(problem)
+        elif purpose == MOVED:
+            self._restart_moved(problem)
         elif problem:
             complain(f"The restart for a newer mod was not made, and the dedicated server goes on as it is: {problem}")
             self.updates.put_off()
@@ -292,6 +295,16 @@ class Engine:
             self._note(text, "mod" if problem.mod else "restart", problem.mod)
         elif self.state == RUNNING and self._still_empty():
             say("Everyone has left, so the dedicated server restarts, as asked on the page.")
+            self._stop_server(LAUNCH)
+
+    def _restart_moved(self, problem):
+        """Everything is ready for the restart with the new public address."""
+        if problem:
+            complain(f"The restart for the new public IP address was not made, and the dedicated server goes on as it is: {problem}")
+            self.updates.put_off()
+        elif self.has_moved() and self._still_empty():
+            self.updates.restarted({"address": ""})
+            say("Nobody is in, so the dedicated server restarts with the new public IP address.")
             self._stop_server(LAUNCH)
 
     def _refused(self, problem):
@@ -328,7 +341,7 @@ class Engine:
         try:
             arguments, self.reporter = self.parts.arrange()
             self.running = self.parts.running()
-            self.game.start(arguments)
+            self.game.start(arguments, self.running.address)
         except Exception as problem:
             self._forget_server()
             self._refused(as_refused(problem))
@@ -477,7 +490,7 @@ class Engine:
 
     def restarts_when_empty(self):
         return bool(self.state == RUNNING and not self.running.counts_ai and not self.stopping_when_empty
-                    and (self.restart_asked or self.updates.allowed(self.running.versions)))
+                    and (self.restart_asked or self.updates.allowed(self.running.versions) or self.has_moved() and self.updates.may_restart()))
 
     def _restart_for_update(self, versions):
         """Everything is ready. Somebody may have come in while Steam was asked."""
@@ -493,6 +506,26 @@ class Engine:
         for mod, version in reasons.items():
             say(f"{self.parts.mod_name(mod)} went from Version {runs[mod]} to {version} on Steam. Nobody is in, so the dedicated server restarts for it.")
         self._stop_server(LAUNCH)
+
+    # A new public address while the server runs
+
+    def has_moved(self):
+        """The server still tells players the address it was started with, so nobody new finds the way in."""
+        return self.state == RUNNING and self.parts.has_moved(self.running)
+
+    def _look_at_address(self):
+        """Returns whether a restart is on its way."""
+        if not self.has_moved():
+            return False
+        by_itself = not self.running.counts_ai and self.updates.may_restart()
+        if not self.told_moved:
+            self.told_moved = True
+            what_next = "It restarts by itself once nobody has been in for 2 minutes." if by_itself else "Restart it when nobody is in."
+            say(f"The public IP address of your internet connection has changed. New players cannot get in before this server restarts. {what_next}")
+        if by_itself and self.updates.is_quiet(self.empty):
+            self._prepare(MOVED)
+            return True
+        return False
 
     # Time passes
 
@@ -560,6 +593,8 @@ class Engine:
         if self.restart_asked:
             if not self.job and self.empty.sure():
                 self._prepare(EMPTIED)
+            return
+        if not self.job and self._look_at_address():
             return
         if not self.job and not self.running.counts_ai:
             self.reasons = self.updates.due(self.running.versions, self.empty)

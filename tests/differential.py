@@ -240,11 +240,11 @@ def written_cases():
                         ("EUGEN_LOGIN", "two\nlines"), ("EUGEN_LOGIN", "carriage\rreturn"), ("EUGEN_LOGIN", "tab\tbed"),
                         ("EUGEN_DEDICATED_KEY", None), ("EUGEN_DEDICATED_KEY", "abc"), ("EUGEN_DEDICATED_KEY", "abcd"), ("EUGEN_DEDICATED_KEY", "a b c d"),
                         ("EUGEN_DEDICATED_KEY", 'quo"ted'), ("EUGEN_DEDICATED_KEY", "back\\slash"), ("EUGEN_DEDICATED_KEY", "two\nlines"),
-                        ("EXPOSEDIP", None), ("EXPOSEDIP", "1.2.3.4 "), ("EXPOSEDIP", "1.2.3.4\n"),
+                        ("EXPOSEDIP", "1.2.3.4 "), ("EXPOSEDIP", "1.2.3.4\n"),
                         ("EXPOSEDPORT", None), ("EXPOSEDPORT", "ten"), ("EXPOSEDPORT", "32766"), ("EXPOSEDPORT", "-5"), ("EXPOSEDPORT", "10400\n"), ("EXPOSEDPORT", "1"),
                         ("UPSTREAM_ENTRYPOINT", "relative/entrypoint2.sh"), ("UPSTREAM_ENTRYPOINT", "/nowhere/entrypoint2.sh")):
         yield Case(f"form {name} {value!r}", env={name: value})
-    for name, value in (("EXPOSEDIP", "my.name.example"), ("EXPOSEDIP", "http://1.2.3.4"), ("EXPOSEDIP", "1.2.3.4:10400"), ("EXPOSEDIP", "300.1.1.1"),
+    for name, value in (("EXPOSEDIP", None), ("EXPOSEDIP", "my.name.example"), ("EXPOSEDIP", "http://1.2.3.4"), ("EXPOSEDIP", "1.2.3.4:10400"), ("EXPOSEDIP", "300.1.1.1"),
                         ("EXPOSEDIP", "0.0.0.0"), ("EXPOSEDIP", "YOUR_PUBLIC_WAN_IP_HERE"), ("EXPOSEDIP", "192.168.1.50"), ("EXPOSEDIP", "203.0.113.010"),
                         ("EXPOSEDPORT", "0"), ("EXPOSEDPORT", "32767"), ("EXPOSEDPORT", "32768"), ("EXPOSEDPORT", "65535"), ("EXPOSEDPORT", "65536")):
         yield Case(f"form {name} {value!r}", env={name: value}, differs="form")
@@ -445,13 +445,14 @@ def random_cases(count, seed):
 def form_differs(case, new):
     """v1.22 said nothing about an address that cannot work, and took ports that Eugen's server refuses."""
     said, address = new["raw"], case.env.get("EXPOSEDIP")
+    if "EXPOSEDIP" in case.env and (not address or "YOUR" in address):
+        # v1.22 wanted it from the owner and took the example text. Now it is looked up, and here nobody answers.
+        return new["codes"] == [1] and "could not look up the public IP address of your internet connection" in said
     if address == "192.168.1.50":
         return new["codes"] == [0] and "is an address inside a home network, so nobody can join from the internet." in said
     if address == "203.0.113.010":
         # Some programs read 010 as 8.
         return new["codes"] == [0] and "EXPOSEDIP=203.0.113.10" in str(new)
-    if address and "YOUR" in address:
-        return new["codes"] == [1] and "still has the example text" in said
     if address:
         return new["codes"] == [0] and f"warning: Public WAN IP {address} is not the address of an internet connection." in said
     if case.env["EXPOSEDPORT"] == "32767":

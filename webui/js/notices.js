@@ -93,14 +93,16 @@ function waitingFor(server) {
   if (!full || !isUp(server) || !full.running || server.now.stops_when_empty) return null;
   const waiting = differences(settingsFrom(full.running), settingsFrom(full.saved)).map(({ text }) => text);
   for (const mod of full.mods) if (mod.on && mod.mode === "pin" && mod.running && mod.pinned && mod.running !== mod.pinned) waiting.push(modName(mod.id) + ": version " + mod.running + " to " + mod.pinned);
-  const news = full.mods.filter((mod) => mod.pending && isOn(server.draft, mod.id)).map((mod) => modName(mod.id) + " " + mod.latest), asked = full.restart_asked;
-  if (!waiting.length && !news.length && !asked) return null;
+  const news = full.mods.filter((mod) => mod.pending && isOn(server.draft, mod.id)).map((mod) => modName(mod.id) + " " + mod.latest), { restart_asked: asked, address_changed: moved } = full;
+  if (!waiting.length && !news.length && !asked && !moved) return null;
   const inside = playersIn(server), match = stateOf(server) === "match", byItself = server.now.restarts_when_empty;
   const now = inside ? " " + people(inside) + (inside === 1 ? " is" : " are") + (match ? " in the match now." : " in the lobby now.") : "";
   const itself = byItself ? "It restarts once everyone has left."
     : server.now.counts_ai ? "Restart it when it suits you. WARNO counts the AI like people, so WARHOST cannot tell when nobody is in." : "The next start brings it.";
-  const title = waiting.length ? "Waiting for the next start." : news.length ? joinNames(news) + (news.length > 1 ? " are out." : " is out.") : "A restart is planned.";
-  const text = waiting.length ? [...waiting, ...news.map((one) => one + " is out")].join(". ") + "." + (byItself ? " " + itself : "") : itself;
+  const title = moved ? "Your public IP address has changed." : waiting.length ? "Waiting for the next start." : news.length ? joinNames(news) + (news.length > 1 ? " are out." : " is out.") : "A restart is planned.";
+  const more = [...waiting, ...news.map((one) => one + " is out")].join(". ");
+  const text = moved ? ["New players can't get in before this server restarts.", byItself || server.now.counts_ai ? itself : "", more ? "It also brings: " + more + "." : ""].filter(Boolean).join(" ")
+    : waiting.length ? more + "." + (byItself ? " " + itself : "") : itself;
   const off = server.doing || server.uncertain || isRestarting(server);
   const wait = asked ? button("slip-keep", "Call it off", false, () => keepRunning(server), off)
     : inside > 0 && !byItself ? button("slip-later", "Restart when everyone has left", false, () => restartWhenEmpty(server, "plain"), off) : null;

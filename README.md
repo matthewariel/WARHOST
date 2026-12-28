@@ -9,7 +9,7 @@ If you have hosted game servers before, the field descriptions on the Unraid for
 ## What you need
 
 - A dedicated-server **login and key** from Eugen. Email `eugsupport@eugensystems.com` with the email address of your EugNet account and ask for a dedicated-server key ([Docker Hub](https://hub.docker.com/r/eugensystems/warno)). A dedicated key from another Eugen game also works. One pair can run up to five servers.
-- Your **public IP address**, and the game ports forwarded on your router **as both TCP and UDP** to the Unraid server: `10400` for the first server, up to `10404` for the fifth.
+- The game ports forwarded on your router **as both TCP and UDP** to the Unraid server: `10400` for the first server, up to `10404` for the fifth.
 - Internet access for the Unraid server. WARNO's server has to reach Eugen's online service, so there is no offline LAN play.
 
 ## Install
@@ -29,12 +29,14 @@ To install without Community Applications, or to try the `dev` version, see [the
 | Settings Folder | Where your servers keep their settings. Keep `/mnt/user/appdata/warno`. Each server gets a folder of its own in it. |
 | Eugen Login | The login from Eugen's reply, exactly as written. Not your Steam name. |
 | Eugen Dedicated Key | The key from the same reply. |
-| Public WAN IP | The public address of your internet connection, as a number and not as a name. [whatismyip.com](https://www.whatismyip.com/) shows it. |
 | Game Port | The first of five. With `10400` your servers use `10400` to `10404`. These are the ports to forward, all five or the ones you use. |
 | WebUI Port | `11400`, the page for all your servers. Do not forward this one. |
 | WebUI Password | Optional, see [Password](#password). |
+| Public WAN IP | Under **Show more settings**. Leave it empty, and WARHOST looks up your public address by itself. Fill it in only when that finds the wrong one, for example behind a VPN or with two internet connections. |
 | WebUI | Under **Show more settings**. Leave it on `true`. With `false` there is [no page](docs/INSTALL-UNRAID.md#without-the-page). |
 | Write Config From Form | Under **Show more settings**. Leave it on `true`, unless you want to look after the [settings files](#settings-files) of all servers yourself. |
+
+To look up the address, WARHOST asks `checkip.amazonaws.com` (Amazon), and `icanhazip.com` (Cloudflare) when the first one does not answer or says a new one. It does that before a server starts and every 10 minutes while one runs. When your address has changed, a server restarts with the new one once nobody has been in for 2 minutes. With AI players in the lobby WARHOST cannot tell whether anybody is in, so there you press **Restart now** yourself. With an address in the field, nobody is asked.
 
 Unraid shows no port mapping for this container, because it uses the network of the host, as Eugen recommends.
 
@@ -52,7 +54,7 @@ You don't need Unraid. On any 64-bit Linux machine with Docker Compose:
 curl -O https://raw.githubusercontent.com/matthewariel/WARHOST/main/docker-compose.yml
 ```
 
-Open the file, fill in the three values marked `CHANGE` (login, key and public IP), then:
+Open the file, fill in the two values marked `CHANGE` (login and key), then:
 
 ```sh
 docker compose up -d

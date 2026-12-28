@@ -97,6 +97,22 @@ class Loop(unittest.TestCase):
     def states(self):
         return {tile["port"]: tile["state"] for tile in self.ask("servers")["servers"]}
 
+    def test_a_new_public_address_reaches_every_server_that_runs(self):
+        for port in (10400, 10401, 10402):
+            self.put(port, auto_start=port != 10402)
+        wget = self.work / "bin/wget"
+        wget.parent.mkdir()
+        wget.write_text(f"#!/bin/sh\ncat {self.work}/address\n")
+        wget.chmod(0o755)
+        (self.work / "address").write_text("203.0.113.20\n")
+        self.start(EXPOSEDIP="", PATH=f"{wget.parent}:{os.environ['PATH']}", WARHOST_ADDRESS_CHECK="1")
+        self.until(lambda: list(self.states().values())[:2] == ["lobby", "lobby"])
+        self.assertFalse(self.ask("state", server=10401)["address_changed"])
+        (self.work / "address").write_text("203.0.113.30\n")
+        self.until(lambda: self.ask("state", server=10400)["address_changed"] and self.ask("state", server=10401)["address_changed"])
+        self.assertFalse(self.ask("state", server=10402)["address_changed"], "it is off")
+        self.until(lambda: sum("internet connection has changed" in line for line in self.said) == 2)
+
     def test_a_server_that_still_runs_in_another_container_is_left_alone_and_taken_over_later(self):
         self.put(10400, auto_start=True)
         for port, auto_start in ((10401, True), (10402, False)):

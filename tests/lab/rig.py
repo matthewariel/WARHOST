@@ -549,6 +549,10 @@ class Steam:
     def refuse(self, mod, on=True):
         self._do(f"touch refuse-{mod}" if on else f"rm -f refuse-{mod}")
 
+    def public_address(self, text):
+        """What the services on the internet say when WARHOST asks for this house's address. Before that they do not answer."""
+        self._do("cat > next && mv next address", f"{text}\n".encode())
+
     def calls(self):
         return self._do("cat calls 2>/dev/null; true").splitlines()
 

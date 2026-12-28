@@ -114,6 +114,12 @@ DepotDownloader 3.4.0 without a Steam account, 2026-10-10:
 
 **Authors** in the lists are the "Created by" names on the Workshop pages, read 2026-10-11. `Config.ini` has no author.
 
+## Public address
+
+- On 2026-12-28 `checkip.amazonaws.com` and `ipv4.icanhazip.com` were asked from the published image on the maintainer's connection. Each answered in about 0.2 seconds with the same IPv4 address and nothing else.
+- Cloudflare has run `icanhazip.com` [since June 2021](https://major.io/p/a-new-future-for-icanhazip). No page was found that limits questions from programs, for either service.
+- A field with `Required="true"` cannot be saved empty in Unraid, and its **Remove** button shows only in Advanced View ([CreateDocker.php](https://github.com/unraid/webgui/blob/7.3/emhttp/plugins/dynamix.docker.manager/include/CreateDocker.php), read 2026-12-28, not tried).
+
 ## Unraid
 
 - On host networking `[PORT:n]` in `<WebUI>` is not rewritten, and a Port value does not change the WebUI box: [DockerClient.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/DockerClient.php) `getControlURL`, [CreateDocker.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/CreateDocker.php) `prepareConfig`, [Helpers.php](https://github.com/unraid/webgui/blob/master/emhttp/plugins/dynamix.docker.manager/include/Helpers.php) `xmlToCommand`, read 2026-11-08.
