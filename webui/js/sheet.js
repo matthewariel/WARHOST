@@ -84,13 +84,15 @@ function shapeOf(zone) {
 
 // ---------- whose half ----------
 // The game's files say where each side starts, but not whose half a zone lies in. So it belongs to the side that starts closer, as the
-// crow flies, and to nobody when the middle of the map runs through it.
+// crow flies, and to nobody when the middle of the map runs through it. A start is an area, often a strip along a whole edge, and
+// troops can set out from anywhere in it. From its middle, zones at the end of a long strip would seem to belong to the enemy.
 
 // How much closer a point is to NATO's nearest start than to PACT's, negative on the other half. Null without starts on both sides.
 function leadOf(spawns) {
-  const starts = (wanted) => spawns.filter(({ side }) => side === wanted), nato = starts("nato"), pact = starts("pact");
+  const starts = (wanted) => spawns.filter(({ side }) => side === wanted).map((start) => (start.d ? outline(start) : [[start.x, start.y]]));
+  const nato = starts("nato"), pact = starts("pact");
   if (!nato.length || !pact.length) return null;
-  const nearest = (all, x, y) => Math.min(...all.map((at) => Math.hypot(at.x - x, at.y - y)));
+  const nearest = (all, x, y) => Math.min(...all.map((area) => Math.max(0, -distanceToEdge(area, x, y))));
   return (x, y) => nearest(pact, x, y) - nearest(nato, x, y);
 }
 

@@ -72,7 +72,7 @@ The Docker button opens it, or `http://<your Unraid server>:11400/`.
 - **Start and Stop,** for each server on its own. If people are in, the page asks first and can wait until everyone has left. A restart for the next map can wait, too.
 - **Auto start.** With it a server starts together with the container, also after an update or a reboot. Without it the server stays off until you press Start. Start and Stop do not change it.
 - **Nickname.** Your own name for a server, such as `Friday 2v2`. Only this page shows it. Players see the server name.
-- **Maps.** The base game and six map packs. The maps are WARHOST's own drawings. The map packs show their zones, in the color of the side that starts closer, and the middle of the map. For most base-game maps the zones are still missing.
+- **Maps.** The base game and six map packs. The maps are WARHOST's own drawings. Each map shows its zones, in the color of the side that starts closer, and the middle of the map.
 - **Mods.** Switch them on and off, and keep each one up to date or pinned to one version.
 - **Match rules.** Server name, sides, income, points, limits, and lobby size, for players against each other or against the AI.
 - **Save** is for the next start. **Save and restart** uses it now. If the new settings cannot start, the running server goes on and the page says why.

@@ -106,6 +106,10 @@ DepotDownloader 3.4.0 without a Steam account, 2026-10-10:
 
 **Scenario IDs** are the file names in a mod's `Scenarios/` folder before `_Assets.dat`, `_Definition.dat`, `_Details.dat`, and `_GameData.dat`. The Workshop pages do not have them. Files named `SM_...` are Army General and were never tried as a `Map`. Galactic Divide and A World in Flames have an empty `Scenarios/` folder (2026-10-09). `TagList` is `Scenarios,Maps` for each map pack.
 
+**Zones and starts of the base game.** Read from the game's own files of v217301 on the maintainer's PC on 2026-12-27: all 159 base-game scenarios have zones and starts for both sides, and all 46 battlefields have heights. The game keeps one copy of its archives per version, and the newest holds only what that version changed, so older copies have to be read too. A start is an area, up to almost the whole edge of the map. Alquizar and Urban Frontlines are flat, so their sheets have no height lines.
+
+**Maps of the Tropic Storm expansion.** Eugen's [release post of 2026-11-12](https://store.steampowered.com/news/app/1611600) says that only owners of Tropic Storm can host battles on its eight maps, and that others can play on them. Whether that holds for a dedicated server is unverified.
+
 **Base-game IDs.** 151 come from the game's own `MAPS.txt` on v212400, read on 2026-12-14. [Steam news](https://store.steampowered.com/news/app/1611600) lists v217301 (Nemesis #9) on 2026-12-14 with new Destruction scenarios on eight Tropic Storm maps. Those eight were added on 2026-12-24, so `README.md`, `webui/scenarios.json`, and `warhost/base_maps.py` have 159.
 
 **Authors** in the lists are the "Created by" names on the Workshop pages, read 2026-10-11. `Config.ini` has no author.

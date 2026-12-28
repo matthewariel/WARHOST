@@ -4,7 +4,6 @@ What is open, last updated 2026-12-27 for version 1.30. Take a line out when it 
 
 ## To do
 
-- **Command zones for the base game.** 8 of the 159 base-game scenarios have zones and starting sides, the Destruction ones that came with v217301. The others show the ground alone. All scenarios of the map packs have them.
 - **Demo on GitHub Pages.** It appears once Pages is switched on, see [RELEASING.md](RELEASING.md#the-demo).
 - **The image at the old name** `ghcr.io/suchamoneypit/warhost` had not been pushed on 2026-12-23. See the 2026-12-21 entry in [DECISIONS.md](DECISIONS.md).
 

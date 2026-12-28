@@ -52,7 +52,7 @@ export function openLarge({ onPick, onZones }) {
     setText(sub, mapLine(map) + ". " + map.from + ".");
     zones.hidden = !zonesOf(map).length;
     setText(note, noteFor(map));
-    legend.hidden = !sheetOf(map);
+    legend.hidden = !sheetOf(map)?.spawns.length;
     byId("large-middle").hidden = !page.zones || !halvesOf(map);
     pick.hidden = map.id === settings.map || !reachable(page.current) || !page.current.base;
     setText(pick, "Pick " + map.rule);

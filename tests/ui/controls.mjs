@@ -123,6 +123,7 @@ const single = [{ name: "one server", tabs: ["maps"] }, { name: "one server, sto
   { name: "folders that are not used", container: [{ more: folders }], within: "#slips", tabs: ["maps"], prepare: waitFor("#slip-unused") }];
 const old = [{ name: "the folder of one server", container: [{ layout: "one" }], within: "#head, #slips", tabs: ["maps"], prepare: waitFor("#slip-five"), how: ["mouse", "finger", "keys"] }];
 const more = [{ name: "another WARHOST container", container: [{ others: ["older"] }], within: "#slips", tabs: ["maps"], prepare: (page) => page.waitForSelector("#slip-others", { timeout: 40000 }) }];
+const undrawn = [{ name: "a map that is not drawn yet", within: "#wall li:has(.pair)", tabs: ["maps"], how: ["mouse", "finger", "keys"] }];
 const pair = [{ name: "two servers", within: "#head", tabs: ["maps"] }];
 const locked = [
   { name: "with a password", within: ".top", tabs: ["maps"] },
@@ -141,6 +142,7 @@ const MACHINES = [
   [{ states: ["lobby"], step: 0.1 }, single],
   [{ states: ["lobby"], step: 0.1 }, old],
   [{ states: ["lobby"], step: 0.1 }, more],
+  [{ states: ["lobby"], step: 0.1 }, undrawn, REST, { gaps: { undrawn: "_3x3_Volcano" } }],
   [{ states: ["lobby", "match"], step: 0.1 }, pair],
   [{ states: ["lobby", "stopped"], password: "secret", step: 0.1 }, locked],
 ];
@@ -450,10 +452,10 @@ const canCome = (scene, how) => (scene.how || ["mouse", "finger"]).includes(how)
 export async function controls({ machine, open, ok, note, part }) {
   const [how, share] = part.split(" "), faults = [], screen = how === "finger" ? "phone" : "desk";
   let count = 0, scenes = 0;
-  for (const [options, all, rest = REST] of share === "others" ? MACHINES.slice(1) : MACHINES.slice(0, 1)) {
+  for (const [options, all, rest = REST, special = {}] of share === "others" ? MACHINES.slice(1) : MACHINES.slice(0, 1)) {
     const mine = all.filter((scene) => canCome(scene, how) && (!ONLY || ONLY.test(scene.name))).filter((_, i) => share === "others" || how === "keys" || i % SHARES === share - 1);
     if (!mine.length) continue;
-    const host = await machine(options), page = await open(host, screen, { ready: options.password ? "#gate:not([hidden])" : undefined });
+    const host = await machine(options), page = await open(host, screen, { ...special, ready: options.password ? "#gate:not([hidden])" : undefined });
     await page.context().addInitScript(watchFromTheStart);
     const visitor = new Visitor(page, host, how);
     for (const one of mine) {

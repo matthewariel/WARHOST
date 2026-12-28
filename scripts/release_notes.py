@@ -166,7 +166,7 @@ The servers keep their ports, so there's nothing to change on the router. You do
 ### Maps you can see
 
 - Every map in the lists is drawn now, 234 setups in total. They're WARHOST's own drawings, not pictures from the game. You can search by name and narrow it down by size, rule and map pack.
-- All six map packs and part of the base game maps also show their zones and where each side starts. Blue zones are closer to where NATO starts, red ones are closer to PACT, and a double line shows the middle of the map. Click Larger on the map to see what each zone is worth.
+- Each one shows its zones and where both sides start. Blue zones are closer to where NATO starts, red ones are closer to PACT, and a double line shows the middle of the map. Click Larger on the map to see what each zone is worth.
 - Picking a map from a pack switches the pack on and sets the lobby to the size of the map. You can still change that afterwards.
 - 17 more setups: the Destruction ones for the Tropic Storm maps, and nine from the Helbe pack.
 

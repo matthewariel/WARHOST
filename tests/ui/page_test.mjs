@@ -26,7 +26,7 @@ let failed = 0, checked = 0;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 // Opens the page of the first made-up server and waits until it knows everything about it.
-async function open(host, screen = "desk", { look, device = "dark", hash = "", motion = false, sheets = true, before, with: given, ready = "body:not(.unread) #strip" } = {}) {
+async function open(host, screen = "desk", { look, device = "dark", hash = "", motion = false, sheets = true, gaps, before, with: given, ready = "body:not(.unread) #strip" } = {}) {
   const context = await browser.newContext({ ...deviceFor(screen), reducedMotion: motion ? "no-preference" : "reduce", colorScheme: device });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
@@ -39,6 +39,15 @@ async function open(host, screen = "desk", { look, device = "dark", hash = "", m
   if (look) await page.addInitScript((chosen) => { if (!localStorage.getItem("warhost-look")) localStorage.setItem("warhost-look", JSON.stringify(chosen)); }, look);
   if (before) await page.addInitScript(before, given);
   if (!sheets) await page.route("**/maps/**", (route) => route.fulfill({ status: 404, body: "" }));
+  // The game gets new maps now and then. gaps.undrawn is a ground nobody has drawn yet, gaps.zoneless one whose zones are not known.
+  if (gaps) await page.route("**/maps/index.json", async (route) => {
+    const index = await (await route.fetch()).json();
+    for (const [id, use] of Object.entries(index.maps)) {
+      if (use.sheet === gaps.undrawn) delete index.maps[id];
+      else if (use.sheet === gaps.zoneless) Object.assign(use, { zones: [], spawns: [] });
+    }
+    await route.fulfill({ json: index });
+  });
   await page.goto(host.base + hash);
   if (ready) await page.waitForSelector(ready);
   if (!/gate/.test(ready)) await page.waitForSelector("#wall[data-complete]", { state: "attached" });
@@ -1521,31 +1530,51 @@ groups.wall = async ({ machine, ok, note }) => {
   const sum = (list) => list.reduce((a, b) => a + b, 0), points = (id) => sum(index.maps[id].zones.map((zone) => zone.points));
   let shown = await marks();
   ok("large view, Conquest: hatched zones with the game's own values, on real ground", sum(shown.worth) === points("_2x2_Ramstein_Conquest") && shown.hatched === 3 && shown.ground === 1, JSON.stringify(shown));
-  // Whose half a zone lies in, counted here by its corners and in the drawing by what it covers.
+  // Whose half a zone lies in, counted here by its corners and in the drawing by what it covers. A side can start anywhere in its area.
+  const cornersOf = (d) => {
+    let [x, y] = [0, 0];
+    return d.slice(1).replace(/z$/, "").split(/(?=[lhvLHV])/).flatMap((part, n) => {
+      const kind = n ? part[0] : "L", numbers = ((n ? part.slice(1) : part).match(/-?\d*\.?\d+/g) || []).map(Number), found = [];
+      for (let i = 0; i < numbers.length; i += /[hv]/i.test(kind) ? 1 : 2) {
+        const own = kind === kind.toUpperCase();
+        if (/h/i.test(kind)) x = own ? numbers[i] : x + numbers[i];
+        else if (/v/i.test(kind)) y = own ? numbers[i] : y + numbers[i];
+        else [x, y] = own ? [numbers[i], numbers[i + 1]] : [x + numbers[i], y + numbers[i + 1]];
+        found.push([x, y]);
+      }
+      return found;
+    });
+  };
+  // Points a hundredth of an edge apart, all around the area.
+  const around = (d) => cornersOf(d).flatMap(([x, y], i, all) => {
+    const [toX, toY] = all[(i + 1) % all.length];
+    return Array.from({ length: 100 }, (_, n) => [x + ((toX - x) * n) / 100, y + ((toY - y) * n) / 100]);
+  });
   const halves = (id) => {
-    const { zones, spawns } = index.maps[id], near = (side, x, y) => Math.min(...spawns.filter((at) => at.side === side).map((at) => Math.hypot(at.x - x, at.y - y)));
+    const { zones, spawns } = index.maps[id], edges = { nato: [], pact: [] };
+    for (const { side, d } of spawns) edges[side].push(...around(d));
+    const near = (side, x, y) => edges[side].reduce((best, [ax, ay]) => Math.min(best, Math.hypot(ax - x, ay - y)), Infinity);
     return zones.map(({ d }) => {
-      let [x, y] = [0, 0];
-      const corners = d.slice(1).replace(/z$/, "").split(/(?=[lhvLHV])/).flatMap((part, n) => {
-        const kind = n ? part[0] : "L", numbers = ((n ? part.slice(1) : part).match(/-?\d*\.?\d+/g) || []).map(Number), found = [];
-        for (let i = 0; i < numbers.length; i += /[hv]/i.test(kind) ? 1 : 2) {
-          const own = kind === kind.toUpperCase();
-          if (/h/i.test(kind)) x = own ? numbers[i] : x + numbers[i];
-          else if (/v/i.test(kind)) y = own ? numbers[i] : y + numbers[i];
-          else [x, y] = own ? [numbers[i], numbers[i + 1]] : [x + numbers[i], y + numbers[i + 1]];
-          found.push([x, y]);
-        }
-        return found;
-      }), closer = corners.filter(([cx, cy]) => near("nato", cx, cy) < near("pact", cx, cy)).length / corners.length;
+      const corners = cornersOf(d), closer = corners.filter(([x, y]) => near("nato", x, y) < near("pact", x, y)).length / corners.length;
       return closer === 1 ? "nato" : closer === 0 ? "pact" : "either";
     });
   };
   const drawnAs = await page.evaluate(() => Object.fromEntries([["nato", ".z-line.z-n"], ["pact", ".z-line.z-p"], ["middle", ".z-line:not(.z-n):not(.z-p)"]].map(([side, line]) => [side, (document.querySelector("#large " + line)?.getAttribute("d").match(/M/g) || []).length])));
   const expected = halves("_2x2_Ramstein_Conquest"), sure = (side) => expected.filter((one) => one === side).length, unsure = sure("either");
   ok("zones have the colour of the side that starts closer, and those in the middle neither", drawnAs.nato + drawnAs.pact + drawnAs.middle === expected.length && drawnAs.nato >= sure("nato") && drawnAs.pact >= sure("pact") && drawnAs.middle <= unsure && drawnAs.middle > 0, JSON.stringify({ drawnAs, expected }));
+  // On every map, also where one side has a long strip to start from and the other a few small places.
+  const counted = await page.evaluate(async () => {
+    const [{ halvesOf }, { MAPS }] = [await import("/js/sheet.js"), await import("/js/catalog.js")];
+    return MAPS.map((map) => [map.id, halvesOf(map)]);
+  });
+  const unlike = counted.filter(([, found]) => found).map(([id, found]) => [id, found, halves(id)]).filter(([, found, all]) => {
+    const least = (side) => all.filter((one) => one === side).length;
+    return found.nato + found.middle + found.pact !== all.length || found.nato < least("nato") || found.pact < least("pact") || found.middle > least("either");
+  });
+  ok("and so it is on every map with zones", !unlike.length && counted.filter(([, found]) => found).length === Object.values(index.maps).filter(({ zones }) => zones.length).length, unlike.slice(0, 5).map((one) => JSON.stringify(one)).join("\n      "));
   // Ramstein has as many zones on one side as on the other, so the numbers alone would not notice swapped colours.
-  const strangers = await page.evaluate((spawns) => {
-    const near = (side, [x, y]) => Math.min(...spawns.filter((at) => at.side === side).map((at) => Math.hypot(at.x - x, at.y - y))), wrong = [];
+  const strangers = await page.evaluate((starts) => {
+    const near = (side, [x, y]) => Math.min(...starts.filter((at) => at.side === side).map((at) => Math.hypot(at.x - x, at.y - y))), wrong = [];
     for (const [cls, own, other] of [["z-n", "nato", "pact"], ["z-p", "pact", "nato"]]) {
       for (const layer of ["z-tint", "z-line"]) {
         for (const zone of (document.querySelector(`#large .${layer}.${cls}`)?.getAttribute("d") || "").split("Z").filter(Boolean)) {
@@ -1555,7 +1584,7 @@ groups.wall = async ({ machine, ok, note }) => {
       }
     }
     return wrong;
-  }, index.maps["_2x2_Ramstein_Conquest"].spawns);
+  }, index.maps["_2x2_Ramstein_Conquest"].spawns.flatMap(({ side, d }) => around(d).map(([x, y]) => ({ side, x, y }))));
   ok("and each zone has it on its own ground", !strangers.length, strangers.join("; "));
   ok("the words say the same, and the middle is a line with its own entry in the legend", new RegExp(`${drawnAs.nato} on NATO's side, ${drawnAs.middle} in the middle and ${drawnAs.pact} on PACT's side`).test(await text(page, "#large")) && await page.locator("#large .m-n").count() === 1 && await page.locator("#large-middle").isVisible(), await text(page, "#large .large-foot:last-child"));
   await page.click("#large .seg label:has([value=Destruction])");
@@ -1574,40 +1603,47 @@ groups.wall = async ({ machine, ok, note }) => {
 
   // Which maps have what changes as more ground is drawn, so the examples are looked up.
   const lists = JSON.parse(fs.readFileSync(new URL("../../webui/scenarios.json", import.meta.url), "utf8")).groups.flatMap((group) => group.scenarios);
-  const large = async (id) => {
-    await pick(page, id);
-    await page.evaluate(() => scrollTo(0, 0));
-    await page.click("#enlarge");
-    await page.waitForTimeout(200);
-    const seen = await page.evaluate(() => ({ words: [...document.querySelectorAll("#large .large-foot")].map((el) => el.innerText).join(" ").replace(/\s+/g, " "), flips: document.querySelectorAll("#large .seg").length, edges: document.querySelectorAll("#large .limit").length,
-      starts: document.querySelectorAll("#large .sn, #large .sp").length, zones: document.querySelectorAll("#large .zones").length }));
-    await page.keyboard.press("Escape");
+  const large = async (id, on = page) => {
+    await pick(on, id);
+    await on.evaluate(() => scrollTo(0, 0));
+    await on.click("#enlarge");
+    await on.waitForSelector("#large[open] .large-foot");
+    const seen = await on.evaluate(() => ({ words: [...document.querySelectorAll("#large .large-foot")].map((el) => el.innerText).join(" ").replace(/\s+/g, " "), flips: document.querySelectorAll("#large .seg").length, edges: document.querySelectorAll("#large .limit").length,
+      starts: document.querySelectorAll("#large .sn, #large .sp").length, zones: document.querySelectorAll("#large .z-line").length }));
+    await on.keyboard.press("Escape");
     return seen;
   };
   ok("a map with one rule offers no flip", (await large("RDPort_JungleLaw_2v2_CONQ")).flips === 0);
   const part = lists.find(({ id }) => index.maps[id]?.area && index.maps[id].zones.length), whole = part && await large(part.id);
   ok("a setup on a part of the ground shows its edge and says so", whole && whole.edges === 1 && /dashed line is the edge of this/.test(whole.words), JSON.stringify(whole));
-  const sketch = lists.find(({ id }) => !index.maps[id]);
-  if (sketch) {
-    const drawn = await large(sketch.id);
-    ok("a sketch says that it is not the real ground, and shows no zones and no sides", /does not show the real ground, and there is no zone data/.test(drawn.words) && !drawn.starts && !drawn.zones && /No zone data for this map yet/.test(await text(page, "#plate-zones")) && await page.locator("#plate-zsw").isHidden(), JSON.stringify(drawn));
-  } else note("every map has its real ground, so there is no sketch to look at");
-  await click(page, "#dock-undo");
-  await calm(page);
-
-  // Two rules on one sheet: two choices, and never both at once.
-  const pair = await page.evaluate(() => { const two = document.querySelector("#wall .pair"); return two && [...two.querySelectorAll("[data-id]")].map((button) => button.dataset.id); });
-  if (pair) {
-    await pick(page, pair[1]);
-    ok("the second choice of a shared sheet picks its own rule only", /Destruction/.test(await text(page, "#plate-meta")) && await page.evaluate((ids) => document.querySelectorAll(".sheet.picked").length === 1 && ids.map((id) => document.querySelector(`[data-id="${id}"]`).getAttribute("aria-pressed")).join() === "false,true", pair));
-    await page.focus(`[data-id="${pair[0]}"]`);
-    await page.keyboard.press("ArrowRight");
-    ok("the arrow keys walk through both choices", await page.evaluate(() => document.activeElement.dataset.id) === pair[1]);
-    await click(page, "#dock-undo");
-  } else note("no two maps share a sheet");
   const conquest = lists.filter(({ rule }) => rule === 2).length;
-  ok("the filter for a rule leaves only its own choice on a shared sheet", await count(() => document.querySelector("#f-rule [value=Conquest]").click()) === conquest, `${conquest} maps of the lists are Conquest`);
+  ok("the filter for a rule leaves only its own maps", await count(() => document.querySelector("#f-rule [value=Conquest]").click()) === conquest, `${conquest} maps of the lists are Conquest`);
   await close(page);
+
+  // The game gets new maps, and some time passes until they are drawn. Volcano stands for one without a drawing, Rocks for one whose
+  // zones are not known. Their two rules look the same then, so they share a sheet with two choices.
+  const gaps = { undrawn: "_3x3_Volcano", zoneless: "_3x3_Rocks" }, early = await open(host, "desk", { gaps });
+  const sketch = await large("_3x3_Volcano_3vs3_CONQ", early);
+  ok("a sketch says that it is not the real ground, and shows no zones and no sides", /does not show the real ground, and there is no zone data/.test(sketch.words) && !sketch.starts && !sketch.zones && /No zone data for this map yet/.test(await text(early, "#plate-zones")) && await early.locator("#plate-zsw").isHidden(), JSON.stringify(sketch));
+  const ground = await large("_3x3_Rocks_3vs3_CONQ", early);
+  ok("real ground without zones says so too, and explains no starts", !/starts here/.test(ground.words) && /Drawn from the map's real ground\. No zone data for this map\./.test(ground.words) && !ground.starts && !ground.zones, JSON.stringify(ground));
+  await click(early, "#dock-undo");
+  await calm(early);
+  for (const [first, second] of [["_3x3_Volcano_3vs3_CONQ", "_3x3_Volcano_3vs3_DEST"], ["_3x3_Rocks_3vs3_CONQ", "_3x3_Rocks_3vs3_DEST"]]) {
+    ok(`${second}: both rules are on one sheet`, await early.evaluate((ids) => new Set(ids.map((id) => document.querySelector(`[data-id="${id}"]`).closest(".sheet.pair"))).size === 1 && Boolean(document.querySelector(`.pair [data-id="${ids[0]}"]`)), [first, second]));
+    await pick(early, second);
+    ok("the second choice picks its own rule only", /Destruction/.test(await text(early, "#plate-meta")) && await early.evaluate((ids) => document.querySelectorAll(".sheet.picked").length === 1 && ids.map((id) => document.querySelector(`[data-id="${id}"]`).getAttribute("aria-pressed")).join() === "false,true", [first, second]));
+    await early.focus(`[data-id="${first}"]`);
+    await early.keyboard.press("ArrowRight");
+    ok("the arrow keys walk through both choices", await early.evaluate(() => document.activeElement.dataset.id) === second);
+    await click(early, "#dock-undo");
+    await calm(early);
+  }
+  ok("a filter leaves one choice of a shared sheet", await early.evaluate(() => {
+    document.querySelector("#f-rule [value=Conquest]").click();
+    return [...document.querySelectorAll('.pair [data-id^="_3x3_Volcano_3vs3"]')].map((button) => button.hidden).join();
+  }) === "false,true");
+  await close(early);
 
   const bare = await open(host, "desk", { sheets: false });
   await bare.waitForSelector("#wall[data-complete]");

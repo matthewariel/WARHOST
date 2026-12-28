@@ -376,9 +376,9 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 ## 2026-12-24 — Zones have the colour of the side that starts closer
 
-**Decision:** On the map drawings a zone is blue when at least 90 % of it is closer to a start of NATO, red when it is closer to one of PACT, and black in between. A double line, blue and red, runs where both sides are equally far. `webui/js/sheet.js` works this out from the starting points in `webui/maps/index.json`.
+**Decision:** On the map drawings a zone is blue when at least 90 % of it is closer to a start of NATO, red when it is closer to one of PACT, and black in between. A double line, blue and red, runs where both sides are equally far. `webui/js/sheet.js` works this out from the start areas in `webui/maps/index.json`. Since 2026-12-27 it measures to the nearest edge of an area, not to its middle.
 
-**Reason:** The maintainer wants to see at a glance where the middle is and who has which half. The game's files say where each side starts, but not whose half a zone is in. The distance is as the crow flies, so a river or a lake can still make a zone harder to reach than it looks.
+**Reason:** The maintainer wants to see at a glance where the middle is and who has which half. The game's files say where each side starts, but not whose half a zone is in. The distance is as the crow flies, so a river or a lake can still make a zone harder to reach than it looks. A start is often a strip along a whole edge of the map, and troops set out from anywhere in it. Measured from the middle of the strip, 97 of 2,230 zones on 54 setups had another colour, and 9 of them that of the enemy.
 
 ## 2026-12-24 — What changes outside is looked for every week
 

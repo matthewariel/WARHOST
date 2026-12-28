@@ -227,7 +227,7 @@ HTML, CSS, and JavaScript modules, without a framework, a build step, or anythin
 - **Somebody else saved.** The page lists both sides and offers "Take theirs" or "Keep mine". Nothing is overwritten before that.
 - **Computer players.** With `counts_ai` nobody knows who is in, so the page shows no "2 of 4" and says why.
 - **Values from hand edits** that the page does not offer are shown as one more choice, and a save keeps them.
-- **Maps.** `maps/index.json` has the size of each sheet and the zones and starting sides of each map. One file per battlefield has the ground. They are WARHOST's own drawings. A map without a sheet is a sketch made from its name, and says so.
+- **Maps.** `maps/index.json` has the size of each sheet and the zones and start areas of each map. One file per battlefield has the ground. They are WARHOST's own drawings. A map without a sheet is a sketch made from its name, and says so.
 - **Looks.** Five, each light and dark, in `themes.css`.
 
 ## Networking and several servers

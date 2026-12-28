@@ -95,6 +95,8 @@ class Maps(unittest.TestCase):
         for name, use in self.index["maps"].items():
             if use["zones"]:
                 self.assertEqual({spawn["side"] for spawn in use["spawns"]}, {"nato", "pact"}, name)
+                # The page measures from the outline of a start, not from its middle.
+                self.assertEqual([spawn for spawn in use["spawns"] if not re.fullmatch(r"M[-\d. MmLlHhVv]+z", spawn.get("d", ""))], [], name)
                 self.assertTrue(all(zone["points"] >= 1 and re.fullmatch(r"M[MmLlHhVvZz0-9 .-]+", zone["d"]) for zone in use["zones"]), name)
 
     def test_only_drawings(self):
