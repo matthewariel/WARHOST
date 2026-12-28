@@ -87,9 +87,10 @@ To open the page to everybody at home again, empty the field.
 
 A container from before 1.30 has your public address on its form, and that one counts. To let WARHOST look it up and notice when it changes:
 
-1. **Docker** tab, click the container, **Edit**.
-2. Turn on **Advanced View** at the top right.
-3. Next to **Public WAN IP** choose **Remove**, then **Apply**. The container restarts, which stops all its servers.
+1. Update the container first, because a version before 1.30 does not start without the address: on the **Docker** tab choose **Check for Updates** at the bottom, then **apply update** next to the container.
+2. Click the container and choose **Edit**.
+3. Turn on **Advanced View** at the top right.
+4. Next to **Public WAN IP** choose **Remove**, then **Apply**. The container restarts, which stops all its servers.
 
 For a fixed address again, add the field like [the password](#add-the-password-to-an-existing-container), with the Key `EXPOSEDIP`. [What WARHOST asks for this](../README.md#form-fields).
 
@@ -198,6 +199,7 @@ The page says most of this itself. In the log, look for these lines. The lines o
 
 | Last line in the log | What to do |
 | --- | --- |
+| `Set Public WAN IP.` | The container still runs a version before 1.30. On the **Docker** tab choose **Check for Updates** at the bottom, then **apply update** next to the container, and start it. |
 | `Set your Eugen login.` or `Set your Eugen dedicated key.` | Edit the container and fill in that field. |
 | `Game port must be from 1 to 32767...` | Choose a lower Game Port and forward the five ports from there. |
 | `Eugen's start script was not found at ...` | Update the container. If it still stops, write in the [forum thread](https://forums.unraid.net/topic/200981-support-warhost-game-server-for-warno/). |
