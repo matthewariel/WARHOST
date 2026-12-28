@@ -20,6 +20,8 @@ one() {
   if "$@" > "$OUT/$name.log" 2>&1; then word=passed; else word=FAILED; : > "$OUT/$name.failed"; fi
   echo "$word  $name, $(($(date +%s) - began)) s"
 }
+# On a machine with many processors more groups of the page fit beside each other than the usual four.
+if [ "$(getconf _NPROCESSORS_ONLN)" -ge 8 ]; then export PAGE_JOBS="${PAGE_JOBS:-6}"; fi
 one repository sh scripts/check_repo.sh &
 one page sh scripts/check_page.sh "${1:-quick}" &
 one pictures sh scripts/check_page.sh pictures &

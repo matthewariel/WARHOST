@@ -2286,7 +2286,7 @@ groups.mods = async ({ id, machine, ok }) => {
   ok("the server's sheet does not call that ready", await text(page, "#plate-title") !== "Ready to start with", await text(page, "#plate-title"));
   ok("the Mods tab marks the mod", /kept this server from starting/.test(await mod(UNKNOWN)), await mod(UNKNOWN));
   if (await page.locator("#slip-fix").count()) await page.click("#slip-fix");
-  ok("and one button switches it off and starts the server", await until(page, "#srv-state", /In lobby/, 6000) && (await state(host, 1)).running.mods.length === 0);
+  ok("and one button switches it off and starts the server", await until(page, "#srv-state", /In lobby/, 20000) && (await state(host, 1)).running.mods.length === 0);
 
   // A lost map: the mod nobody can read may be the one that has the map.
   await host.tell({ server: 1, write: "Map = SM_Somewhere" }, { server: 1, write: `ModList = ${UNKNOWN}` }, { server: 1, state: "failed", more: { problem: why, problem_code: "mod", problem_mod: UNKNOWN } });
