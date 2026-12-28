@@ -518,11 +518,11 @@ Repository files are MIT ([LICENSE](LICENSE)). The image is built from Eugen's `
 | [docs/RELEASING.md](docs/RELEASING.md) | How an image is built, tested, and published |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Goals and known issues |
 | [docs/UNRAID-TEMPLATE-GUIDE.md](docs/UNRAID-TEMPLATE-GUIDE.md) | Unraid template guidance that also fits other game servers |
-| [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md) | Working on this repository with Cursor and Claude Code |
+| [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md) | Working on this repository with Claude Code and Cursor |
 
 ## Made with AI tools
 
-This project was built with AI coding assistants (mainly [Cursor](https://cursor.com)). Humans directed the work, reviewed what shipped, and remain responsible for it. Treat the template like any other community Docker or Unraid project: verify on your own server, and post in the support thread if something is wrong. Notes for working on the agent setup in this repository are in [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md).
+This project was built with AI coding assistants (mainly [Claude](https://claude.com/product/claude-code), and some [Cursor](https://cursor.com)). Humans directed the work, reviewed what shipped, and remain responsible for it. Treat the template like any other community Docker or Unraid project: verify on your own server, and post in the support thread if something is wrong. Notes for working on the agent setup in this repository are in [docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md).
 
 ## Support
 
