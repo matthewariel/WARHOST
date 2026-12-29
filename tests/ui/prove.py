@@ -181,6 +181,8 @@ FAULTS = [
      [("webui/js/naming.js", 'if (open.isTyped) server.draft.serverName =', 'if (!open.isTyped) server.draft.serverName =')]),
     ("the server name at the top: a map pack stays on for a map that was dropped again", "name",
      [("webui/js/settings.js", '  if (mine.auto) result.auto = mine.auto.filter((id) => !isOn(theirs, id));\n', '')]),
+    ("the sizes of a large map come back on a small one", "rules",
+     [("webui/js/settings.js", 'if (mine.sizes && result.setup !== theirs.setup)', 'if (mine.sizes)')]),
     ("the server name at the top: a double click on the pencil closes the field again", "name",
      [("webui/js/naming.js", '    hushHere();\n', '')]),
     ("the server name at the top: the pencil does nothing right after a nickname was typed", "name",

@@ -887,7 +887,7 @@ groups.name = async ({ id, machine, ok, part: screen }) => {
   ok(named("with a nickname the field still has the name for the players"), await field.inputValue() === "Friday 3v3 | Ramstein Air Base", await field.inputValue());
   await page.keyboard.type("Next week 3v3");
   await page.keyboard.press("Enter");
-  ok(named("on a server that runs the new name waits for the next start, and the page says so"), await has(0, "Next week 3v3") && await until(page, "#slips", /Waiting for the next start.*Server name: .*Next week 3v3/) && await name() === "Friday crew" && await text(page, "#srv-below") === "From the next start: Next week 3v3" && (await state(host, 0)).running.serverName === "Friday 3v3 | Ramstein Air Base", await text(page, "#slips"));
+  ok(named("on a server that runs the new name waits for the next start, and the page says so"), await has(0, "Next week 3v3") && await until(page, "#slips", /Waiting for the next start.*Server name: .*Next week 3v3/) && await name() === "Friday crew" && await text(page, "#srv-below") === "From the next start: Next week 3v3" && await page.locator("#srv-below").isVisible() && (await state(host, 0)).running.serverName === "Friday 3v3 | Ramstein Air Base", await text(page, "#slips"));
 
   ok(named("until then the note has the name that players still see"), /Friday 3v3 \| Ramstein Air Base$/.test(await text(page, "#nick-note")), await text(page, "#nick-note"));
 
@@ -909,8 +909,15 @@ groups.name = async ({ id, machine, ok, part: screen }) => {
   await visit(1);
   const [x, y] = await page.evaluate(() => { const box = document.getElementById("srv-name").getBoundingClientRect(); return [box.x + 20, box.y + box.height / 2]; });
   if (!isTouch(screen)) {
-    await page.mouse.dblclick(...await middle(page, "#name-edit"));
-    ok(named("a double click on the pencil opens the field too, and leaves it open"), await focus() === "name-new" && await field.isVisible(), await focus());
+    // With a long name the pencil is where the cross opens, and the second click lands on that.
+    await typed("A long name that brings the pencil far to the right");
+    await press("#name-keep");
+    await until(page, "#srv-name", /far to the right$/);
+    await calm(page);
+    const pencil = await middle(page, "#name-edit");
+    await page.mouse.dblclick(...pencil);
+    const under = await page.evaluate(([left, down]) => (document.elementFromPoint(left, down).closest("button") || {}).id, pencil);
+    ok(named("a double click on the pencil opens the field too, and leaves it open"), await focus() === "name-new" && await field.isVisible() && under === "name-drop", `${await focus()}, under the pencil: ${under}`);
     await page.keyboard.press("Escape");
     await calm(page);
     await page.mouse.dblclick(x, y);
@@ -1477,6 +1484,24 @@ groups.rules = async ({ id, machine, ok }) => {
   await page.waitForSelector("#dock", { state: "hidden", timeout: 5000 }).catch(() => {});
   const kept = (await state(host, 0)).saved;
   ok("and Keep mine does not put the old ones back", kept.serverName === "Mine" && kept.combatRule === 1 && kept.mods.join() === "999000112,999000111", JSON.stringify([kept.serverName, kept.combatRule, kept.mods]));
+  await calm(page);
+
+  // The sizes for the other kind of players are only kept in the page until they are saved. Later the map may be another one.
+  const save = async () => {
+    await page.click("#dock-save");
+    await page.waitForSelector("#dock", { state: "hidden" });
+    await calm(page);
+  };
+  await host.tell({ server: 0, save: { setup: "pvp", map: HESSE, mods: [], combatRule: 2, players: 20, team: 10, minPlayers: 20 } });
+  await page.waitForFunction(() => document.getElementById("r-team").value === "10");
+  await label("setup", "pve");
+  await save();
+  await click(page, "#tab-maps");
+  await pick(page, "RDPort_MudFight_1v1_CONQ");
+  await save();
+  await click(page, "#tab-rules");
+  await label("setup", "pvp");
+  ok("back to players against players on a smaller map: the sizes of the large one do not come back", await page.inputValue("#r-players") === "2" && await page.locator("#dock .fit").count() === 0, await text(page, "#dock"));
   await close(page);
   await host.end();
 };

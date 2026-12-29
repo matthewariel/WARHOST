@@ -134,10 +134,10 @@ export function merged(base, mine, theirs) {
     }
   }
   // What the page remembers for as long as the changes are not saved: which packs are only on for the picked map, the map that went with
-  // a pack, and the sizes of the other setup.
+  // a pack, and the sizes of the other setup. After a save those would come back on a map that is too small for them.
   if (mine.auto) result.auto = mine.auto.filter((id) => !isOn(theirs, id));
   if (mine.lost && result.map !== theirs.map) result.lost = clone(mine.lost);
-  if (mine.sizes) result.sizes = clone(mine.sizes);
+  if (mine.sizes && result.setup !== theirs.setup) result.sizes = clone(mine.sizes);
   return result;
 }
 
