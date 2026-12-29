@@ -48,7 +48,7 @@ One login and key is good for five servers, so one container is enough. For more
 
 ### Other Docker hosts
 
-You don't need Unraid. On any 64-bit Linux machine with Docker Compose:
+You don't need Unraid. On any Linux machine with a 64-bit Intel or AMD processor and Docker Compose:
 
 ```sh
 curl -O https://raw.githubusercontent.com/matthewariel/WARHOST/main/docker-compose.yml
@@ -462,7 +462,7 @@ The same goes for every other restart of the container, for example after a chan
 
 When Eugen publishes a new server, WARHOST is rebuilt on it, usually within a day. Every image is tested with Eugen's real server before you get it. When a test fails, you keep the last good one. A new WARNO patch does not have to wait for that: Eugen's server says in its own help text that it takes any game version, as long as everyone in the lobby has the same one.
 
-**Going back.** Put a fixed name into **Repository** on the container's form, for example `ghcr.io/matthewariel/warhost:1.22`, and Apply. The [package page](https://github.com/matthewariel/WARHOST/pkgs/container/warhost) lists the names. For `1.22` also change **Settings Folder**, because that version runs one server per container. The [install guide](docs/INSTALL-UNRAID.md#going-back) has the steps. Put `ghcr.io/matthewariel/warhost:latest` back when you want updates again.
+**Going back.** Put a fixed name into **Repository** on the container's form, for example `ghcr.io/matthewariel/warhost:1.22`, and Apply. The [package page](https://github.com/matthewariel/WARHOST/pkgs/container/warhost) lists the names. For `1.22` also change **Settings Folder** and fill in **Public WAN IP**, because that version runs one server per container and does not look up the address. The [install guide](docs/INSTALL-UNRAID.md#going-back) has the steps. Put `ghcr.io/matthewariel/warhost:latest` back when you want updates again.
 
 A container still set to `ghcr.io/suchamoneypit/warhost`, the old name, gets no more updates. Change Repository to `ghcr.io/matthewariel/warhost:latest`.
 

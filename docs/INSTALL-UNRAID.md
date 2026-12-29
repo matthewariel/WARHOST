@@ -199,7 +199,7 @@ The page says most of this itself. In the log, look for these lines. The lines o
 
 | Last line in the log | What to do |
 | --- | --- |
-| `Set Public WAN IP.` | The container still runs a version before 1.30. On the **Docker** tab choose **Check for Updates** at the bottom, then **apply update** next to the container, and start it. |
+| `Set Public WAN IP.` | The container still runs a version before 1.30. On the **Docker** tab choose **Check for Updates** at the bottom, then **apply update** next to the container, and start it. If you went back to 1.22 on purpose, fill in **Public WAN IP** instead, see [Going back](#going-back). |
 | `Set your Eugen login.` or `Set your Eugen dedicated key.` | Edit the container and fill in that field. |
 | `Game port must be from 1 to 32767...` | Choose a lower Game Port and forward the five ports from there. |
 | `Eugen's start script was not found at ...` | Update the container. If it still stops, write in the [forum thread](https://forums.unraid.net/topic/200981-support-warhost-game-server-for-warno/). |

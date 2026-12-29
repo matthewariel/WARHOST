@@ -1,4 +1,4 @@
-# WARHOST on any Linux machine with Docker. On Unraid, install it from Community Applications instead.
+# WARHOST on any Linux machine with a 64-bit Intel or AMD processor and Docker. On Unraid, install it from Community Applications instead.
 #
 #   1. Fill in the two values marked CHANGE.
 #   2. docker compose up -d
