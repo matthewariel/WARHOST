@@ -259,6 +259,20 @@ class Cases(unittest.TestCase):
         self.world.push("dev", "README.md")
         self.assertOut("dev", Run(self.world, "dev"))  # the change is still not out, so the next push tries again
 
+    def test_a_push_to_dev_on_a_new_image_of_eugen_gets_the_full_suite(self):
+        self.world.push("dev", "warhost/engine.py")
+        Run(self.world, "dev")
+        self.before["dev"] = self.world.digest("dev")
+        Run(self.world, "dev", event="daily", eugen=NEW, lab=FAIL)
+        self.world.push("dev", "warhost/engine.py")
+        self.assertEqual(Run(self.world, "dev", eugen=NEW, lab=FAIL).plan["tests"], "full")
+        self.assertStays("dev")
+        self.assertTrue(self.world.issues()[0]["open"])
+        self.world.push("dev", "warhost/engine.py")
+        self.assertOut("dev", Run(self.world, "dev", eugen=NEW))
+        self.world.push("dev", "warhost/engine.py")
+        self.assertEqual(Run(self.world, "dev", eugen=NEW).plan["tests"], "quick")
+
     def test_two_pushes_to_dev(self):
         first = self.world.push("dev", "warhost/engine.py")
         self.world.push("dev", "warhost/engine.py")

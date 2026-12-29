@@ -2,7 +2,7 @@
 #
 #   plan -> build (into the registry, without a name) -> the tests on exactly that image -> the names move
 #
-# A push to dev gives :dev after the short tests (quick.yml). Everything else needs the full suite (lab.yml). A push to main gives a release, when something changed that a host runs or sees in Unraid.
+# A push to dev gives :dev after the short tests (quick.yml), as long as Eugen's image is the one :dev has already. Everything else needs the full suite (lab.yml). A push to main gives a release, when something changed that a host runs or sees in Unraid.
 # When a step fails, :dev and :latest stay where they are.
 name: Rebuild WARHOST image
 

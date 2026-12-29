@@ -35,7 +35,7 @@ class Plan:
     version: str = ""
     release: bool = False
     lab_only: bool = False # only the tests changed, so they run on the image that is out
-    tests: str = "full"    # or "quick", for a push to dev. The full ones judge everything that gets to :latest, and new images of Eugen
+    tests: str = "full"    # or "quick", for a push to dev on the image of Eugen that :dev has already. The full ones judge everything else
     fresh: bool = False    # without the layers of earlier builds
 
 
@@ -67,7 +67,7 @@ def dev_number(head):
     return (number(min(here)) if here else next_number()) + "-dev"
 
 
-def new_on_dev(head, now, before):
+def new_on_dev(head, now, before, upstream):
     waiting = patiently("git", "ls-remote", "origin", "refs/heads/dev").split()
     if waiting and waiting[0] != head and older(head, waiting[0]):
         return Plan("A newer push to dev is waiting and will be built instead.")
@@ -75,7 +75,10 @@ def new_on_dev(head, now, before):
         names = changed(before, head)
         lab_only = names is None or any(name.startswith(LAB_FILES) for name in names)
         return Plan("Nothing in the image changed, so :dev stays." + (" The tests changed, so they run." if lab_only else ""), lab_only=lab_only, tests="quick")
-    return Plan("dev has changes that :dev does not have yet.", True, "branch", head, head, dev_number(head), tests="quick")
+    # On a new image of Eugen the short tests are not enough: :dev would stand on something that no full run has seen, and the daily run
+    # would take it for tested and close its issue.
+    tests = "quick" if now and now.upstream == upstream else "full"
+    return Plan("dev has changes that :dev does not have yet.", True, "branch", head, head, dev_number(head), tests=tests)
 
 
 def new_on_main(head, now):
@@ -131,7 +134,7 @@ def out_again(branch, head, now, upstream, force):
 def decide(branch, event, now, upstream, head, before="", force=False):
     plan = Plan("")
     if event != "daily":
-        plan = new_on_dev(head, now, before) if branch == "dev" else new_on_main(head, now)
+        plan = new_on_dev(head, now, before, upstream) if branch == "dev" else new_on_main(head, now)
         plan.fresh = force
     if event == "daily" or (event == "manual" and not plan.build):
         plan = out_again(branch, head, now, upstream, force)

@@ -9,11 +9,12 @@ plan ----> build -------------------> dev: the short tests -> publish (:dev)
   do         checks: scripts/check_repo.sh, beside build and tests
 ```
 
-- **A push to `dev`** has to pass the short tests (`quick.yml`), a few minutes. So a small change can be tried right away, and `:dev` can have a fault that the full suite would have found.
+- **A push to `dev`** has to pass the short tests (`quick.yml`), a few minutes. So a small change can be tried right away, and `:dev` can have a fault that the full suite would have found. When Eugen has a new image that `:dev` is not built on yet, the push gets the full suite instead.
 - **Before a push to `main`** run the full suite on `dev` once for everything together: `gh workflow run lab.yml --ref dev`, or Actions, Test lab, Run workflow, branch `dev`. The push to `main` runs it again on the image that is released.
 - **A new image of Eugen and the monthly build** always go through the full suite, for `:dev` too.
 
 - `dev` gives `:dev`. `main` gives a release, when something changed that a host runs or sees in Unraid (`scripts/release_scope.py`). Push `main` only after the owner's yes.
+- **The Unraid form is out as soon as it is on `main`**, the image only when the full suite has passed, 15 to 60 minutes later. Whoever installs WARHOST in between gets the new form with the old image. So stay with the run until `:latest` has moved. What to do when it is red: `.claude/skills/publish/SKILL.md`.
 - Once a day the run asks whether Eugen has a new image. If so, it builds the code that is out now on it, not what waits on the branch. The number stays.
 - When the image that is out is 30 days old, the daily run builds the same code again without the layers of before, for Debian's security fixes, also in the packages of Eugen's image. It is tested like everything else, and the number stays.
 - Once a week another run looks for what changes outside: map packs, WARNO, browsers, tools. It never moves an image. See [TESTING.md](TESTING.md#the-weekly-look-at-the-outside-world).
@@ -26,7 +27,7 @@ plan ----> build -------------------> dev: the short tests -> publish (:dev)
 | `:1.30` | when Eugen has a new image, and once a month for Debian's fixes: still WARHOST 1.30, on newer ground |
 | `:1.30-20261224` | never. The second image of one day is `:1.30-20261224-2` |
 
-To go back, set Repository in Unraid to such a name, and back to `:latest` later. A container on a fixed name gets no updates. `:1.22` and older run one server per container, so Settings Folder has to go back to that of one server in the same step, see [INSTALL-UNRAID.md](INSTALL-UNRAID.md#going-back).
+To go back, set Repository in Unraid to such a name, and back to `:latest` later. A container on a fixed name gets no updates. `:1.22` and older run one server per container and do not look up the public address, so Settings Folder has to go back to that of one server and Public WAN IP has to be filled in, both in the same step, see [INSTALL-UNRAID.md](INSTALL-UNRAID.md#going-back).
 
 ## What happens when
 
@@ -35,6 +36,7 @@ Each line but the last two is a test in `tests/pipeline_test.py`.
 | Case | Built and tested | Afterwards |
 | --- | --- | --- |
 | Push to `dev`, the image changes | yes, with the short tests | `:dev` moves |
+| The same, and Eugen has a new image | yes, with the full suite | `:dev` moves, and a red one leaves it and the issue as they are |
 | Push to `dev`, only docs | no | nothing |
 | Push to `dev`, only tests, the pipeline, or workflows | the short tests run on the `:dev` that is out | `:dev` stays |
 | Push to `dev` while an older one is still running | yes, one after the other | those in between are left out, the newest gets `:dev` |
