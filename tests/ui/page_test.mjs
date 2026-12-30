@@ -753,8 +753,8 @@ groups.about = async ({ id, machine, ok, part: screen }) => {
   const locked = await machine({ states: ["stopped"], password: "secret" }), owner = await open(locked, screen, { ready: "#gate:not([hidden])" });
   const enter = async () => { await owner.fill("#pw", "secret"); await owner.keyboard.press("Enter"); await isRead(owner); };
   await enter();
+  await owner.fill("#nickname", "Kept through the sign-in"); // before it runs out, or the sign-in page can come while this types, and gets the words
   await owner.context().clearCookies();
-  await owner.fill("#nickname", "Kept through the sign-in"); // at once, because the sign-in page can come at any moment
   await owner.keyboard.press("Enter");
   await owner.waitForSelector("#gate:not([hidden])");
   await enter();
