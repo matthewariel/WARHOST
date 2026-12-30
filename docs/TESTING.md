@@ -164,7 +164,7 @@ python3 tests/install/run.py --image ghcr.io/matthewariel/warhost:dev
 
 - Each check has a box of its own: a container with a Docker inside, and no way to the internet. `tests/install/unraid/README.md` says what in it is real. It runs privileged, because a Docker in a container needs that.
 - The Docker command that Unraid makes of the form stands in `tests/install/approved/unraid.txt`. After a change of the form, run it with `--approve` and look at the difference in git.
-- `python3 tests/install/prove.py --image REF` plants mistakes in the form, the README, the compose file, and the image. Each has to turn a check red.
+- `python3 tests/install/prove.py --image REF` plants mistakes in the form, the README, the compose file, and the image. Each has to turn its check red. A test that could not work does not count.
 - `--newest` takes the newest Unraid. The weekly look does that.
 - A new step in the README's section "Other Docker hosts" needs a change in the check `compose`, which then says so.
 

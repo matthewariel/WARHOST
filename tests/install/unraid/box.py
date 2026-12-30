@@ -11,6 +11,7 @@ There is nothing about one project in this folder. A project keeps its own check
 """
 import hashlib
 import json
+import os
 import pathlib
 import re
 import shlex
@@ -26,7 +27,28 @@ TEMPLATES = "/boot/config/plugins/dockerMan/templates-user"
 
 
 class BoxError(Exception):
-    """The box itself could not work, or Unraid refused what the test asked for."""
+    """The box itself could not work, so nothing was tested."""
+
+
+class Refused(Exception):
+    """What a user does was refused: Unraid did not take the form, an update ended with an error, or a command of a guide failed."""
+
+
+OPEN = set()  # the boxes of this process, so that an interrupted run can take them down
+
+
+def close_all():
+    for box in list(OPEN):
+        box.close()
+
+
+def sweep(scope):
+    """Removes what a killed run has left behind. The label says which process made a box, and those of living ones stay."""
+    for kind, remove in (("ps -a", "rm -f -v"), ("network ls", "network rm")):
+        for line in run("docker", *kind.split(), "--filter", f"label=scope={scope}", "--format", '{{.ID}} {{.Label "made-by"}}').splitlines():
+            number, _, maker = line.partition(" ")
+            if maker.isdigit() and not pathlib.Path(f"/proc/{maker}").exists():
+                run("docker", *remove.split(), number, check=False)
 
 
 def run(*command, stdin=None, check=True, timeout=300):
@@ -58,20 +80,22 @@ class Box:
     def __init__(self, version, images, scope, memory="3g", cpus="4", mounts=()):
         """`images` is what the registry inside offers: name in the form -> image on this machine. `mounts` are docker's own words for -v."""
         self.version, self.scope, self.name = version, scope, f"{scope}-{uuid.uuid4().hex[:8]}"
+        self.labels = ("--label", f"scope={scope}", "--label", f"made-by={os.getpid()}")
         self.images, self.limits, self.mounts = images, ("--memory", memory, "--cpus", cpus), [part for mount in mounts for part in ("-v", mount)]
 
     def __enter__(self):
         image = build(self.version, self.scope)
-        run("docker", "network", "create", "--internal", "--label", f"scope={self.scope}", self.name)
+        OPEN.add(self)
+        run("docker", "network", "create", "--internal", *self.labels, self.name)
         try:
             # Docker in Docker needs the rights. 192.0.2.53 answers nobody, so no name outside is ever looked up.
-            run("docker", "run", "-d", "--privileged", "--name", self.name, "--hostname", "Tower", "--label", f"scope={self.scope}", "--network", self.name,
+            run("docker", "run", "-d", "--privileged", "--name", self.name, "--hostname", "Tower", *self.labels, "--network", self.name,
                 "--dns", "192.0.2.53", *self.limits, *self.mounts, image)
             self.ip = run("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", self.name).strip()
             end = time.monotonic() + 90
-            while "Server:" not in self.sh("docker version 2>&1; true"):
+            while "ready" not in self.sh("docker version >/dev/null 2>&1 && curl -sf http://127.0.0.1/v2/ >/dev/null && echo ready; true"):
                 if time.monotonic() > end:
-                    raise BoxError("Docker inside the box did not start:\n" + run("docker", "logs", "--tail", "20", self.name, check=False))
+                    raise BoxError("Docker or the registry inside the box did not start:\n" + run("docker", "logs", "--tail", "20", self.name, check=False))
                 time.sleep(0.3)
             self.offer(self.images)
         except BaseException:
@@ -80,20 +104,30 @@ class Box:
         return self
 
     def __exit__(self, _, problem, __):
-        if problem:
+        try:
             # What went wrong is often only in the log of the container inside, and that goes with the box.
-            names = self.sh("docker ps -a --format '{{.Names}}' 2>/dev/null; true", check=False).split()
-            for name in names:
+            for name in self.sh("docker ps -a --format '{{.Names}}'", check=False, timeout=30).split() if problem else ():
                 problem.add_note(f"The log of {name} ends with:\n" + "\n".join(self.log(name).splitlines()[-15:]))
-        self.close()
+        except Exception as second:  # the first problem is the one to tell
+            problem.add_note(f"Its logs could not be read: {second}")
+        finally:
+            self.close()
 
     def close(self):
         run("docker", "rm", "-f", "-v", self.name, check=False)
         run("docker", "network", "rm", self.name, check=False)
+        OPEN.discard(self)
 
     def sh(self, script, stdin=None, check=True, timeout=300):
         """Runs a script inside, as root on Unraid's terminal would."""
         return run("docker", "exec", "-i", self.name, "sh", "-c", script, stdin=stdin, check=check, timeout=timeout)
+
+    def types(self, line, folder="/root"):
+        """A command that a guide tells people to type."""
+        done = self.sh(f"cd {shlex.quote(folder)} && {{ {line}\n}} && echo '#typed'", check=False)
+        if not done.endswith("#typed\n"):
+            raise Refused(f"{line!r} ended with an error: {done.strip()[-600:]}")
+        return done.removesuffix("#typed\n")
 
     def docker(self, *args, check=True):
         return self.sh("docker " + shlex.join(map(str, args)), check=check)
@@ -119,7 +153,8 @@ class Box:
                 run("docker", "rmi", moved, check=False)
             # The name may be in use by a container inside, so it is only borrowed for the push.
             before = self.sh(f"docker image inspect -f '{{{{.Id}}}}' {name} 2>/dev/null; true").strip()
-            self.sh(f"docker tag {moved} {name} && docker push -q {name} && docker rmi {name} >/dev/null 2>&1; docker rmi {moved} >/dev/null 2>&1; true")
+            self.sh(f"docker tag {moved} {name} && docker push -q {name}")
+            self.sh(f"docker rmi {name} {moved} >/dev/null 2>&1; true")
             if before:
                 self.sh(f"docker tag {before} {name}")
 
@@ -138,9 +173,9 @@ class Box:
     def _press(self, template, values, existing, repository):
         asked = {"template": template, "values": values or {}, "existing": existing, "repository": repository}
         self.sh("rm -f /pretend/last-command")
-        said = self.sh("php /opt/pretend/apply.php", stdin=json.dumps(asked).encode())
+        said = self.sh("php /opt/pretend/apply.php", stdin=json.dumps(asked).encode(), check=False)
         if "The command finished successfully" not in said:
-            raise BoxError(f"Apply did not work: {said[-800:]}")
+            raise Refused(f"Apply did not work: {said[-800:]}")
         return self.command()
 
     def command(self):
@@ -150,10 +185,10 @@ class Box:
     def update(self, name):
         """ "apply update" and "force update" on the Docker tab. Returns what Unraid's window says."""
         self.sh("rm -f /pretend/messages /pretend/last-command")
-        self.sh(f"php {SCRIPTS}/update_container {shlex.quote(name)}")
-        said = self.read("/pretend/messages")
+        self.sh(f"php {SCRIPTS}/update_container {shlex.quote(name)}", check=False)
+        said = self.sh("cat /pretend/messages", check=False)
         if "The command finished successfully" not in said:
-            raise BoxError(f"the update did not work: {said[-800:]}")
+            raise Refused(f"the update did not work: {said[-800:]}")
         return said
 
     def php(self, code):
@@ -164,7 +199,10 @@ class Box:
     def stop(self, name):
         """The Stop button, with the time that Unraid gives. Returns the exit code: 137 means that the container was killed."""
         self.php(f'$d=new DockerClient();$d->stopContainer({json.dumps(name)});')
-        return int(self.docker("inspect", "-f", "{{.State.ExitCode}}", name))
+        running, code = self.docker("inspect", "-f", "{{.State.Running}} {{.State.ExitCode}}", name).split()
+        if running != "false":
+            raise Refused(f"{name} still runs after Stop")
+        return int(code)
 
     def start(self, name):
         self.php(f'$d=new DockerClient();$d->startContainer({json.dumps(name)});')

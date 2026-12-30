@@ -8,11 +8,16 @@
 
 Each check has a box of its own (unraid/box.py), without a way to the internet. The first run fetches Unraid's code for the box.
 --approve takes the command that Unraid runs now as the right one, after you have looked at the difference.
+build/lab/install-.../report.json has the results in the form of the lab's reports, for the issue about a new image that does not pass.
 Exit 0 pass, 1 a check failed, 2 the tests themselves could not work.
 """
 import argparse
 import concurrent.futures
+import datetime
+import json
+import os
 import pathlib
+import signal
 import sys
 import time
 
@@ -30,6 +35,7 @@ OLD = "ghcr.io/matthewariel/warhost:1.22@sha256:0ac0ef5bc92e7b80abe5526aff372d67
 
 class Rig:
     def __init__(self, options, version):
+        self.another = options.another
         self.image, self.old, self.version, self.approve = options.image, OLD, version, options.approve
 
     def box(self, images, **more):
@@ -41,13 +47,19 @@ def attempt(name, version, options):
     try:
         checks.ALL[name][0](Rig(options, version))
         result, said = "pass", ""
-    except Failed as problem:
+    except (Failed, unraid.Refused) as problem:
         result, said = "FAIL", "\n".join([str(problem), *getattr(problem, "__notes__", [])])
     except Exception as problem:  # the box, Docker, or a mistake in the check: never a pass
         result, said = "BROKEN", "\n".join([f"{type(problem).__name__}: {problem}", *getattr(problem, "__notes__", [])])
     where = f" on Unraid {version}" if checks.ALL[name][2] else ""
     print(f"{result}  {name}{where}, {time.monotonic() - began:.0f} s" + "".join(f"\n        {line}" for line in said[:4000].splitlines()), flush=True)
-    return result
+    return {"name": f"{name} {version}" if checks.ALL[name][2] else name, "what": checks.ALL[name][1] + where, "status": {"pass": "pass", "FAIL": "fail", "BROKEN": "infra"}[result], "message": said[:4000]}
+
+
+def stopped(number, _):
+    """Ctrl+C, or the machine wants the run to end: the boxes go too. Without this they would run on, with all their rights."""
+    unraid.close_all()
+    os._exit(128 + number)
 
 
 def main():
@@ -64,7 +76,7 @@ def main():
         for name, (_, promise, _) in checks.ALL.items():
             print(f"{name}: {promise}")
         return 0
-    needs_box = options.only != ["form"]
+    options.another, needs_box = None, options.only != ["form"]
     if needs_box and not options.image:
         parser.error("--image is missing")
     versions = [unraid.newest()] if options.newest else options.unraid or list(unraid.VERSIONS)
@@ -73,15 +85,33 @@ def main():
         for image in (options.image, OLD) if needs_box else ():
             if not unraid.run("docker", "images", "-q", image).strip():
                 unraid.run("docker", "pull", "-q", image, timeout=900)
-        for version in versions if needs_box else ():
-            unraid.build(version, SCOPE)
+        if needs_box:
+            for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                signal.signal(number, stopped)
+            unraid.sweep(SCOPE)
+            for tag in unraid.run("docker", "images", f"{SCOPE}:another-*", "--format", "{{.Tag}}").split():
+                if not pathlib.Path("/proc", tag.rpartition("-")[2]).exists():
+                    unraid.run("docker", "rmi", f"{SCOPE}:{tag}", check=False)
+            for version in versions:
+                unraid.build(version, SCOPE)
+            # The same image once more with another label. To Docker it is a newer one.
+            options.another = f"{SCOPE}:another-{os.getpid()}"
+            unraid.run("docker", "build", "-q", "-t", options.another, "-", stdin=f"FROM {options.image}\nLABEL scope={SCOPE} build=another\n".encode())
     except unraid.BoxError as problem:
         print(f"BROKEN  {problem}", file=sys.stderr)
         return 2
     with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
         results = list(pool.map(lambda item: attempt(*item, options), todo))
-    print(f"\n{results.count('pass')} of {len(results)} passed")
-    return 2 if "BROKEN" in results else 1 if "FAIL" in results else 0
+    if options.another:
+        unraid.run("docker", "rmi", options.another, check=False)
+    states = [result["status"] for result in results]
+    code = 1 if "fail" in states else 2 if "infra" in states else 0
+    if needs_box:
+        out = HERE.parents[1] / f"build/lab/install-{datetime.datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}"
+        out.mkdir(parents=True)
+        (out / "report.json").write_text(json.dumps({"suite": "install", "exit": code, "checks": results}, indent=2) + "\n", encoding="utf-8")
+    print(f"\n{states.count('pass')} of {len(states)} passed")
+    return code
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """What has to work after WARHOST was installed, on Unraid and with plain Docker. run.py runs these.
 
-A check gets `rig`: rig.box(...) gives a pretend Unraid, rig.image is the image to test, rig.old the last release with one server for a container.
+A check gets `rig`: rig.box(...) gives a pretend Unraid, rig.image is the image to test, rig.another the same one as a newer build, rig.old the last release with one server for a container.
 """
 import json
 import pathlib
@@ -145,19 +145,23 @@ def with_compose(rig):
         box.sh("chmod +x /usr/local/bin/curl && mkdir -p /home/warhost")
 
         def types(line):
-            return box.sh(f"cd /home/warhost && {line}")
+            return box.types(line, "/home/warhost")
         types(lines[0])
         # The two values marked CHANGE stay as they are: they are the placeholders. The address is filled in as for any test.
         types("""sed -i 's/EXPOSEDIP: ""/EXPOSEDIP: "203.0.113.10"/' docker-compose.yml && grep -q 203.0.113.10 docker-compose.yml""")
         types(lines[1])
         page = page_of(box)
-        expect("WebUI listening" in types(f"timeout 5 {lines[2]}; true"), "the log on the screen does not say where the page is")
+        expect("WebUI listening" in types(f"timeout 5 {lines[2]} || [ $? = 124 ]"), "the log on the screen does not say where the page is")
         expect(page.servers()[10400]["state"] == "stopped", "a server started by itself")
         expect(page.save(name="Without Unraid").ok and page.do("start").ok, "the page did not save and start")
         in_state(page, "lobby")
         expect(page.do("about", auto_start=True).ok, "Auto start was refused")
+        box.offer({LATEST: rig.another})
+        first = box.docker("inspect", "-f", "{{.Image}}", "warhost")
         for line in (update, "docker compose down", "docker compose up -d", "docker compose restart"):
             types(line)
+            if line == update:
+                expect(box.docker("inspect", "-f", "{{.Image}}", "warhost") != first, "the container still has the old image after the update")
             if line.endswith("down"):
                 expect(not box.docker("ps", "-aq").strip(), "down left a container")
                 continue

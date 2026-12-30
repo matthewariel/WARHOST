@@ -65,7 +65,7 @@ def text(channel, version, because, stage, upstream, url, folder, today):
         f"- [The run with all reports and logs]({url})", f"- Eugen's image: `eugensystems/warno@{upstream}`", f"- Last try: {today}. It is tried again every day.", "",
         "If the fault is in a test and not in WARHOST, repair the test on `main`. The next daily run uses it.", "",
         "To hand it to Claude Code, open it in the WARHOST folder and paste this:", "", "```text",
-        f"Read the open GitHub issue \"{TITLES[channel][because]}\" of WARHOST and the reports of its run, repeat what failed with sh scripts/lab.sh, find out whether WARHOST or a test is wrong, "
+        f"Read the open GitHub issue \"{TITLES[channel][because]}\" of WARHOST and the reports of its run, repeat what failed with sh scripts/lab.sh (tests/install/run.py for unraid-install, unraid-update, compose, and form), find out whether WARHOST or a test is wrong, "
         "repair it with a test that fails without the repair, and tell me what to merge.", "```"]).strip() + "\n"
 
 
