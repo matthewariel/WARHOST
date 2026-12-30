@@ -324,7 +324,8 @@ class Visitor {
       };
       if (!await until(agrees, 12000)) return `the page never says what the server does. It says ${now.states[port] ?? now.state}`;
     }
-    if (now.dock && asks.some(([, what]) => what === "save")) return "the changes are still called not saved: " + now.dock;
+    // The name field closes at once, while the save is still on its way. Until its answer is there, "not saved" is true.
+    if (asks.some(([, what]) => what === "save") && !await until(async () => { now = await this.look(); return !now.dock; }, 5000)) return "the changes are still called not saved: " + now.dock;
     for (const [port, what, , typed] of asks) {
       const missing = what === "save" ? carries((await this.host.state(port - this.host.id(0))).saved, typed ? typed(used) : scene.wants || {}) : [];
       if (missing.length) return "the server did not get the changes: " + missing.join(", ");
