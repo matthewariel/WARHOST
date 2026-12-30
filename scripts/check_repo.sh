@@ -405,6 +405,8 @@ done
 # Loads every check of the test lab without Docker. scripts/lab.sh runs them, see docs/TESTING.md.
 python3 tests/lab/run.py --list > /dev/null
 python3 tests/lab/prove.py --help > /dev/null
+python3 tests/install/run.py --only form > /dev/null
+python3 tests/install/prove.py --fits > /dev/null
 # The faults that are planted in the page on purpose. One that no longer fits the code would test nothing.
 python3 tests/ui/prove.py --fits > /dev/null
 sh -n scripts/check_repo.sh

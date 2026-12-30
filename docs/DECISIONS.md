@@ -71,6 +71,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-27 Nicknames are private: only the page shows them, never Eugen's server, the log, or the text people copy to join.
 - 2026-12-27 Each server runs in a folder of links: `/run/warhost/<port>/` leads to the program and to the owner's files; nothing is copied.
 - 2026-12-27 The clean-up counts every folder in use: a container with the folder above uses all servers in it.
+- 2026-12-30 Installs are tested with Unraid's own code: fetched at a fixed version, never in this repository; the general part has no repository of its own.
 
 ## 2026-10-09 — Wrap Eugen's image
 
@@ -468,3 +469,9 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** `scripts/print_template_fetch.sh --clean` leaves a server's folder when another WARHOST container has that folder, one above it, or one in it, also under another name of the same share such as `/mnt/cache`. For a container with `/mnt/user/appdata/warno` itself it removes the `<port>/settings` folders in it that nobody else uses, never the folder. What is behind a link stays. `tests/clean_test.py` runs the printed command with a stand-in for Docker.
 
 **Reason:** It only looked for exactly the same path. With the new Settings Folder it would have deleted servers of a running container.
+
+## 2026-12-30 — Installs are tested with Unraid's own code
+
+**Decision:** `tests/install/` puts the code of Unraid's Docker page into a container with a Docker of its own, and presses Apply, Edit, Update, Stop, and Start there. The code is fetched at a fixed version with a checksum and is never in this repository. It runs with the full suite. The folder `unraid/` has nothing about WARHOST in it and gets no repository or name of its own: another project takes a copy.
+
+**Reason:** The lab writes its Docker commands itself, so nobody noticed what Unraid makes of the form. [Unraid's web page](https://github.com/unraid/webgui) is public under the GPL-2.0, which is not the license of this repository. A real Unraid in a virtual machine needs a license and a USB stick for each. The shared part is small, and what has to work after an install is different for each game.

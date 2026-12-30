@@ -56,6 +56,7 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | `tests/ui/prove.py` | Breaks a copy of the page on purpose, and the page tests have to notice |
 | `tests/ui/pictures.mjs`, `tests/ui/approved/` | What the page looks like, against approved pictures. `views.mjs` has the views, `raster.mjs` compares |
 | `scripts/lab.sh`, `tests/lab/` | The test lab. `run.py` picks and reports, `rig.py` has the containers, `checks/` the checks, `page.py` the page's addresses, `parts.py` the four shares, `prove.py` the planted bugs, `fakes/` Steam and the game server |
+| `tests/install/` | Installs WARHOST as people do. `run.py` picks and reports, `checks.py` the checks, `unraid/` a pretend Unraid without anything about WARHOST in it, `compose.py` reads the README, `approved/` the Docker command, `forms/` the form of 1.22, `prove.py` the planted mistakes |
 | `tests/ui/flows.mjs`, `page-object.mjs`, `hands.mjs` | The lab's browser flows, the page's elements, and the wheel, finger, and Tab key |
 | `demo/old/`, `demo/new/`, `scripts/build_demo.py` | The page without a server, for GitHub Pages: the page of v1.22, and example servers that answer today's page. The script puts them and `webui/` into one folder. Not in the image |
 | `tests/demo_test.py`, `tests/demo_page_test.mjs` | The demo without a browser, and in one |

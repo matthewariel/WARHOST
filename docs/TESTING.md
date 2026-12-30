@@ -7,12 +7,14 @@
 | `sh scripts/check_page.sh` | the page in a real browser against made-up servers, and what it looks like. No Docker, except for WebKit on some machines | 6 minutes, with `all` about 7 more |
 | `node tests/demo_page_test.mjs` | the demo for GitHub Pages, in a real browser | 3 minutes |
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
+| `python3 tests/install/run.py --image REF` | the form on a pretend Unraid, and the README's steps for plain Docker | 2 minutes, the first time about 2 more |
+
 
 While working on the start code, run `python3 tests/engine_test.py`, `python3 tests/lobby_test.py`, `python3 tests/places_test.py` and `python3 tests/supervisor_test.py`. Each takes a second or two. `python3 tests/side_by_side.py 6 tests/start_code_test.py` runs PID 1 as a real process and takes about half a minute.
 
 **Before a push to `dev`** run `check_quick.sh`, look at what has changed, and push. For a change that only touches some groups of the page, name them: `sh scripts/check_quick.sh mods,later`. GitHub then runs the short tests (`.github/workflows/quick.yml`): the same, and the suite `quick` of the lab.
 
-**The full suite** comes before a push to `main`, once for everything together, and whenever somebody asks for it. So do the planted faults and a review. On `dev`: `gh workflow run lab.yml --ref dev`. `.github/workflows/lab.yml` holds the last three of the table. It also runs before every release, for a new image of Eugen, on work branches, and on pull requests from forks. See [RELEASING.md](RELEASING.md).
+**The full suite** comes before a push to `main`, once for everything together, and whenever somebody asks for it. So do the planted faults and a review. On `dev`: `gh workflow run lab.yml --ref dev`. `.github/workflows/lab.yml` holds the last four of the table. It also runs before every release, for a new image of Eugen, on work branches, and on pull requests from forks. See [RELEASING.md](RELEASING.md).
 
 ## Run the lab
 
@@ -145,6 +147,27 @@ sh scripts/check_page.sh pictures --approve "lobby,search"   # only these views
 docker run --rm --init --network none -v "$PWD:/repo:ro" --entrypoint python3 warhost-lab:local -B /repo/tests/differential.py
 ```
 
+## Install it as people do
+
+The lab starts its containers with commands of its own. `tests/install/` uses what people use: the form in `templates/warhost.xml` through the code of Unraid's Docker page, and the commands out of the README for plain Docker.
+
+```sh
+python3 tests/install/run.py --image ghcr.io/matthewariel/warhost:dev
+```
+
+| Check | What an owner gets |
+| --- | --- |
+| `form` | The form keeps the rules of Community Apps that are public. It needs no Docker and is a part of `check_repo.sh` |
+| `unraid-install` | A new install runs the approved command, WebUI opens the page, no game server starts by itself, and settings survive Edit, Apply, Stop, and Start |
+| `unraid-update` | A container of 1.22 with the form of then gets the update, moves to five places, and goes back |
+| `compose` | The steps of the README, typed as they stand there, with an update, a `down`, and an `up` |
+
+- Each check has a box of its own: a container with a Docker inside, and no way to the internet. `tests/install/unraid/README.md` says what in it is real. It runs privileged, because a Docker in a container needs that.
+- The Docker command that Unraid makes of the form stands in `tests/install/approved/unraid.txt`. After a change of the form, run it with `--approve` and look at the difference in git.
+- `python3 tests/install/prove.py --image REF` plants mistakes in the form, the README, the compose file, and the image. Each has to turn a check red.
+- `--newest` takes the newest Unraid. The weekly look does that.
+- A new step in the README's section "Other Docker hosts" needs a change in the check `compose`, which then says so.
+
 ## The weekly look at the outside world
 
 Things break without any change of ours. Every Monday `.github/workflows/outside.yml` looks for that with `scripts/outside/`:
@@ -157,6 +180,7 @@ Things break without any change of ours. Every Monday `.github/workflows/outside
 | Is a tool old? | a newer DepotDownloader at once, any other tool when there is a newer one and ours is over 120 days old | an issue |
 | Does the page work in the newest Chromium, Firefox, and WebKit? | `check_page.sh flows` with `PAGE_NEWEST=1`. Only a check that fails in two tries counts | an issue for each browser |
 | Does a walk with random presses break the page? | `check_page.sh walker --minutes 20` | an issue that you close yourself |
+| Does WARHOST install on the newest Unraid? | `tests/install/run.py --newest` with the released image, tried twice | an issue |
 | Does the released image stay healthy for an hour? | the lab's suite `soak`, tried twice as well | an issue |
 
 - Nothing is written when all is well. An issue sends a mail only when something new happens, and closes by itself when it is over.
@@ -174,7 +198,7 @@ python3 scripts/outside/refresh_lists.py build/facts.json   # changes the lists 
 
 ## What only a person can check
 
-The lab proves none of these: that Eugen accepts a key, that a real player can join, how the server counts computer players once a person is in, and anything about Unraid itself. Before a release that touches them:
+The lab proves none of these: that Eugen accepts a key, that a real player can join, how the server counts computer players once a person is in, and what the form looks like on Unraid. Before a release that touches them:
 
 1. Update a real container in Unraid. The log says `Connection to match making server validated`.
 2. The Docker button opens the page, and Save and restart works there.

@@ -48,7 +48,7 @@ PACKS = [mod for mod in LISTS.mods.values() if mod.setups]
 # A pack that writes size and rule into its names, and has enough of them.
 PACK = max((mod for mod in PACKS if all(refresh_lists.SIZE.search(name) and refresh_lists.RULE.search(name) for name in mod.setups)), key=lambda mod: len(mod.setups))
 PLAIN = next(mod for mod in LISTS.mods.values() if not mod.setups)
-TESTS = ["page-chromium", "page-firefox", "page-webkit", "walker", "soak"]
+TESTS = ["page-chromium", "page-firefox", "page-webkit", "walker", "soak", "install"]
 MONDAY = datetime.datetime(2026, 12, 28, 8, tzinfo=datetime.timezone.utc)
 RELEASES = "repos/SteamRE/DepotDownloader/releases/"
 DOWNLOADER = re.search(r"DEPOTDOWNLOADER_VERSION=(\S+)", (ROOT / "Dockerfile").read_text())[1]
@@ -582,7 +582,7 @@ class Issues(World):
         self.news.append((f"v{int(LISTS.game) + 1}: Patch Notes", "", 1799000000))
         self.world["answers"][RELEASES + "latest"] = {"tag_name": "DepotDownloader_99.1.0", "published_at": "2026-12-20T00:00:00Z", "assets": []}
         self.look(**{subject.replace("-", "_"): (1, ["x"]) for subject in TESTS})
-        self.assertEqual(len(self.open()), 10)
+        self.assertEqual(len(self.open()), 11)
         for issue in self.open():
             for part in ("### What players and hosts notice\n\n", "### How urgent is it\n\n", "### What to do\n\n1. ", "paste this:\n\n```text\n", "https://example.org/run"):
                 self.assertIn(part, issue["body"], issue["title"])
@@ -812,7 +812,7 @@ class Files(unittest.TestCase):
         self.assertIn("!cancelled()", re.search(r"\n    if: (.*)", last)[1])
         self.assertEqual(re.search(r"name: (\w+)\n          path: found/doubts.json", last)[1], "doubts")
         # One failure on a busy machine is no fault. Only a walk goes another way the second time.
-        self.assertEqual(re.findall(r"trial\.py (\S+) found --tries 2 --", self.text), ['"page-$PAGE_BROWSER"', "soak"])
+        self.assertEqual(re.findall(r"trial\.py (\S+) found --tries 2 --", self.text), ['"page-$PAGE_BROWSER"', "soak", "install"])
 
     def test_the_last_run_counts_also_when_it_was_red(self):
         """A test that ran out of time makes the run red. Before, only a good run was read, so nobody would ever have heard of it."""

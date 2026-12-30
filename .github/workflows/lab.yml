@@ -88,6 +88,27 @@ jobs:
           retention-days: 30
           overwrite: true
 
+  # Installed as people do it: the form through Unraid's own code, and the README's steps for plain Docker. See tests/install/run.py.
+  install:
+    name: install on Unraid and plain Docker
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
+      - name: Build the image from this commit
+        if: inputs.image == ''
+        run: |
+          upstream="$(python3 scripts/upstream_digest.py)"
+          docker build --tag warhost-lab:ci --build-arg "UPSTREAM_DIGEST=${upstream}" --build-arg WARHOST_VERSION=lab .
+      - name: Install, update and go back
+        env:
+          IMAGE: ${{ inputs.image || 'warhost-lab:ci' }}
+        run: python3 tests/install/run.py --image "$IMAGE"
+
   # The page alone in the three engines people use: every state, trouble with the network, the keyboard. Chromium also does all ten looks and
   # the demo. The script brings the browser and what the system needs for it.
   page:

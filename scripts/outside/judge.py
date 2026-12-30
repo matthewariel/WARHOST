@@ -299,6 +299,14 @@ def trial(subject, result, version):
             ["Let Claude Code repeat the walk. The log names the number that makes it go the same way again.", fix],
             "The random walk through WARHOST's page (sh scripts/check_page.sh walker) found a fault: repeat it with the seed from the log in the GitHub issue \"A walk through WARHOST's page found a fault\", "
             "repair the page, and add a check to tests/ui/page_test.mjs that fails without the repair.")
+    if kind == "install":
+        return Finding(
+            "WARHOST does not install as it should on the newest Unraid", facts,
+            ["The version that is out was installed and updated with the code of the newest Unraid, and by the README's steps for plain Docker, twice. This did not work:", *saw],
+            "People on that version of Unraid, when they install, edit or update the container. Running servers go on.", "**This week.**",
+            ["Let Claude Code repeat it, and find out whether the form or the test has to change.", fix],
+            "WARHOST's install tests fail with the newest Unraid: run python3 tests/install/run.py --image ghcr.io/matthewariel/warhost:latest --newest, compare the code of Unraid's Docker page with the version before, "
+            "repair the form or the test, and add that version of Unraid to tests/install/unraid/versions.json.")
     return Finding(
         "The long test of the released WARHOST image failed", facts,
         ["The image that is out was started, stopped and left running for more than an hour with Eugen's real server. It passed the short tests before its release, so this only shows after a while:", *saw],
@@ -322,7 +330,8 @@ def everything(facts, results, ours, dev, pull, expected, version):
 def blind(doubts):
     """The issue about what nobody could say twice in a row. `doubts` is {subject: why}."""
     names = {"versions": "The versions of the Workshop mods", "maps": "The maps in the map packs", "game": "The newest version of WARNO", "tools": "New versions of the tools",
-             "walker": "The random walk through the page", "soak": "The long test of the image"}
+             "walker": "The random walk through the page", "soak": "The long test of the image",
+             "install": "The install on the newest Unraid"}
     name = lambda subject: names.get(subject) or (f"The page in the newest {BROWSERS[subject[5:]]}" if subject.startswith("page-") else f"Workshop mod {subject[4:]}")
     return Finding(
         "The weekly look at the outside world gets no answer", sorted(doubts),
