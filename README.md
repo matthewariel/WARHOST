@@ -65,6 +65,16 @@ The page is at `http://<address of that machine>:11400/`. Set up your first serv
 
 To update: `docker compose pull && docker compose up -d`. This stops all servers and ends every match on them. The ones with Auto start come back.
 
+### Windows
+
+WARHOST is made for Unraid, but it also runs on a Windows 11 PC, in Docker Desktop. Open Terminal, paste this line, and press Enter:
+
+```powershell
+irm https://raw.githubusercontent.com/matthewariel/WARHOST/main/windows/install.ps1 | iex
+```
+
+It installs what is missing, asks for your login and key, and opens the page. Your servers run only while the PC is on, awake, and you are signed in. [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md) has the steps, updating, and removing it.
+
 ## The page
 
 The Docker button opens it, or `http://<your Unraid server>:11400/`.
@@ -514,6 +524,7 @@ Repository files are MIT ([LICENSE](LICENSE)). The image is built from Eugen's `
 | File | Contents |
 | --- | --- |
 | [docs/INSTALL-UNRAID.md](docs/INSTALL-UNRAID.md) | First install step by step, moving several containers into one, going back, and troubleshooting |
+| [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md) | Install, update, and remove on a Windows PC |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the image, the start code, and the page work, with sources |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Why things are the way they are |
 | [docs/RELEASING.md](docs/RELEASING.md) | How an image is built, tested, and published |

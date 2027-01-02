@@ -8,6 +8,7 @@
 | `node tests/demo_page_test.mjs` | the demo for GitHub Pages, in a real browser | 3 minutes |
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
 | `python3 tests/install/run.py --image REF` | the form on a pretend Unraid, and the README's steps for plain Docker | 2 minutes, the first time about 2 more |
+| `tests/windows/install_test.ps1` | the script for Windows against a made-up PC, see [below](#the-script-for-windows) | half a minute |
 
 
 While working on the start code, run `python3 tests/engine_test.py`, `python3 tests/lobby_test.py`, `python3 tests/places_test.py` and `python3 tests/supervisor_test.py`. Each takes a second or two. `python3 tests/side_by_side.py 6 tests/start_code_test.py` runs PID 1 as a real process and takes about half a minute.
@@ -167,6 +168,20 @@ python3 tests/install/run.py --image ghcr.io/matthewariel/warhost:dev
 - `python3 tests/install/prove.py --image REF` plants mistakes in the form, the README, the compose file, and the image. Each has to turn its check red. A test that could not work does not count.
 - `--newest` takes the newest Unraid. The weekly look does that.
 - A new step in the README's section "Other Docker hosts" needs a change in the check `compose`, which then says so.
+
+## The script for Windows
+
+`tests/windows/install_test.ps1` loads `windows/install.ps1`, replaces everything that asks Windows, Docker, or the user with stand-ins, and runs the script from start to end: each stop, each warning, a second run, a run after the restart. It needs no Windows:
+
+```sh
+docker run --rm -v "$PWD:/w" -w /w mcr.microsoft.com/powershell pwsh -NoProfile -File tests/windows/install_test.ps1
+```
+
+`.github/workflows/windows.yml` runs it on GitHub's Windows in Windows PowerShell 5.1 and in PowerShell 7 when one of its files changes. There it also tries the real firewall and the real second window.
+
+`python3 scripts/check_compose.py`, a part of `check_repo.sh`, holds `docker-compose.windows.yml` against `docker-compose.yml`, and its ports against the firewall rules in the script.
+
+No test installs WSL or Docker Desktop, restarts a PC, or answers Windows' question whether PowerShell may make changes. After a change to one of these, try the script in a Windows 11 that can be reset.
 
 ## The weekly look at the outside world
 

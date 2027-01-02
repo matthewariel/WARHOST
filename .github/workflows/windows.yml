@@ -1,0 +1,43 @@
+# The script for Windows, windows/install.ps1, against a made-up PC, in both PowerShells people have. On this machine, which is thrown
+# away afterwards, it also tries the real firewall and the real second window. It installs neither Docker nor WARHOST.
+name: Check Windows script
+
+on:
+  pull_request:
+    paths:
+      - windows/**
+      - tests/windows/**
+      - docker-compose.yml
+      - docker-compose.windows.yml
+      - scripts/check_compose.py
+      - .github/workflows/windows.yml
+  push:
+    paths:
+      - windows/**
+      - tests/windows/**
+      - docker-compose.yml
+      - docker-compose.windows.yml
+      - scripts/check_compose.py
+      - .github/workflows/windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  script:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The one that comes with Windows. Most people paste the line into this one.
+      - name: Windows PowerShell 5.1
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/windows/install_test.ps1
+      # Also when the first one failed, so that one run names everything.
+      - name: PowerShell 7
+        if: success() || failure()
+        shell: cmd
+        run: pwsh.exe -NoProfile -File tests/windows/install_test.ps1

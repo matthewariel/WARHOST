@@ -47,7 +47,8 @@ def user():
 
 
 def address(environment):
-    """This host's address in the home network, or "". WARHOST_WEB_IP is a test seam, not a form field."""
+    """The address of the page for the log, or "". It is this host's own one in the home network. In Docker Desktop that one leads nowhere,
+    so docker-compose.windows.yml names another in WARHOST_WEB_IP. The tests use that too. It is not on Unraid's form."""
     if "WARHOST_WEB_IP" in environment:
         given = environment["WARHOST_WEB_IP"].strip()
         return given if given.replace(".", "").isdigit() else ""

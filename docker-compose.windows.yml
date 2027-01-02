@@ -1,0 +1,39 @@
+# WARHOST on Windows, in Docker Desktop. windows/install.ps1 saves this file as docker-compose.yml in the folder WARHOST of your user
+# folder and starts it. How to install: docs/INSTALL-WINDOWS.md
+#
+# Do not change this file. Every update gets it again. Your settings belong into the file .env beside it:
+#
+#   EUGEN_LOGIN, EUGEN_DEDICATED_KEY   from Eugen's reply. The install script asks for them and writes them
+#   WEB_PASSWORD                       optional password for the page
+#   EXPOSEDIP                          your public IP address, only when WARHOST finds the wrong one
+#   WARHOST_IMAGE                      another version, for example ghcr.io/matthewariel/warhost:1.31
+#
+# It is the same as docker-compose.yml, except for the image, login and key, WARHOST_WEB_IP, the ports and the volume.
+# scripts/check_compose.py compares the two.
+
+name: warhost
+
+services:
+  warhost:
+    image: ${WARHOST_IMAGE:-ghcr.io/matthewariel/warhost:latest}
+    container_name: warhost
+    restart: unless-stopped
+    ports:                         # one by one, because in Docker Desktop the host's own network has to be switched on by hand
+      - "10400-10404:10400-10404/tcp"
+      - "10400-10404:10400-10404/udp"
+      - "11400:11400/tcp"          # the page. Do not forward this one
+    environment:
+      EUGEN_LOGIN: "${EUGEN_LOGIN:?is missing in the file .env}"
+      EUGEN_DEDICATED_KEY: "${EUGEN_DEDICATED_KEY:?is missing in the file .env}"
+      EXPOSEDPORT: "10400"         # the first of five game ports
+      WEB_UI: "true"
+      WEB_PORT: "11400"
+      WEB_PASSWORD: "${WEB_PASSWORD:-}"
+      EXPOSEDIP: "${EXPOSEDIP:-}"  # empty: WARHOST looks it up by itself
+      WARHOST_WEB_IP: "127.0.0.1"  # the address of the page in the log. WARHOST only sees Docker's inner one, which nobody can open
+    volumes:
+      # Inside Docker and not in a Windows folder, where file rights and file locks can behave differently from Linux.
+      - settings:/server/settings
+
+volumes:
+  settings:

@@ -1,5 +1,7 @@
 # A real login.ini contains an Eugen dedicated key. Never commit one.
 login.ini
+# Beside a compose file it holds the login and the key.
+.env
 /settings/
 appdata/
 

@@ -248,7 +248,9 @@ All servers of a container share its network, each on its own port. One login an
 
 ## Test seams
 
-These variables are for tests and are not form fields: `UPSTREAM_ENTRYPOINT`, `WARHOST_STATUS_POLL`, `WARHOST_STATUS_HEARTBEAT`, `WARHOST_MOD_CHECK`, `WARHOST_ADDRESS_CHECK`, `WARHOST_EMPTY_FOR`, `WARHOST_STEAM_PATIENCE` (seconds), `WARHOST_RUN_DIR`, `WARHOST_PORT_TABLE`, `WARHOST_PAGE_PORTS`, `WARHOST_WEB_IP`.
+These variables are for tests and are not form fields: `UPSTREAM_ENTRYPOINT`, `WARHOST_STATUS_POLL`, `WARHOST_STATUS_HEARTBEAT`, `WARHOST_MOD_CHECK`, `WARHOST_ADDRESS_CHECK`, `WARHOST_EMPTY_FOR`, `WARHOST_STEAM_PATIENCE` (seconds), `WARHOST_RUN_DIR`, `WARHOST_PORT_TABLE`, `WARHOST_PAGE_PORTS`.
+
+`WARHOST_WEB_IP` is not on the form either. It is the address of the page that the log names. The tests set it, and `docker-compose.windows.yml` sets it to `127.0.0.1`, because in Docker Desktop WARHOST only sees an address inside Docker.
 
 ## Upstream facts
 

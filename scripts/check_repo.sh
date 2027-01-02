@@ -389,6 +389,8 @@ if [ "$(grep -c 'image:' docker-compose.yml)" -ne 1 ]; then
   echo "docker-compose.yml must have one service. One container runs all five servers" >&2
   exit 1
 fi
+# The compose file for Windows has the same settings, and the install script opens the ports it publishes.
+python3 -B scripts/check_compose.py
 sh -n entrypoint-unraid.sh
 sh -n tests/entrypoint_test.sh
 for module in warhost/*.py webui/*.py tests/*.py; do

@@ -37,6 +37,7 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | `webui/scenarios.json`, `webui/make_catalog.py` | Map and mod catalog, built from the README tables |
 | `moved/Dockerfile`, `moved/moved.sh` | One-time image for the old name `ghcr.io/suchamoneypit/warhost:latest`: today's image plus a move notice at the top of the log. Pushed by hand |
 | `docker-compose.yml` | WARHOST on a Linux Docker host without Unraid. Placeholders only |
+| `docker-compose.windows.yml`, `windows/install.ps1` | WARHOST on a Windows PC in Docker Desktop, and the one script that installs, updates, and repairs it |
 | `samples/` | Placeholder shapes of the three settings files |
 | `scripts/check_repo.sh` | The one check to run. With `scripts/run_together.py` it runs the tests below that need neither Docker nor a browser |
 | `tests/lobby_test.py`, `tests/engine_test.py` | The lobby files, and the state machine with its guards |
@@ -61,13 +62,14 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | `demo/old/`, `demo/new/`, `scripts/build_demo.py` | The page without a server, for GitHub Pages: the page of v1.22, and example servers that answer today's page. The script puts them and `webui/` into one folder. Not in the image |
 | `tests/demo_test.py`, `tests/demo_page_test.mjs` | The demo without a browser, and in one |
 | `scripts/print_template_fetch.sh` | Prints the Unraid terminal command that downloads the template (`--branch`, `--private`, `--clean`) |
+| `tests/windows/install_test.ps1`, `scripts/check_compose.py` | The script for Windows against a made-up PC. The two compose files against each other, and their ports against the firewall rules |
 | `tests/clean_test.py` | The clean-up command that script prints, run with a stand-in for Docker: a folder in use stays |
 | `scripts/list_workshop_mods.py` | Reads the local Steam Workshop folder and diffs it with the README |
 | `scripts/pipeline/` | What `rebuild-image.yml` runs: `plan.py` decides, `build.sh` builds, `publish.py` moves the names (`registry.py`) and makes the release (`github.py`), `eugen_issue.py` keeps the one issue, `shell.py` runs programs |
 | `scripts/outside/` | What `outside.yml` runs once a week: `released.py` names the image, `ask.py` asks Steam, npm and GitHub (`inside.py` is the part in the image), `trial.py` runs a long test, `judge.py` decides what matters and writes the words, `issues.py` and `tell.py` keep the issues, `refresh_lists.py` and `pull_request.py` bring the lists up to date, `known.json` has what does not matter |
 | `scripts/upstream_digest.py`, `scripts/next_version.py`, `scripts/release_notes.py`, `scripts/release_scope.py` | Eugen digest, release number, release notes, whether a `main` push tags |
 | `scripts/ask_claude.sh` | Cursor's bridge to `claude -p` |
-| `.github/workflows/` | `rebuild-image.yml` (every push to `main` and `dev`, and daily: plan, build, tests, names), which calls `check-repo.yml`, `quick.yml` (the short tests, for `dev`), `lab.yml` (the full suite), `release.yml` (tag, release as `matthewariel`, `:latest`) and `pages.yml` (the demo). `check-repo.yml` runs on every pull request, `lab.yml` on work branches and on pull requests from forks. `outside.yml` looks at Steam, browsers and tools once a week. `.github/dependabot.yml` brings newer actions and test packages once a month |
+| `.github/workflows/` | `rebuild-image.yml` (every push to `main` and `dev`, and daily: plan, build, tests, names), which calls `check-repo.yml`, `quick.yml` (the short tests, for `dev`), `lab.yml` (the full suite), `release.yml` (tag, release as `matthewariel`, `:latest`) and `pages.yml` (the demo). `check-repo.yml` runs on every pull request, `lab.yml` on work branches and on pull requests from forks. `outside.yml` looks at Steam, browsers and tools once a week. `.github/dependabot.yml` brings newer actions and test packages once a month. `windows.yml` tests the script for Windows when its files change |
 | `CLAUDE.md`, `.claude/`, `.cursor/` | Agent instructions, subagents, skills, and Cursor-only rules and commands |
 
 ## The start code, `warhost/`
@@ -131,6 +133,7 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | Topic | Where |
 | --- | --- |
 | Install steps, form fields, troubleshooting | `docs/INSTALL-UNRAID.md`, `README.md` Install |
+| Windows: install, update, remove, troubleshooting | `docs/INSTALL-WINDOWS.md` |
 | Scenario IDs and workshop mods | `README.md` tables (also the WebUI catalog source) |
 | How a start, the WebUI, networking, and Workshop versions behave | `docs/ARCHITECTURE.md` |
 | What the page may ask PID 1, the state, and the fields of a lobby | `docs/CONTROL.md` |

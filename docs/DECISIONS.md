@@ -73,6 +73,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-27 The clean-up counts every folder in use: a container with the folder above uses all servers in it.
 - 2026-12-30 Installs are tested with Unraid's own code: fetched at a fixed version, never in this repository; the general part has no repository of its own.
 - 2027-01-02 Saved means on the disk: the page answers when a power cut can no longer take the change back.
+- 2027-01-02 WARHOST on Windows: Docker Desktop with published ports, settings in a volume, and one script for install, update, and repair.
 
 ## 2026-10-09 — Wrap Eugen's image
 
@@ -482,3 +483,13 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** A file of the Settings Folder is flushed to the disk before it gets its name, and the folder after it, so the new name is on the disk too. Only then does the page say that it is saved. A share that cannot flush a folder is left alone.
 
 **Reason:** In the trial on Windows a server name saved three seconds before a power cut was gone. The old file was whole, but Linux writes a rename to the disk only some seconds later. That is the same on Unraid. On some file systems the new file could even have been empty, because its text was not flushed when the page saved several files together. `test_what_the_page_calls_saved_outlives_a_power_cut` checks the order.
+
+## 2027-01-02 — WARHOST on Windows runs in Docker Desktop
+
+**Decision:** Windows gets the same image in Docker Desktop, with a compose file of its own. It publishes the ports instead of using the network of the host, keeps the settings in a named volume, and sets `WARHOST_WEB_IP` to `127.0.0.1`, because the address WARHOST finds by itself is one inside Docker. One script, `windows/install.ps1`, installs, goes on after the restart, updates, and repairs. It asks Windows for an administrator once at most, and changes no power settings.
+
+**Reason:** In a trial with Docker Desktop 4.103.0 on Windows 11, five servers started, and every TCP and UDP packet of the test got through the published ports. By hand it took too many steps that are easy to miss. winget installs Docker Desktop without WSL. Windows makes rules that block Docker until somebody chooses Allow, and a block wins over every rule that allows. Docker does not start at sign-in by itself. A volume is a Linux disk, so file locks and renames work as on Unraid, and in a folder of Windows they can behave differently.
+
+The part for the administrator goes through a temporary file, because Windows cuts off [the command of an elevated program at about 2000 characters](https://devblogs.microsoft.com/oldnewthing/20031210-00/?p=41553). Another program could swap that file, so its checksum is in the command, and a file that does not match is not run.
+
+What stays different: the servers end when the PC sleeps or the user signs out, every visitor has the same address for WARHOST, and Docker Desktop can [lose a UDP port](https://github.com/docker/desktop-feedback/issues/579) until the container restarts.
