@@ -24,16 +24,16 @@ irm https://raw.githubusercontent.com/matthewariel/WARHOST/main/windows/install.
 
 It first looks at your PC and lists what it is going to do. Nothing has changed until you press Enter. You can [read the script](../windows/install.ps1) before.
 
-1. Windows asks once whether PowerShell may make changes. Answer **Yes**. This part installs WSL and Docker Desktop if they are missing, and opens the Windows firewall for the game ports and, in your home network only, for the page.
-2. If Windows has to restart, the script says so and asks. Save your work, type `y`, and press Enter.
-3. It asks for your Eugen login and key. The key stays hidden while you type or paste. Both are kept in the file `.env` in the folder `WARHOST` in your user folder.
-4. It downloads WARHOST, starts it, and opens the page.
+1. It asks for your Eugen login and key. The key stays hidden while you type or paste. Both are kept in the file `.env` in the folder `WARHOST` in your user folder.
+2. Windows asks once whether PowerShell may make changes. Answer **Yes**. This part installs WSL and Docker Desktop if they are missing, and opens the Windows firewall for the game ports and, in your home network only, for the page.
+3. If Windows has to restart, the script says so and asks. Save your work, type `y`, and press Enter.
+4. It starts Docker Desktop, downloads WARHOST, and opens the page. Docker and WSL may each open a welcome window. Close both, you do not need an account.
 
 The script also lets Docker Desktop start when you sign in. It does not change when your PC goes to sleep. If that is set, it tells you after how many minutes.
 
 ### After the restart
 
-Open Terminal and paste the same line again. It goes on where it stopped.
+Open Terminal and paste the same line again. It goes on where it stopped and does not ask for the login and key again. Docker Desktop may open by itself before that. It then needs a few minutes until it is ready, and the script waits for it.
 
 ## 2. Set up your first server
 
@@ -113,7 +113,8 @@ Pasting the install line again is safe at any time. It repairs what is missing a
 | What you see | What to do |
 | --- | --- |
 | The script says that virtualization is turned off | Turn it on in the BIOS of your PC. It is called Intel VT-x, AMD-V, or SVM there. [Microsoft's guide](https://support.microsoft.com/windows/enable-virtualization-on-windows-c5578302-6e43-4b4b-a449-8ced115f58e1) shows the way. |
-| You answered **No** when Windows asked about changes | Nothing was changed. Paste the line again and answer **Yes**. |
+| The script does not take your login or key | There cannot be spaces, double quotes, or backslashes in it. Copy only the login or the key from Eugen's reply. |
+| You answered **No** when Windows asked about changes | Nothing was installed. Paste the line again and answer **Yes**. |
 | You chose **Cancel** when the Windows firewall asked about Docker Desktop | Windows then blocks it, and nobody can reach your servers. Paste the line again, which removes the block. |
 | Docker Desktop does not get ready | Open it from the Start menu and read what it says. If it is about WSL, type `wsl --update` in Terminal, restart the PC, and paste the line again. |
 | The page does not open on this PC | Look whether Docker Desktop runs and says **Engine running**. Then look at [the log](#look-at-the-log). |

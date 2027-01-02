@@ -110,10 +110,9 @@ function Open-Page { Start-Process 'http://127.0.0.1:11400/' }
 
 # This PC's address at home: that of the network connection that leads to the router. Docker and WSL have connections without a router.
 function Get-HomeAddress {
-    Get-NetIPConfiguration -ErrorAction SilentlyContinue |
-        Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } |
-        Sort-Object { $_.NetIPv4Interface.InterfaceMetric } | Select-Object -First 1 |
-        ForEach-Object { @($_.IPv4Address)[0].IPAddress }
+    Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled = TRUE' -ErrorAction SilentlyContinue |
+        Where-Object { $_.DefaultIPGateway } | Sort-Object IPConnectionMetric | Select-Object -First 1 |
+        ForEach-Object { @($_.IPAddress | Where-Object { $_ -notmatch ':' })[0] }  # the ones with a colon are IPv6
 }
 
 # After how many minutes without use the PC sleeps while plugged in. 0 is never, and nothing means that Windows did not say.
@@ -130,21 +129,20 @@ function Test-RestartMark { Test-Path 'HKLM:\SOFTWARE\WARHOST-restart' }
 # Restarts at once. With a waiting time Windows would close programs without asking about unsaved work.
 function Restart-Pc { & shutdown.exe /r /t 0 }
 
-# The inbound firewall rules that matter here: everything that blocks, and our own. Windows has hundreds, and asking each for its
-# program takes long.
+# The inbound firewall rules that matter here: everything that blocks, and our own. It asks Windows' older interface for them, which needs
+# half a second. Get-NetFirewallRule took 53 seconds for the same on a new PC with 309 rules.
 function Get-FirewallRules {
-    Get-NetFirewallRule -Direction Inbound -ErrorAction SilentlyContinue |
-        Where-Object { $_.Action -eq 'Block' -or $_.Name -like 'WARHOST-*' } |
-        ForEach-Object {
-            $program = ($_ | Get-NetFirewallApplicationFilter).Program
-            [pscustomobject]@{
-                Name = $_.Name
-                Action = "$($_.Action)"
-                Enabled = "$($_.Enabled)" -eq 'True'
-                Program = [Environment]::ExpandEnvironmentVariables("$program")
-                Ports = ($_ | Get-NetFirewallPortFilter).LocalPort -join ','
-            }
+    foreach ($rule in (New-Object -ComObject HNetCfg.FwPolicy2).Rules) {
+        if ($rule.Direction -ne 1) { continue }  # 1 is inbound, and for the action 0 is block and 1 is allow
+        if ($rule.Action -ne 0 -and $rule.Name -notlike 'WARHOST *') { continue }
+        [pscustomobject]@{
+            Title = $rule.Name
+            Action = @('Block', 'Allow')[$rule.Action]
+            Enabled = [bool]$rule.Enabled
+            Program = [Environment]::ExpandEnvironmentVariables("$($rule.ApplicationName)")
+            Ports = "$($rule.LocalPorts)"
         }
+    }
 }
 
 # Starts the administrator's part in a window of its own, waits for it, and gives back its code. 1223 is Windows' own number for the
@@ -180,7 +178,12 @@ function Get-WantedRules {
     @{ Name = 'WARHOST-page'; Title = 'WARHOST page, home network only'; Protocol = 'TCP'; Ports = '11400'; From = 'LocalSubnet' }
 }
 
-function Remove-FirewallRule([string]$Name) { Remove-NetFirewallRule -Name $Name -ErrorAction Stop }
+# Removes our own rules, and the rules that block this one program for connections from outside. Nothing else.
+function Remove-OldRules([string]$Program) {
+    Get-NetFirewallRule -Name 'WARHOST-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction Stop
+    Get-NetFirewallApplicationFilter -Program $Program -ErrorAction SilentlyContinue | Get-NetFirewallRule |
+        Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Remove-NetFirewallRule -ErrorAction Stop
+}
 
 function Add-FirewallRule($Rule, [string]$Program) {
     New-NetFirewallRule -Name $Rule.Name -DisplayName $Rule.Title -Direction Inbound -Action Allow -Profile Any -Program $Program `
@@ -190,10 +193,7 @@ function Add-FirewallRule($Rule, [string]$Program) {
 # Lets players and the home network reach Docker. Windows makes block rules for Docker when its question about the firewall is closed
 # without Allow, and a block rule wins over every other one. So those go, and only those: same program, inbound, and blocking.
 function Set-Firewall([string]$Program) {
-    foreach ($rule in @(Get-FirewallRules)) {
-        $ours = $rule.Name -like 'WARHOST-*'
-        if ($ours -or ($rule.Action -eq 'Block' -and $rule.Program -eq $Program)) { Remove-FirewallRule $rule.Name }
-    }
+    Remove-OldRules $Program
     foreach ($rule in @(Get-WantedRules)) { Add-FirewallRule $rule $Program }
 }
 
@@ -272,7 +272,7 @@ function Invoke-AdminPart([bool]$Wsl, [bool]$Docker, [bool]$Firewall, [string[]]
 
 # The administrator's part as one text: its functions as they stand above, and the call.
 function Get-AdminCode($Need, [string[]]$Places) {
-    $names = 'Say', 'Ask', 'Test-Winget', 'Find-Docker', 'Get-FirewallRules', 'Get-WantedRules', 'Remove-FirewallRule', 'Add-FirewallRule',
+    $names = 'Say', 'Ask', 'Test-Winget', 'Find-Docker', 'Get-WantedRules', 'Remove-OldRules', 'Add-FirewallRule',
         'Set-Firewall', 'Install-Wsl', 'Install-Docker', 'Get-Features', 'Test-RebootPending', 'Set-RestartMark', 'Invoke-AdminPart'
     $parts = foreach ($name in $names) { "function $name {`n$((Get-Item "function:$name").ScriptBlock)`n}" }
     $list = ($Places | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ','
@@ -342,7 +342,7 @@ function Test-Firewall([string]$Program) {
     if ($rules | Where-Object { $_.Action -eq 'Block' -and $_.Enabled -and $_.Program -eq $Program }) { return $false }
     foreach ($wanted in @(Get-WantedRules)) {
         $there = $rules | Where-Object {
-            $_.Name -eq $wanted.Name -and $_.Action -eq 'Allow' -and $_.Enabled -and $_.Program -eq $Program -and $_.Ports -eq $wanted.Ports
+            $_.Title -eq $wanted.Title -and $_.Action -eq 'Allow' -and $_.Enabled -and $_.Program -eq $Program -and $_.Ports -eq $wanted.Ports
         }
         if (-not $there) { return $false }
     }
@@ -354,14 +354,15 @@ function Test-DockerAnswers { (Invoke-Docker 'info').Code -eq 0 }
 # What this PC still lacks of the things that need an administrator.
 function Get-Need([string[]]$Places) {
     $folder = Find-Docker $Places
-    $answers = $false
+    $wsl = Test-Wsl
     if ($folder) {
         Add-DockerToPath $folder
-        $answers = Test-DockerAnswers
+        # Docker can also run without WSL, and where it answers nothing is missing. It is only asked when WSL is not there, because while
+        # Docker starts, which it does by itself after the first restart, the answer takes minutes.
+        if (-not $wsl) { $wsl = Test-DockerAnswers }
     }
     [pscustomobject]@{
-        # Docker can also run without WSL, and where it answers nothing is missing.
-        Wsl = -not $answers -and -not (Test-Wsl)
+        Wsl = -not $wsl
         Docker = -not $folder
         Firewall = -not $folder -or -not (Test-Firewall "$folder\resources\com.docker.backend.exe")
     }
@@ -372,6 +373,7 @@ function Get-Need([string[]]$Places) {
 function Confirm-Plan($Need, [bool]$First, [string]$Folder) {
     Say ''
     Say 'This will happen on this PC:' 'White'
+    if (Get-MissingFields $Folder) { Say "  - Ask for your Eugen login and key, and keep them in $Folder." }
     if ($Need.Wsl) { Say '  - Install WSL, the part of Windows that runs Linux programs.' }
     if ($Need.Docker) { Say '  - Install Docker Desktop, the program WARHOST runs in. Windows downloads it from Docker.' }
     if ($Need.Firewall) {
@@ -380,7 +382,6 @@ function Confirm-Plan($Need, [bool]$First, [string]$Folder) {
     }
     if ($First) {
         Say '  - Let Docker Desktop start when you sign in to Windows.'
-        Say "  - Ask for your Eugen login and key, and keep them in $Folder."
         Say '  - Download WARHOST and start it.'
     }
     else { Say '  - Download the newest WARHOST and start it. If there is a newer one, all servers stop and every match on them ends.' }
@@ -399,7 +400,7 @@ function Invoke-Need($Need, [string[]]$Places) {
     if ($Need.Docker -and -not (Test-Winget)) { Stop-With (Get-NoWingetText) }
     Say 'A second window opens now for the part that needs an administrator.'
     $code = Start-AdminPart (Get-AdminCode $Need $Places)
-    if ($code -eq 1223) { Stop-With 'You answered No when Windows asked, so nothing was changed. Without that, WARHOST cannot be installed. Paste the line again and answer Yes.' }
+    if ($code -eq 1223) { Stop-With 'You answered No when Windows asked, so nothing was installed. Without that, WARHOST cannot be installed. Paste the line again and answer Yes.' }
     if ($code -lt 64 -or $code -gt 127) { Stop-With "The second window ended before it was done (code $code). Paste the line again and leave that window open until it closes by itself." }
     if ($code -band 16) { Stop-With (Get-NoWingetText) }
     if ($code -band 1) { Stop-With 'WSL could not be installed. Look whether this PC is online, restart Windows, and paste the line again. If it fails again, follow https://learn.microsoft.com/windows/wsl/install and then paste the line.' }
@@ -420,11 +421,11 @@ function Request-Restart {
     if ((Ask 'Restart now? Save your work first. Type y and press Enter to restart. Enter alone does not restart') -match '^\s*y') { Restart-Pc }
 }
 
-# Starts Docker Desktop when it is not running, and waits until it answers.
+# Starts Docker Desktop when it is not running, and waits until it answers. The words come before the first question to Docker, because
+# while Docker starts, one answer can take minutes, and the window would look stuck.
 function Wait-Docker([string]$Folder) {
-    if (Test-DockerAnswers) { return }
-    if (-not (Test-DockerRunning)) { Start-DockerDesktop $Folder }
-    Say 'Waiting until Docker Desktop is ready. The first time this takes 2 to 3 minutes. You do not need to sign in there.'
+    Say 'Waiting until Docker Desktop is ready. The first time this takes 2 to 3 minutes.'
+    if (-not (Test-DockerRunning) -and -not (Test-DockerAnswers)) { Start-DockerDesktop $Folder }
     if (-not (Wait-Until { Test-DockerAnswers } 300)) {
         Stop-With 'Docker Desktop did not get ready within 5 minutes. Open it from the Start menu and look what it says. When it says "Engine running" at the bottom, paste the line again.'
     }
@@ -470,6 +471,7 @@ function Save-AutoStart {
 # somebody may have turned it off on purpose.
 function Start-Docker([string]$Folder, [bool]$First) {
     if (-not $First) { Wait-Docker $Folder; return }
+    Say 'Docker and WSL may each open a welcome window. Close both, you do not need an account.'
     $done = $false
     # Docker makes its settings file at its first start. When it is there already and Docker is off, one start is enough.
     if (-not (Test-DockerRunning) -and (Get-DockerSettings)) { $done = Save-AutoStart }
@@ -503,10 +505,15 @@ function Restart-Docker([string]$Folder) {
 # https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/
 function ConvertTo-EnvValue([string]$Value) { '"' + $Value.Replace('\', '\\').Replace('"', '\"').Replace('$', '\$') + '"' }
 
-# The value of a name in the .env file without its quotes, or an empty text. Good enough to see whether there is one.
+# The value of a name in the .env file as Docker reads it, without the quotes and without a comment behind it, or an empty text.
+# ConvertTo-EnvValue is the other way round.
 function Get-EnvValue([string[]]$Lines, [string]$Name) {
     foreach ($line in $Lines) {
-        if ($line -cmatch "^\s*(?:export\s+)?$Name\s*=\s*(.*?)\s*$") { return $Matches[1] -replace '^(["''])(.*)\1$', '$2' }
+        if ($line -cnotmatch "^\s*(?:export\s+)?$Name\s*=\s*(.*?)\s*$") { continue }
+        $value = $Matches[1]
+        if ($value -match '^"((?:\\.|[^"\\])*)"\s*(#.*)?$') { return $Matches[1] -replace '\\(.)', '$1' }
+        if ($value -match "^'([^']*)'\s*(#.*)?$") { return $Matches[1] }
+        return $value -replace '\s+#.*$'
     }
     ''
 }
@@ -528,6 +535,8 @@ function Get-Fault([string]$Value) {
     if ($Value -match 'YOUR_EUGEN_') { return 'That is the example. Use what stands in the mail from Eugen.' }
     # In an older window Ctrl+V does not paste into a hidden question. It types an invisible character instead.
     if ($Value -match '[\x00-\x1f]') { return 'That did not paste well. Paste with a click of the right mouse button.' }
+    # WARHOST does not start with these, see check_login in warhost/form.py.
+    if ($Value.Trim() -match '[\s\\"]') { return 'There cannot be spaces, quotes, or backslashes in it. Copy only the login or the key, without the words around it.' }
 }
 
 # Asks until there is a usable answer. After the fifth try it gives up, or it would ask forever when nobody is there.
@@ -541,44 +550,63 @@ function Read-Value([string]$Question, [bool]$Hidden) {
     Stop-With 'WARHOST needs the login and the key from Eugen. How to get them: https://github.com/matthewariel/WARHOST#what-you-need. Paste the line again when you have them.'
 }
 
-# Puts the compose file and the .env file into the folder. The compose file is always the newest. Login and key are only asked for when
-# .env does not have them.
-function Save-Files([string]$Folder) {
-    New-Item -ItemType Directory -Force $Folder | Out-Null
-    $address = "https://raw.githubusercontent.com/matthewariel/WARHOST/$(Get-Branch)/docker-compose.windows.yml"
-    try { Get-File $address (Join-Path $Folder 'docker-compose.yml') }
-    catch { Stop-With "The file $address could not be downloaded: $($_.Exception.Message) Look whether this PC is online, and paste the line again." }
+# The lines of the .env file, or of a new one.
+function Get-EnvLines([string]$Folder) {
     $file = Join-Path $Folder '.env'
-    $lines = @()
-    if (Test-Path $file) { $lines = @([IO.File]::ReadAllLines($file)) }
-    else {
-        $lines = '# Your settings for WARHOST. Your Eugen key is in here, so do not share this file.',
-            '# After a change, paste the install line again. WEB_PASSWORD=''...'' sets a password for the page.'
-    }
-    $asked = $false
+    if (Test-Path $file) { return [IO.File]::ReadAllLines($file) }
+    '# Your settings for WARHOST. Your Eugen key is in here, so do not share this file.'
+    '# After a change, paste the install line again. WEB_PASSWORD=''...'' sets a password for the page.'
+}
+
+# Which of login and key are still missing, or are something WARHOST cannot start with.
+function Get-MissingFields([string]$Folder) {
+    $lines = @(Get-EnvLines $Folder)
     foreach ($field in @{ Name = 'EUGEN_LOGIN'; Question = 'Eugen login'; Hidden = $false },
             @{ Name = 'EUGEN_DEDICATED_KEY'; Question = 'Eugen dedicated key (stays hidden while you type or paste)'; Hidden = $true }) {
-        if (-not (Get-Fault (Get-EnvValue $lines $field.Name))) { continue }
-        if (-not $asked) { Say ''; Say 'Now the login and the key from Eugen''s mail. The login is not your Steam name.' 'White' }
-        $asked = $true
+        if (Get-Fault (Get-EnvValue $lines $field.Name)) { $field }
+    }
+}
+
+# Asks for the login and the key, and keeps them in the .env file. It comes before anything is installed: somebody without a key finds
+# out before Docker is on the PC, and Docker's own windows, which open later, cannot hide the questions.
+function Save-Login([string]$Folder) {
+    $missing = @(Get-MissingFields $Folder)
+    if (-not $missing) { Say "Login and key are in $(Join-Path $Folder '.env') already."; return }
+    New-Item -ItemType Directory -Force $Folder | Out-Null
+    $lines = @(Get-EnvLines $Folder)
+    Say ''
+    Say 'The login and the key from Eugen''s mail. The login is not your Steam name.' 'White'
+    foreach ($field in $missing) {
+        # Somebody who typed it into the file wants to know why it is asked for again.
+        if (Get-EnvValue $lines $field.Name) { Say "$($field.Name) in the file .env cannot be used. $(Get-Fault (Get-EnvValue $lines $field.Name))" 'Yellow' }
         $value = Read-Value $field.Question $field.Hidden
         # The last 4 characters are enough to compare. Of a very short one they would be nearly everything.
         if ($field.Hidden -and $value.Length -gt 8) { Say "The key ends in $($value.Substring($value.Length - 4))." }
         $lines = @(Set-EnvValue $lines $field.Name $value)
     }
-    if ($asked) { [IO.File]::WriteAllText($file, ($lines -join "`n") + "`n") }
-    else { Say "Login and key are in $file already." }
+    [IO.File]::WriteAllText((Join-Path $Folder '.env'), ($lines -join "`n") + "`n")
+}
+
+function Get-ComposeFile([string]$Folder) { Join-Path $Folder 'docker-compose.yml' }
+
+# Puts the newest compose file into the folder. It comes after Docker was set up, because a folder without it means a first install.
+function Save-ComposeFile([string]$Folder) {
+    $address = "https://raw.githubusercontent.com/matthewariel/WARHOST/$(Get-Branch)/docker-compose.windows.yml"
+    try { Get-File $address (Get-ComposeFile $Folder) }
+    catch { Stop-With "The file $address could not be downloaded: $($_.Exception.Message) Look whether this PC is online, and paste the line again." }
 }
 
 # Downloads the image, starts the container, and waits until its page answers.
 function Start-Warhost([string]$Folder) {
-    $compose = 'compose', '--project-directory', $Folder, '--file', (Join-Path $Folder 'docker-compose.yml')
+    $compose = 'compose', '--project-directory', $Folder, '--file', (Get-ComposeFile $Folder)
     Say 'Downloading WARHOST. The first time this can take several minutes.'
     if ((Show-Docker ($compose + 'pull')) -ne 0) { Stop-With 'WARHOST could not be downloaded. Look whether this PC is online and has 10 GB of free space, and paste the line again. Docker''s own words are above.' }
     if ((Show-Docker ($compose + 'up' + '-d')) -ne 0) { Stop-With 'Docker could not start WARHOST. Its own words are above. If they say that a port is not available, another program uses one of the ports 10400 to 10404 or 11400. Close that program and paste the line again.' }
     Say 'Waiting until the page answers.'
     if (-not (Wait-Until { Get-PageVersion } 120)) {
-        Stop-With "WARHOST was started, but its page does not answer. Type 'docker logs warhost' and press Enter to see why. If it is the login or the key, correct it in the file .env in $Folder and paste the line again."
+        Say 'The last lines of its log:'
+        Show-Docker 'logs', '--tail', '6', 'warhost' | Out-Null
+        Stop-With "WARHOST was started, but its page does not answer. Its log is above. If it is about the login or the key, correct it in the file .env in $Folder and paste the line again."
     }
 }
 
@@ -604,19 +632,21 @@ function Install-Warhost {
     $ErrorActionPreference = 'Stop'
     try {
         Say 'WARHOST: WARNO servers on this PC' 'White'
+        Say 'Looking at what is there. Right after a restart this can take a minute.'
         Assert-Pc
         if (Test-RestartMark) { Request-Restart; return }
         $folder = Join-Path $env:USERPROFILE 'WARHOST'
-        $first = -not (Test-Path (Join-Path $folder '.env'))
+        $first = -not (Test-Path (Get-ComposeFile $folder))
         $places = Get-DockerPlaces
         $need = Get-Need $places
         Confirm-Plan $need $first $folder
+        Save-Login $folder
         Invoke-Need $need $places
         if (Test-RestartMark) { Request-Restart; return }
         $docker = Find-Docker $places
         Add-DockerToPath $docker
         Start-Docker $docker $first
-        Save-Files $folder
+        Save-ComposeFile $folder
         Start-Warhost $folder
         Open-Page
         Show-End

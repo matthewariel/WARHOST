@@ -26,7 +26,8 @@ $utf8 = New-Object Text.UTF8Encoding $false
 
 # ---- The made-up PC --------------------------------------------------------------------------------------------------------------
 
-# A new PC with nothing on it, where all goes well. Give the values that are different.
+# A new PC with nothing on it, where all goes well, and somebody who presses Enter at the plan and then types login and key. Give the
+# values that are different.
 function New-Pc([hashtable]$Different = @{}) {
     if (Test-Path $root) { Remove-Item -Recurse -Force $root }
     foreach ($name in 'user', 'roaming', 'local', 'programs') { New-Item -ItemType Directory -Force (Join-Path $root $name) | Out-Null }
@@ -37,11 +38,11 @@ function New-Pc([hashtable]$Different = @{}) {
     $env:WARHOST_BRANCH = ''
     $env:WARHOST_IMAGE = ''
     $global:World = @{
-        Said = @(); Asked = @(); Answers = @(); Hidden = @(); Did = @(); Admin = @()
+        Said = @(); Asked = @(); Answers = @('', 'me@example.com'); Hidden = @($key); Did = @(); Admin = @(); Order = @()
         Is64 = $true; Build = 26100; Virtualization = $true; Memory = 16GB
         Wsl = $false; Winget = $true; WslCode = 0; WingetWorks = $true; AnswerToWindows = 'yes'; FirewallWorks = $true
         Features = 'Disabled,Disabled'; InstallNeedsRestart = $true; Mark = $false
-        Rules = @(); Running = $false; StartSeconds = 136; NeverReady = $false; Containers = @(); SettingsFile = $true
+        Rules = @(); Running = $false; StartSeconds = 136; NeverReady = $false; Hangs = $false; NeedsWsl = $true; Containers = @(); SettingsFile = $true
         PullCode = 0; UpCode = 0; Warhost = $false; PageWorks = $true; Sleep = 0; Address = '192.168.1.20'; Now = [datetime]'2027-01-02'
     }
     foreach ($name in $Different.Keys) { $World[$name] = $Different[$name] }
@@ -49,10 +50,10 @@ function New-Pc([hashtable]$Different = @{}) {
 
 # A PC where the install is through, with the typed login and key.
 function New-FinishedPc([hashtable]$Different = @{}) {
-    New-Pc @{ InstallNeedsRestart = $false; Answers = @('', 'me@example.com'); Hidden = @($key) }
+    New-Pc @{ InstallNeedsRestart = $false }
     Install-Warhost
     if (-not $World.Warhost) { throw "the install did not get through: $($World.Said -join ' / ')" }
-    foreach ($name in 'Said', 'Asked', 'Did', 'Admin', 'Answers', 'Hidden') { $World[$name] = @() }
+    foreach ($name in 'Said', 'Asked', 'Did', 'Admin', 'Answers', 'Hidden', 'Order') { $World[$name] = @() }
     foreach ($name in $Different.Keys) { $World[$name] = $Different[$name] }
 }
 
@@ -73,15 +74,17 @@ function Set-Env([string]$Text) {
 }
 
 # The stand-ins. Each has the name of the function it replaces.
-function Say([string]$Text, [string]$Color) { $World.Said += $Text }
+function Say([string]$Text, [string]$Color) { $World.Said += $Text; $World.Order += "say: $Text" }
 function Ask([string]$Question) {
     $World.Asked += $Question
+    $World.Order += "ask: $Question"
     $answer, $rest = $World.Answers
     $World.Answers = @($rest | Where-Object { $null -ne $_ })
     "$answer"
 }
 function Ask-Hidden([string]$Question) {
     $World.Asked += $Question
+    $World.Order += "ask: $Question"
     $answer, $rest = $World.Hidden
     $World.Hidden = @($rest | Where-Object { $null -ne $_ })
     "$answer"
@@ -94,6 +97,7 @@ function Test-Winget { $World.Winget }
 function Test-DockerRunning { $World.Running }
 function Start-DockerDesktop([string]$Folder) {
     $World.Did += 'start docker'
+    $World.Order += 'start docker'
     $World.Running = $true
     $World.StartedAt = $World.Now
     if ($World.SettingsFile -and -not (Test-Path (Get-SettingsPath))) { Set-Settings '{"AutoStart": false, "SettingsVersion": 43}' }
@@ -102,7 +106,10 @@ function Invoke-Docker([string[]]$Words) {
     $code, $lines = 0, @()
     switch ($Words[0]) {
         'info' {
-            $ready = $World.Running -and $World.Wsl -and -not $World.Mark -and -not $World.NeverReady
+            $World.Order += 'question to docker'
+            # Docker that came up with Windows keeps the one who asks waiting until it is ready.
+            if ($World.Hangs -and $World.Running) { $World.Now = $World.StartedAt.AddSeconds($World.StartSeconds); $World.Hangs = $false }
+            $ready = $World.Running -and ($World.Wsl -or -not $World.NeedsWsl) -and -not $World.Mark -and -not $World.NeverReady
             if (-not $ready -or ($World.Now - $World.StartedAt).TotalSeconds -lt $World.StartSeconds) { $code = 1 }
         }
         'ps' { $lines = $World.Containers }
@@ -112,6 +119,7 @@ function Invoke-Docker([string[]]$Words) {
     [pscustomobject]@{ Code = $code; Lines = $lines }
 }
 function Show-Docker([string[]]$Words) {
+    if ($Words[0] -eq 'logs') { $World.Did += 'show the log'; return 0 }
     $World.Did += "docker $($Words[-1])" -replace '-d$', 'up'
     if ($Words -contains 'pull') { return $World.PullCode }
     if ($World.UpCode -eq 0) { $World.Warhost = $true }
@@ -124,15 +132,30 @@ function Get-HomeAddress { $World.Address }
 function Get-SleepMinutes { $World.Sleep }
 function Test-RestartMark { $World.Mark }
 function Set-RestartMark { $World.Mark = $true }
-function Restart-Pc { $World.Did += 'restart'; $World.Mark = $false; $World.Running = $false }
-function Get-FirewallRules { $World.Rules }
-function Remove-FirewallRule([string]$Name) { $World.Rules = @($World.Rules | Where-Object { $_.Name -ne $Name }) }
+# After the first restart Docker starts by itself, although its own switch for that is off.
+function Restart-Pc {
+    $World.Did += 'restart'; $World.Mark = $false; $World.Running = $false
+    if (-not (Find-Docker (Get-DockerPlaces))) { return }
+    Start-DockerDesktop ''
+    $World.Hangs = $true
+}
+function Get-FirewallRules { $World.Rules | Where-Object { $_.Direction -eq 'Inbound' } }
 function Add-FirewallRule($Rule, [string]$Program) {
     if (-not $World.FirewallWorks) { throw 'access denied' }
-    $World.Rules += New-Rule $Rule.Name 'Allow' $Program $Rule.Ports
+    $World.Rules += New-Rule $Rule.Name 'Allow' $Program $Rule.Ports $Rule.Title
 }
-function New-Rule([string]$Name, [string]$Action, [string]$Program, [string]$Ports = 'Any') {
-    [pscustomobject]@{ Name = $Name; Action = $Action; Enabled = $true; Program = $Program; Ports = $Ports }
+function New-Rule([string]$Name, [string]$Action, [string]$Program, [string]$Ports = 'Any', [string]$Title = $Name) {
+    [pscustomobject]@{ Name = $Name; Title = $Title; Direction = 'Inbound'; Action = $Action; Enabled = $true; Program = $Program; Ports = $Ports }
+}
+# These three are Windows' own commands, so that removing rules is tested with the script's real function. They go before the real part.
+function Get-NetFirewallRule {
+    [CmdletBinding()] param([string]$Name, [Parameter(ValueFromPipeline)]$Of)
+    process { if ($Of) { $Of } else { $World.Rules | Where-Object { $_.Name -like $Name } } }
+}
+function Get-NetFirewallApplicationFilter { [CmdletBinding()] param([string]$Program) $World.Rules | Where-Object { $_.Program -eq $Program } }
+function Remove-NetFirewallRule {
+    [CmdletBinding()] param([Parameter(ValueFromPipeline)]$Rule)
+    process { $World.Rules = @($World.Rules | Where-Object { $_.Name -ne $Rule.Name }) }
 }
 function Install-Wsl {
     $World.Did += 'install wsl'
@@ -150,6 +173,7 @@ function Test-RebootPending { $false }
 # Runs the administrator's text as the second window would, only without a window. Inside it finds the same stand-ins.
 function Start-AdminPart([string]$Code) {
     $World.Admin += $Code
+    $World.Order += 'second window'
     if ($World.AnswerToWindows -eq 'no') { return 1223 }
     if ($World.AnswerToWindows -eq 'window closed') { return -1073741510 }
     @(& ([scriptblock]::Create($Code)))[-1]
@@ -173,6 +197,11 @@ function Assert-Untouched {
     Assert-Same 0 $World.Admin.Count
     Assert (-not (Test-Path (Join-Path $env:USERPROFILE 'WARHOST'))) 'the folder WARHOST was made'
 }
+# Looks whether the first of these came before the second. Both have to be there.
+function Assert-Before([string]$First, [string]$Second) {
+    $one, $two = $First, $Second | ForEach-Object { $words = $_; for ($i = 0; $i -lt $World.Order.Count; $i++) { if ($World.Order[$i].StartsWith($words)) { $i; break } } }
+    Assert ($null -ne $one -and $null -ne $two -and $one -lt $two) "<$First> has to come before <$Second>, but: $($World.Order -join ' / ')"
+}
 function Assert-NoMark([string]$File) { Assert ([IO.File]::ReadAllBytes($File)[0] -ne 0xEF) "$File starts with the invisible mark that Docker may not read" }
 
 Check 'A PC with an Arm processor is told so, and nothing is changed' {
@@ -188,7 +217,7 @@ Check 'With virtualization off it names the switch in the BIOS, and nothing is c
     Assert-Said 'AMD-V'; Assert-Untouched
 }
 Check 'Windows 11 23H2, the oldest that works, gets through' {
-    New-Pc @{ Build = 22631; InstallNeedsRestart = $false; Answers = @('', 'me'); Hidden = @($key) }; Install-Warhost
+    New-Pc @{ Build = 22631; InstallNeedsRestart = $false }; Install-Warhost
     Assert $World.Warhost 'WARHOST was not started'
 }
 Check 'Little memory is a warning and no stop' {
@@ -211,10 +240,16 @@ Check 'A bare PC gets WSL, Docker and the firewall with one question, and then t
     Assert-Same 'WARHOST-games-TCP WARHOST-games-UDP WARHOST-page' ($World.Rules.Name -join ' ')
     Assert-Said 'irm https://raw.githubusercontent.com/matthewariel/WARHOST/main/windows/install.ps1 | iex'
     Assert-Said 'Windows has to restart'
-    Assert-Same 2 $World.Asked.Count
+    Assert-Same 4 $World.Asked.Count
+}
+Check 'Login and key are asked for before anything is installed and before Docker opens its windows' {
+    New-Pc @{ InstallNeedsRestart = $false }; Install-Warhost
+    Assert-Before 'ask: Press Enter' 'ask: Eugen login'; Assert-Before 'ask: Eugen dedicated key' 'second window'; Assert-Before 'second window' 'start docker'
+    Assert-Before 'say:   - Ask for your Eugen login and key' 'ask: Press Enter'
 }
 Check 'Enter alone does not restart the PC, y does' {
-    New-Pc @{ Answers = @('', 'y') }; Install-Warhost
+    New-Pc; Install-Warhost; Assert ($World.Did -notcontains 'restart') 'it restarted after Enter'
+    New-Pc @{ Answers = @('', 'me', 'y') }; Install-Warhost
     Assert ($World.Did -contains 'restart') 'no restart after y'
 }
 Check 'The same line without the restart only asks for the restart again' {
@@ -222,12 +257,22 @@ Check 'The same line without the restart only asks for the restart again' {
     Assert-Same '' ($World.Did -join ', '); Assert-Same 1 $World.Admin.Count
 }
 Check 'After the restart it goes on without an administrator, up to the page' {
-    New-Pc @{ Answers = @('', 'y') }; Install-Warhost
-    $World.Did = @(); $World.Said = @(); $World.Asked = @(); $World.Answers = @('', 'me@example.com'); $World.Hidden = @($key); Install-Warhost
-    Assert-Same 1 $World.Admin.Count
-    Assert-Same 'start docker, stop docker, start docker, download https://raw.githubusercontent.com/matthewariel/WARHOST/main/docker-compose.windows.yml, docker pull, docker up, open the page' ($World.Did -join ', ')
+    New-Pc @{ Answers = @('', 'me', 'y') }; Install-Warhost
+    $World.Did = @(); $World.Said = @(); $World.Asked = @(); $World.Order = @(); Install-Warhost
+    Assert-Same 1 $World.Admin.Count; Assert-Same 1 $World.Asked.Count
+    Assert-Same 'stop docker, start docker, download https://raw.githubusercontent.com/matthewariel/WARHOST/main/docker-compose.windows.yml, docker pull, docker up, open the page' ($World.Did -join ', ')
     Assert-Said 'http://192.168.1.20:11400/'; Assert-Said '10400 to 10404 to 192.168.1.20'; Assert-Said 'signed in'
     Assert-NotSaid 'https://docs.docker.com/subscription-billing'
+}
+Check 'Docker that starts with Windows keeps nobody waiting before the plan, and then it says what it waits for' {
+    New-Pc @{ Answers = @('', 'me', 'y') }; Install-Warhost
+    $World.Order = @(); Install-Warhost
+    Assert-Before 'ask: Press Enter' 'question to docker'; Assert-Before 'say: Waiting until Docker Desktop is ready' 'question to docker'
+    Assert-Before 'say: Docker and WSL may each open a welcome window' 'question to docker'
+}
+Check 'Docker that runs without WSL is asked, and WSL is not installed beside it' {
+    New-Pc @{ NeedsWsl = $false; Running = $true; StartedAt = [datetime]'2026-12-31' }; Add-Docker; Install-Warhost
+    Assert ($World.Did -notcontains 'install wsl') 'WSL was installed'; Assert $World.Warhost 'WARHOST was not started'
 }
 Check 'Without a need for a restart it goes on in the same run' {
     New-FinishedPc
@@ -243,6 +288,9 @@ Check 'The second run asks for nothing twice and only brings the newest version'
 Check 'The answer No to Windows gets a sentence, and nothing goes on' {
     New-Pc @{ AnswerToWindows = 'no' }; Install-Warhost
     Assert-Said 'answer Yes'; Assert-Same '' ($World.Did -join ', ')
+    # What was typed is kept for the next try.
+    $World.AnswerToWindows = 'yes'; $World.Asked = @(); Install-Warhost
+    Assert ($World.Asked -notcontains 'Eugen login') 'the login was asked for again'; Assert-Same 'install wsl, install docker' ($World.Did -join ', ')
 }
 Check 'A second window that was closed gets a sentence, and nothing goes on' {
     New-Pc @{ AnswerToWindows = 'window closed' }; Install-Warhost
@@ -263,7 +311,7 @@ Check 'WSL that fails gets a sentence, and Docker is not installed on top' {
     Assert-Said 'WSL could not be installed'; Assert-Same 'install wsl' ($World.Did -join ', ')
 }
 Check 'A firewall that cannot be set is a warning, and WARHOST still runs' {
-    New-Pc @{ FirewallWorks = $false; InstallNeedsRestart = $false; Answers = @('', '', 'me'); Hidden = @($key) }; Install-Warhost
+    New-Pc @{ FirewallWorks = $false; InstallNeedsRestart = $false }; Install-Warhost
     Assert-Said 'firewall could not be set'; Assert $World.Warhost 'WARHOST was not started'
 }
 Check 'Block rules of Docker go, and every other rule stays' {
@@ -272,10 +320,13 @@ Check 'Block rules of Docker go, and every other rule stays' {
     $World.Rules += New-Rule 'TCP Query User{1}' 'Block' $docker.ToLower()
     $World.Rules += New-Rule 'UDP Query User{1}' 'Block' $docker
     $World.Rules += New-Rule 'somebody else' 'Block' 'C:\Games\other.exe'
+    $World.Rules += New-Rule 'my own' 'Allow' $docker
+    $World.Rules += New-Rule 'on the way out' 'Block' $docker
+    $World.Rules[-1].Direction = 'Outbound'
     $World.Rules += New-Rule 'WARHOLA' 'Block' 'C:\Games\warhola.exe'
     Install-Warhost
     Assert-Same 1 $World.Admin.Count
-    Assert-Same 'somebody else WARHOLA WARHOST-games-TCP WARHOST-games-UDP WARHOST-page' (($World.Rules.Name | Sort-Object) -join ' ')
+    Assert-Same 'my own on the way out somebody else WARHOLA WARHOST-games-TCP WARHOST-games-UDP WARHOST-page' (($World.Rules.Name | Sort-Object) -join ' ')
 }
 Check 'Our own rules are put right when they have other ports or are switched off' {
     New-FinishedPc; $World.Rules[0].Ports = '10400'; Install-Warhost
@@ -293,17 +344,49 @@ Check 'Docker Desktop that was installed for one user is found, and the firewall
 }
 
 # What is typed, and the line Docker has to find. Each of these pairs was read back with a real "docker compose config".
-$difficult = @(
-    @('plain', '"plain"'), @("it's", '"it''s"'), @('a"b', '"a\"b"'), @('a$b', '"a\$b"'), @('${HOME}', '"\${HOME}"'),
-    @('a#b # c', '"a#b # c"'), @('a\b', '"a\\b"'), @('ends in \', '"ends in \\"'), @('\$ \" \n', '"\\\$ \\\" \\n"'), @('a b  c', '"a b  c"'), @('%PATH%`!', '"%PATH%`!"')
+$allowed = @(
+    @('plain', '"plain"'), @("it's", '"it''s"'), @('a$b', '"a\$b"'), @('${HOME}', '"\${HOME}"'), @('$$', '"\$\$"'), @('#a#b', '"#a#b"'), @('%PATH%!`', '"%PATH%!`"'),
+    @("'quoted'", '"''quoted''"')
+)
+# WARHOST refuses these, and the script before it. Written and read back they still have to be right, or the script would not notice them.
+$refused = @(
+    @('a"b', '"a\"b"'), @('a\b', '"a\\b"'), @('ends in \', '"ends in \\"'), @('\$ \" \n', '"\\\$ \\\" \\n"'), @('a b  c', '"a b  c"'), @('a#b # c', '"a#b # c"'), @("a`tb", "`"a`tb`"")
 )
 Check 'Login and key arrive in .env so that Docker takes every character as it is' {
-    foreach ($pair in $difficult) {
+    foreach ($pair in $allowed) {
         New-Pc @{ InstallNeedsRestart = $false; Answers = @('', $pair[0]); Hidden = @($pair[0]) }; Install-Warhost
         $lines = (Get-Env) -split "`n"
         Assert ($lines -ccontains "EUGEN_LOGIN=$($pair[1])") "the login <$($pair[0])> became: $($lines -like 'EUGEN_LOGIN*')"
         Assert ($lines -ccontains "EUGEN_DEDICATED_KEY=$($pair[1])") "the key <$($pair[0])> became: $($lines -like 'EUGEN_DED*')"
+        # The next run has to read it as good, and not ask again.
+        $World.Asked = @(); Install-Warhost; Assert-Same 1 $World.Asked.Count
     }
+}
+Check 'A value in .env is read as Docker reads it' {
+    foreach ($pair in $allowed + $refused) {
+        $line = Set-EnvValue @() 'KEY' $pair[0]
+        Assert-Same "KEY=$($pair[1])" $line; Assert-Same $pair[0] (Get-EnvValue $line 'KEY')
+    }
+    # Written by hand. Docker gave the same for each.
+    foreach ($pair in @('abc # mine', 'abc'), @('"a\$b" # mine', 'a$b'), @("'a`$b' # mine", 'a$b'), @('#abc', '#abc'), @('ab#c', 'ab#c'), @('"a\\b"', 'a\b'), @('', '')) {
+        Assert-Same $pair[1] (Get-EnvValue @('OTHER=1', "KEY=$($pair[0])") 'KEY')
+    }
+}
+Check 'A login or key that WARHOST would refuse gets its sentence and is asked for again' {
+    foreach ($pair in $refused) {
+        New-Pc @{ InstallNeedsRestart = $false; Answers = @('', $pair[0], 'me'); Hidden = @($key) }; Install-Warhost
+        Assert-Same 2 @($World.Asked -eq 'Eugen login').Count
+        New-Pc @{ InstallNeedsRestart = $false; Hidden = @($pair[0], $key) }; Install-Warhost
+        Assert-Same 2 @($World.Asked -like 'Eugen dedicated key*').Count
+        if ($pair[0] -notmatch "`t") { Assert-Said 'cannot be spaces, quotes, or backslashes' }
+        Assert ((Get-Env).Contains("EUGEN_DEDICATED_KEY=`"$key`"")) (Get-Env); Assert-NotSaid $pair[0]
+    }
+}
+Check 'A value in .env that cannot work is asked for again with the reason, and a good one is not' {
+    New-FinishedPc; Set-Env "EUGEN_LOGIN=`"a\`$b`"`nEUGEN_DEDICATED_KEY=`"SECRET\\1 x`"`n"
+    $World.Hidden = @($key); Install-Warhost
+    Assert-Same 2 $World.Asked.Count; Assert-Said 'EUGEN_DEDICATED_KEY in the file .env cannot be used. There cannot be spaces'; Assert-NotSaid 'SECRET'
+    Assert-Same "EUGEN_LOGIN=`"a\`$b`"`nEUGEN_DEDICATED_KEY=`"$key`"`n" (Get-Env)
 }
 Check 'Login and key in .env are not asked for again, and only what is missing is' {
     New-FinishedPc
@@ -317,19 +400,21 @@ Check 'Empty answers, the examples, and a paste that went wrong are asked again'
     Assert ((Get-Env).Contains("EUGEN_LOGIN=`"me`"`nEUGEN_DEDICATED_KEY=`"$key`"")) (Get-Env)
     Assert-Said 'right mouse button'
 }
-Check 'With nobody there to answer it stops, and saves no login' {
-    New-Pc @{ InstallNeedsRestart = $false }; Install-Warhost
-    Assert-Said 'How to get them'; Assert (-not (Test-Path (Join-Path $env:USERPROFILE 'WARHOST/.env'))) '.env was written'
+Check 'Somebody without a login or without a key is told how to get them, and nothing is installed or saved' {
+    New-Pc @{ Hidden = @() }; Install-Warhost
+    Assert-Said 'How to get them'; Assert-Same 0 $World.Admin.Count; Assert-Same '' ($World.Did -join ', ')
+    New-Pc @{ Answers = @(); Hidden = @() }; Install-Warhost
+    Assert-Said 'How to get them'; Assert-Same 0 $World.Admin.Count; Assert-Same '' ($World.Did -join ', '); Assert (-not (Test-Path (Join-Path $env:USERPROFILE 'WARHOST/.env'))) '.env was written'
 }
 Check 'The key is never on the screen or in a command, only its last 4 characters' {
-    New-Pc @{ InstallNeedsRestart = $false; Answers = @('', 'me'); Hidden = @($key) }; Install-Warhost
+    New-Pc @{ InstallNeedsRestart = $false }; Install-Warhost
     Assert-NotSaid $key; Assert-Said 'ends in 7Q4Z'
     Assert (-not (($World.Did + $World.Asked + $World.Admin) -join ' ').Contains($key)) 'the key is in a question or a command'
     New-Pc @{ InstallNeedsRestart = $false; Answers = @('', 'me'); Hidden = @('short1') }; Install-Warhost
     Assert-NotSaid 'ort1'
 }
 Check 'Docker starts at sign-in from now on, and its other settings stay as they are' {
-    New-Pc @{ InstallNeedsRestart = $false; Answers = @('', 'me'); Hidden = @($key) }
+    New-Pc @{ InstallNeedsRestart = $false }
     Set-Settings "{`n  `"AutoStart`" : false,`n  `"Proxy`": {`"http`": `"<a>&'b'`"}, `"When`": `"2027-01-02T03:04:05Z`", `"One`": [1], `"Big`": 1.50`n}"
     Install-Warhost
     Assert-Same "{`n  `"OpenUIOnStartupDisabled`": true,`n  `"AutoStart`" : true,`n  `"Proxy`": {`"http`": `"<a>&'b'`"}, `"When`": `"2027-01-02T03:04:05Z`", `"One`": [1], `"Big`": 1.50`n}" ([IO.File]::ReadAllText((Get-SettingsPath)))
@@ -343,14 +428,14 @@ Check 'Settings of Docker that look different are left alone, and the clicks are
     foreach ($text in '', 'nonsense', '[]', '"AutoStart"', '{"AutoStart": "no"}', '{"AutoStart": false, "x": {"AutoStart": false}}') {
         Assert-Same '' (Edit-DockerSettings $text)
     }
-    New-Pc @{ InstallNeedsRestart = $false; Answers = @('', 'me'); Hidden = @($key) }; Set-Settings '{"AutoStart": "no"}'; Install-Warhost
+    New-Pc @{ InstallNeedsRestart = $false }; Set-Settings '{"AutoStart": "no"}'; Install-Warhost
     Assert-Same '{"AutoStart": "no"}' ([IO.File]::ReadAllText((Get-SettingsPath))); Assert-Said 'Settings, General'
     New-Pc @{ InstallNeedsRestart = $false; Answers = @('', 'me'); Hidden = @($key); SettingsFile = $false }; Install-Warhost
     Assert-Said 'Settings, General'; Assert $World.Warhost 'WARHOST was not started'
 }
 Check 'Docker with somebody''s own containers is only stopped after a yes' {
     foreach ($answer in '', 'y') {
-        New-Pc @{ Wsl = $true; Running = $true; StartedAt = [datetime]'2026-12-31'; Containers = @('jellyfin'); Answers = @('', $answer, 'me'); Hidden = @($key) }
+        New-Pc @{ Wsl = $true; Running = $true; StartedAt = [datetime]'2026-12-31'; Containers = @('jellyfin'); Answers = @('', 'me', $answer) }
         Add-Docker; Set-Settings '{"AutoStart": false}'; Install-Warhost
         Assert-Said 'jellyfin'; Assert $World.Warhost 'WARHOST was not started'
         Assert-Same ($answer -eq 'y') ($World.Did -contains 'stop docker')
@@ -358,7 +443,7 @@ Check 'Docker with somebody''s own containers is only stopped after a yes' {
     }
 }
 Check 'Docker that already starts at sign-in is not stopped' {
-    New-Pc @{ Wsl = $true; Running = $true; StartedAt = [datetime]'2026-12-31'; Answers = @('', 'me'); Hidden = @($key) }
+    New-Pc @{ Wsl = $true; Running = $true; StartedAt = [datetime]'2026-12-31' }
     Add-Docker; Set-Settings '{"AutoStart": true, "OpenUIOnStartupDisabled": true}'; Install-Warhost
     Assert ($World.Did -notcontains 'stop docker') 'it was stopped'
 }
@@ -366,14 +451,22 @@ Check 'A later run leaves the start at sign-in alone when somebody has turned it
     New-FinishedPc; Set-Settings '{"AutoStart": false}'; Install-Warhost
     Assert-Same '{"AutoStart": false}' ([IO.File]::ReadAllText((Get-SettingsPath)))
 }
+Check 'A first run that broke off after the login still lets Docker start at sign-in on the next one' {
+    New-Pc @{ InstallNeedsRestart = $false; NeverReady = $true }; Install-Warhost
+    Assert ((Get-Env).Contains($key)) 'the key was not saved'; Assert-Same 'False' (ConvertFrom-Json ([IO.File]::ReadAllText((Get-SettingsPath)))).AutoStart
+    $World.NeverReady = $false; $World.Asked = @(); Install-Warhost
+    Assert-Same 1 $World.Asked.Count; Assert-Same 'True' (ConvertFrom-Json ([IO.File]::ReadAllText((Get-SettingsPath)))).AutoStart
+    Assert $World.Warhost 'WARHOST was not started'
+}
 Check 'Docker that never gets ready is a stop after 5 minutes, not later' {
     New-Pc @{ InstallNeedsRestart = $false; NeverReady = $true }; Install-Warhost
     Assert-Said 'within 5 minutes'; Assert-Same 302 (($World.Now - [datetime]'2027-01-02').TotalSeconds + 2); Assert (-not $World.Warhost) 'it went on'
 }
 Check 'A failed download, a taken port, and a silent page each get a sentence, and the page is not opened' {
-    foreach ($case in @(@{ PullCode = 1 }, 'could not be downloaded'), @(@{ UpCode = 1 }, '10400 to 10404 or 11400'), @(@{ PageWorks = $false }, 'docker logs warhost')) {
+    foreach ($case in @(@{ PullCode = 1 }, 'could not be downloaded'), @(@{ UpCode = 1 }, '10400 to 10404 or 11400'), @(@{ PageWorks = $false }, 'Its log is above')) {
         New-FinishedPc $case[0]; $World.Warhost = $false; Install-Warhost
         Assert-Said $case[1]; Assert ($World.Did -notcontains 'open the page') 'the page was opened'
+        Assert-Same ($case[1] -like '*log*') ($World.Did -contains 'show the log')
     }
     New-FinishedPc
     & { function Get-File { throw 'no connection' }; Install-Warhost }
@@ -457,6 +550,7 @@ Check 'A dot in front only loads the functions. The line with iex starts it, and
 # Only on GitHub's Windows machine, which is thrown away afterwards: the functions that were replaced above, for real.
 $real = $onWindows -and $env:GITHUB_ACTIONS -eq 'true'
 if ($real) {
+    Remove-Item function:Get-NetFirewallRule, function:Get-NetFirewallApplicationFilter, function:Remove-NetFirewallRule
     & {
         $env:ProgramFiles = [Environment]::GetFolderPath('ProgramFiles')
         $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
@@ -475,8 +569,13 @@ if ($real) {
             Assert (-not (Get-NetFirewallRule -Name 'test-docker' -ErrorAction SilentlyContinue)) 'the block rule is still there'
             Assert (Get-NetFirewallRule -Name 'test-other' -ErrorAction SilentlyContinue) 'the rule of another program is gone'
             Assert-Same 'LocalSubnet' (Get-NetFirewallRule -Name 'WARHOST-page' | Get-NetFirewallAddressFilter).RemoteAddress
+            New-NetFirewallRule -Name 'test-docker' -DisplayName 'Docker Desktop Backend' -Direction Inbound -Action Block -Program $docker.ToLower() | Out-Null
+            Assert (-not (Test-Firewall $docker)) 'it does not see that Docker is blocked again'
             Set-Firewall $docker
             Assert-Same 3 @(Get-NetFirewallRule -Name 'WARHOST-*').Count
+            # It took 53 seconds once, in front of a screen that did not say a word.
+            $time = [Diagnostics.Stopwatch]::StartNew(); Test-Firewall $docker | Out-Null
+            Assert ($time.Elapsed.TotalSeconds -lt 10) "reading the rules took $($time.Elapsed.TotalSeconds) s"
         }
         Check 'REAL: a second window as administrator gives back its code' { Assert-Same 77 (Start-AdminPart '77') }
         Check 'REAL: the mark for the restart is seen' {
