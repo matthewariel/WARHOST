@@ -375,8 +375,8 @@ function Confirm-Plan($Need, [bool]$First, [string]$Folder) {
     if ($Need.Wsl) { Say '  - Install WSL, the part of Windows that runs Linux programs.' }
     if ($Need.Docker) { Say '  - Install Docker Desktop, the program WARHOST runs in. Windows downloads it from Docker.' }
     if ($Need.Firewall) {
-        Say '  - Open the Windows firewall for Docker Desktop: the game ports 10400 to 10404 for everybody, and port 11400, the page, for'
-        Say '    your home network. Rules that block Docker Desktop are removed.'
+        Say '  - Open the Windows firewall for Docker Desktop: the game ports 10400 to 10404 for everybody,'
+        Say '    and 11400, the page, for your home network. Rules that block Docker Desktop are removed.'
     }
     if ($First) {
         Say '  - Let Docker Desktop start when you sign in to Windows.'

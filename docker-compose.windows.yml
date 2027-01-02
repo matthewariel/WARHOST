@@ -32,7 +32,7 @@ services:
       EXPOSEDIP: "${EXPOSEDIP:-}"  # empty: WARHOST looks it up by itself
       WARHOST_WEB_IP: "127.0.0.1"  # the address of the page in the log. WARHOST only sees Docker's inner one, which nobody can open
     volumes:
-      # Inside Docker and not in a Windows folder, where file rights and file locks can behave differently from Linux.
+      # Inside Docker and not in a Windows folder. Both work, but this one is faster, and it is the one that was tried with power cuts.
       - settings:/server/settings
 
 volumes:
