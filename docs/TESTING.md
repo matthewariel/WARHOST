@@ -184,7 +184,7 @@ docker run --rm -v "$PWD:/w" -w /w mcr.microsoft.com/powershell pwsh -NoProfile 
 
 ### A real Windows in a VM
 
-Before a release that changes the files for Windows, `tests/windows/vm/run.py` does what a person would do: it pastes the install line into Terminal, makes a few typing mistakes, restarts, and sets up five servers. Then it restarts the container, Docker Desktop, and Windows, pulls the plug right after a save, and follows the commands of [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md).
+Before a release that changes the files for Windows, `tests/windows/vm/run.py` does what a person would do: it pastes the install line into Terminal, makes a few typing mistakes, restarts, and sets up five servers. Then it restarts the container, Docker Desktop, and Windows, pulls the plug right after a save, and follows the commands of [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md), up to deleting all settings and putting the copy back.
 
 ```sh
 python3 tests/windows/vm/run.py --pc HOST --ssh NAME --switch NAME --branch dev --image ghcr.io/matthewariel/warhost:dev

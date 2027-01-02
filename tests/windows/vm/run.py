@@ -43,7 +43,7 @@ PARTS = {
     "closed": ("No container reaches the internet, over TCP or UDP", ("install",)),
     "servers": ("Five servers run, all 16 ports answer, and UDP reaches the real games", ("install", "closed")),
     "restarts": ("After restarts and power cuts all ports work again and no setting is lost", ("install", "closed", "servers")),
-    "guide": ("The guide's commands copy the settings, remove WARHOST, and bring it back", ("install", "closed", "servers")),
+    "guide": ("The guide's commands copy the settings, remove WARHOST, and bring it back, also after the settings were deleted", ("install", "closed", "servers")),
     "long": ("All ports stay open for hours", ("install", "closed", "servers")),
 }
 NOT_TESTED = (
@@ -100,7 +100,7 @@ $s = Get-Content "$env:APPDATA\Docker\settings-store.json" -Raw | ConvertFrom-Js
 ConvertTo-Json -Compress @{ rules = @($rules); autostart = ($s.AutoStart -eq $true) }
 """
 # The rules as INSTALLED gives them. 1 is allow, and 0 is block.
-RULES = {"1|WARHOST game servers (TCP)|10400-10404", "1|WARHOST game servers (UDP)|10400-10404", "1|WARHOST page, home network only|11400"}
+RULES = {"1|WARHOST game servers (TCP)|10400-10404", "1|WARHOST game servers (UDP)|10400-10404", "1|WARHOST page, same network only|11400"}
 # Writes our two lines into .env and keeps the others, then lets Docker make the container anew with them.
 SETTINGS = r"""Set-Location "$env:USERPROFILE\WARHOST"
 $keep = @([IO.File]::ReadAllLines("$PWD\.env") | Where-Object { $_ -notmatch '^(EXPOSEDIP|WARHOST_IMAGE)=' })
@@ -108,12 +108,12 @@ $keep = @([IO.File]::ReadAllLines("$PWD\.env") | Where-Object { $_ -notmatch '^(
 docker compose up -d
 exit $LASTEXITCODE
 """
-COPIED = r"""$d = "$([Environment]::GetFolderPath('Desktop'))\warhost-settings"
+COPIED = r"""$d = (Get-Item "$([Environment]::GetFolderPath('Desktop'))\warhost-settings-*").FullName
 $found = @{}
 foreach ($f in Get-ChildItem $d -Recurse -Filter variables.ini) { $found[$f.FullName.Substring($d.Length + 1).Replace('\', '/')] = [IO.File]::ReadAllText($f.FullName) }
 ConvertTo-Json -Compress $found
 """
-FORGET_COPY = "Remove-Item \"$([Environment]::GetFolderPath('Desktop'))\\warhost-settings\" -Recurse -Force -ErrorAction SilentlyContinue"
+FORGET_COPY = "Remove-Item \"$([Environment]::GetFolderPath('Desktop'))\\warhost-settings-*\" -Recurse -Force -ErrorAction SilentlyContinue"
 MEMORY = r"""$o = Get-CimInstance Win32_OperatingSystem
 ConvertTo-Json -Compress @{ windows_free_mb = [int]($o.FreePhysicalMemory / 1024); linux_mb = [int]((Get-Process vmmemWSL -ErrorAction SilentlyContinue).WorkingSet64 / 1MB); containers = @(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}') }
 """
@@ -130,12 +130,14 @@ def ends(*texts):
 
 
 def guide_commands(text):
-    """Takes the commands out of docs/INSTALL-WINDOWS.md: the install line, the copy, and the lines that remove WARHOST but keep its settings."""
+    """Takes the commands out of docs/INSTALL-WINDOWS.md: the install line, the copy and the way back from it, the lines that
+    remove WARHOST but keep its settings, and the one that deletes them."""
     blocks = {}
     for part in re.split(r"^#+ ", text, flags=re.M)[1:]:
         blocks[part.splitlines()[0]] = [block.strip().splitlines() for block in re.findall(r"```powershell\n(.*?)```", part, re.S)]
     try:
-        found = {"line": blocks["1. Install"][0][0], "copy": blocks["Copy your settings"][0], "remove": blocks["Remove it"][0]}
+        found = {"line": blocks["1. Install"][0][0], "copy": blocks["Copy your settings"][0], "remove": blocks["Remove it"][0],
+                 "delete": blocks["Remove it"][1], "put back": blocks["Put a copy back"][0]}
     except (KeyError, IndexError):
         raise Failed("docs/INSTALL-WINDOWS.md has other headings or commands now. Change guide_commands() in tests/windows/vm/run.py") from None
     expect(not any("--volumes" in line for line in found["copy"] + found["remove"]), "the guide's first command to remove WARHOST would delete the settings")
@@ -392,16 +394,32 @@ def guide(run):
     expect("warhost" not in pc.docker("ps -a --format '{{.Names}}'").split(), "the container is still there after the guide's command to remove it")
     expect("warhost_settings" in pc.docker("volume ls -q").split(), "the settings are gone after a command that should keep them")
 
-    run.paste_line("guide-the-line-again")
-    text = pc.step("guide-back-again", "keys", "{ENTER}", until=PROMPT, limit=600)
-    expect(squeeze(LATER_END) in text[text.rfind(">" + squeeze(run.line)):], f"the line did not bring WARHOST back: {text[-500:]}")
+    def line_again(name):
+        run.paste_line(f"{name}-the-line-again")
+        text = pc.step(f"{name}-back-again", "keys", "{ENTER}", until=PROMPT, limit=600)
+        expect(squeeze(LATER_END) in text[text.rfind(">" + squeeze(run.line)):], f"the line did not bring WARHOST back: {text[-500:]}")
+        wait_for(run.page.answers, 60, "the page")
+
+    def all_as_before():
+        now = run.settings()
+        lost = [port for port in ports.GAMES if now[port] != wanted[port]]
+        expect(not lost, f"these servers came back with other settings: {lost}")
+        run.lobbies(120)
+        bad = run.bad_ports(60)
+        expect(not bad, f"these ports do not work afterwards: {bad}")
+
+    line_again("guide")
+    all_as_before()
+
+    # The worst case: the settings are deleted too, and only the copy on the desktop is left.
+    for line in run.guide["delete"]:
+        pc.step("guide-delete", "paste", line, until=PROMPT, limit=120)
+    expect("warhost_settings" not in pc.docker("volume ls -q").split(), "the guide's command to delete the settings has left them there")
+    line_again("guide-copy")
+    for line in run.guide["put back"]:
+        pc.step("guide-put-back", "paste", line, until=PROMPT, limit=120)
     wait_for(run.page.answers, 60, "the page")
-    now = run.settings()
-    lost = [port for port in ports.GAMES if now[port] != wanted[port]]
-    expect(not lost, f"these servers came back with other settings: {lost}")
-    run.lobbies(120)
-    bad = run.bad_ports(60)
-    expect(not bad, f"these ports do not work afterwards: {bad}")
+    all_as_before()
 
 
 def long(run):

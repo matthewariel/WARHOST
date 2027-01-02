@@ -480,7 +480,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 
 ## 2027-01-02 — Saved means on the disk
 
-**Decision:** A file of the Settings Folder is flushed to the disk before it gets its name, and the folder after it, so the new name is on the disk too. Only then does the page say that it is saved. A share that cannot flush a folder is left alone.
+**Decision:** A file of the Settings Folder is flushed to the disk before it gets its name, and the folder after it, so the new name is on the disk too. Only then does the page say that it is saved. A share that cannot flush a folder is left alone. A disk that answers with an error or is full is not: then the page says that it could not save.
 
 **Reason:** In the trial on Windows a server name saved three seconds before a power cut was gone. The old file was whole, but Linux writes a rename to the disk only some seconds later. That is the same on Unraid. On some file systems the new file could even have been empty, because its text was not flushed when the page saved several files together. `test_what_the_page_calls_saved_outlives_a_power_cut` checks the order.
 
@@ -491,6 +491,10 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Reason:** In a trial with Docker Desktop 4.103.0 on Windows 11, five servers started, and every TCP and UDP packet of the test got through the published ports. By hand it took too many steps that are easy to miss. winget installs Docker Desktop without WSL. Windows makes rules that block Docker until somebody chooses Allow, and a block wins over every rule that allows. Docker does not start at sign-in by itself. A volume is a Linux disk, as on Unraid, and all 20 restarts and the power cuts of the trial ran on it. A folder of Windows works too, with locks and renames, but a save takes about three times as long there.
 
 The script asks for the login and the key before it installs anything. In the first run on a clean Windows they came last, and Docker's welcome window covered the question. Somebody without a key now also finds out before Docker is on the PC. Whether it is a first install shows in `docker-compose.yml`, which is saved after Docker is set up, so a run that broke off in between still lets Docker start at sign-in the next time. Docker starts by itself after the first restart and lets a question wait until it is ready. So with WSL there, nobody asks it before the plan. The firewall rules are read through Windows' older interface: `Get-NetFirewallRule` took 53 seconds for them on a new PC.
+
+The script leaves alone what it has not made: a `docker-compose.yml` in the folder `WARHOST` from somewhere else, and a container named `warhost` that keeps its settings elsewhere. It stops and says so, because ours would take their place without the old servers and the password. It always talks to Docker Desktop on this PC (`--context desktop-linux`), also when `DOCKER_HOST` names another machine.
+
+The page is open for the whole network the PC is in, in every kind of network. Only private networks would be tighter, but Windows calls many a home network a public one, and nobody at home could open the page then. The guide asks for a password on a laptop.
 
 The part for the administrator goes through a temporary file, because Windows cuts off [the command of an elevated program at about 2000 characters](https://devblogs.microsoft.com/oldnewthing/20031210-00/?p=41553). Another program could swap that file, so its checksum is in the command, and a file that does not match is not run.
 

@@ -93,13 +93,17 @@ def publish(staged, final):
 
 def keep_names(settings):
     """Waits until the renames in this folder are on the disk. Linux does that by itself only after some seconds, and a power cut in between
-    brings the old files back, although the page has said "saved". A share that cannot do it is left alone: the files are whole either way."""
-    with contextlib.suppress(OSError):
+    brings the old files back, although the page has said "saved". A share that cannot do it is left alone: the files are whole either way.
+    Only a disk that is broken or full is an error, or the page would say "saved" on it."""
+    try:
         handle = os.open(settings, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(handle)
         finally:
             os.close(handle)
+    except OSError as problem:
+        if problem.errno == errno.EIO or problem.errno in FULL:
+            raise
 
 
 def write_whole(settings, name, text, mode=0o600):

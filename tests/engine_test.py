@@ -3,9 +3,11 @@
 
 No game server, no Steam, no network, no waiting. The files are real, in a temporary folder.
 """
+import errno
 import json
 import os
 import pathlib
+import stat
 import sys
 import tempfile
 import unittest
@@ -1512,6 +1514,21 @@ class Files(Test):
             for step in named:
                 self.assertIn(("on the disk", step[1]), steps[:steps.index(step)], f"{what}: {step[2]} got its name before its text was on the disk")
             self.assertIn(("on the disk", folder.stat().st_ino), steps[steps.index(named[-1]):], f"{what}: a power cut brings the old names back")
+
+    def test_a_broken_disk_is_no_save_and_a_share_without_the_flush_is(self):
+        self.boot()
+        fsync = os.fsync
+        for number, fine in ((errno.EINVAL, True), (errno.EOPNOTSUPP, True), (errno.EIO, False), (errno.ENOSPC, False)):
+            def flushed(handle, number=number):
+                if stat.S_ISDIR(os.fstat(handle).st_mode):
+                    raise OSError(number, os.strerror(number))
+                fsync(handle)
+            self.patch(os, "fsync", flushed)
+            state = self.answer("state")
+            answer = self.answer("save", lobby={**state["saved"], "serverName": f"Try {number}"}, revision=state["revision"])
+            self.assertEqual(answer["ok"], fine, answer)
+            if not fine:
+                self.assertIn(os.strerror(number), answer["error"])
 
     def test_a_disk_that_fills_up_half_way_leaves_the_old_files_whole(self):
         self.boot()

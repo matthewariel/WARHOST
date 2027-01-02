@@ -43,7 +43,7 @@ function New-Pc([hashtable]$Different = @{}) {
         Wsl = $false; Winget = $true; WslCode = 0; WingetWorks = $true; AnswerToWindows = 'yes'; FirewallWorks = $true
         Features = 'Disabled,Disabled'; InstallNeedsRestart = $true; Mark = $false
         Rules = @(); Running = $false; StartSeconds = 136; NeverReady = $false; Hangs = $false; NeedsWsl = $true; Containers = @(); SettingsFile = $true
-        PullCode = 0; UpCode = 0; Warhost = $false; PageWorks = $true; Sleep = 0; Address = '192.168.1.20'; Now = [datetime]'2027-01-02'
+        PullCode = 0; UpCode = 0; ConfigCode = 0; Warhost = $false; Foreign = $null; PageWorks = $true; Sleep = 0; Address = '192.168.1.20'; Now = [datetime]'2027-01-02'
     }
     foreach ($name in $Different.Keys) { $World[$name] = $Different[$name] }
 }
@@ -113,7 +113,12 @@ function Invoke-Docker([string[]]$Words) {
             if (-not $ready -or ($World.Now - $World.StartedAt).TotalSeconds -lt $World.StartSeconds) { $code = 1 }
         }
         'ps' { $lines = $World.Containers }
-        'desktop' { $World.Did += 'stop docker'; $World.Running = $false }
+        'desktop' { $World.Did += 'stop docker'; $World.Running = $false; $World.Containers = @() }
+        'start' { $lines = @($Words | Select-Object -Skip 1 | Where-Object { $_ -ne 'made with --rm' }); $World.Containers = $lines }
+        'container' {
+            if ($null -ne $World.Foreign) { $lines = $World.Foreign } elseif ($World.Warhost) { $lines = 'warhost_settings ' } else { $code = 1 }
+        }
+        'compose' { $World.Did += 'docker config'; $code = $World.ConfigCode }
         default { throw "the stand-in for Docker does not know $Words" }
     }
     [pscustomobject]@{ Code = $code; Lines = $lines }
@@ -125,7 +130,7 @@ function Show-Docker([string[]]$Words) {
     if ($World.UpCode -eq 0) { $World.Warhost = $true }
     $World.UpCode
 }
-function Get-File([string]$Address, [string]$File) { $World.Did += "download $Address"; Set-Content $File 'services:' }
+function Get-File([string]$Address, [string]$File) { $World.Did += "download $Address"; Set-Content $File '# windows/install.ps1 saves this file' }
 function Get-PageVersion { if ($World.Warhost -and $World.PageWorks) { '1.31' } }
 function Open-Page { $World.Did += 'open the page' }
 function Get-HomeAddress { $World.Address }
@@ -260,7 +265,7 @@ Check 'After the restart it goes on without an administrator, up to the page' {
     New-Pc @{ Answers = @('', 'me', 'y') }; Install-Warhost
     $World.Did = @(); $World.Said = @(); $World.Asked = @(); $World.Order = @(); Install-Warhost
     Assert-Same 1 $World.Admin.Count; Assert-Same 1 $World.Asked.Count
-    Assert-Same 'stop docker, start docker, download https://raw.githubusercontent.com/matthewariel/WARHOST/main/docker-compose.windows.yml, docker pull, docker up, open the page' ($World.Did -join ', ')
+    Assert-Same 'stop docker, start docker, download https://raw.githubusercontent.com/matthewariel/WARHOST/main/docker-compose.windows.yml, docker config, docker pull, docker up, open the page' ($World.Did -join ', ')
     Assert-Said 'http://192.168.1.20:11400/'; Assert-Said '10400 to 10404 to 192.168.1.20'; Assert-Said 'signed in'
     Assert-NotSaid 'https://docs.docker.com/subscription-billing'
 }
@@ -281,7 +286,7 @@ Check 'Without a need for a restart it goes on in the same run' {
 Check 'The second run asks for nothing twice and only brings the newest version' {
     New-FinishedPc; $before = Get-Env; $settings = [IO.File]::ReadAllText((Get-SettingsPath)); Install-Warhost
     Assert-Same 0 $World.Admin.Count; Assert-Same 1 $World.Asked.Count
-    Assert-Same 'docker pull, docker up, open the page' (($World.Did | Where-Object { $_ -notlike 'download*' }) -join ', ')
+    Assert-Same 'docker config, docker pull, docker up, open the page' (($World.Did | Where-Object { $_ -notlike 'download*' }) -join ', ')
     Assert-Same $before (Get-Env); Assert-Same $settings ([IO.File]::ReadAllText((Get-SettingsPath))); Assert-Same 3 $World.Rules.Count
     Assert-Said 'every match on them ends'
     Assert-Said 'Its page:'; Assert-NotSaid 'Set up your first server'
@@ -306,6 +311,31 @@ Check 'A winget that fails gets a sentence, also when it only fails as administr
     Assert-Said 'Docker Desktop could not be installed'; Assert ($World.Did -notcontains 'start docker') 'it went on'
     New-Pc
     Assert-Same 80 (& { function Test-Winget { $false }; Invoke-AdminPart $false $true $false (Get-DockerPlaces) })
+}
+Check 'An administrator account without winget is told to sign in once, and not to get what this account has' {
+    New-Pc
+    & { function Start-AdminPart { 80 }; Install-Warhost }
+    Assert-Said 'Sign in to Windows with that account once'; Assert-NotSaid 'App Installer'
+}
+Check 'A compose file in our folder that is not ours stays as it is, and nothing is changed' {
+    New-Pc; $file = Join-Path $env:USERPROFILE 'WARHOST/docker-compose.yml'
+    New-Item -ItemType Directory (Split-Path $file) | Out-Null
+    $theirs = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../docker-compose.yml')).Replace('YOUR_EUGEN_LOGIN_HERE', 'typed-login'); [IO.File]::WriteAllText($file, $theirs)
+    Install-Warhost
+    Assert-Said 'did not write'; Assert-Same $theirs ([IO.File]::ReadAllText($file)); Assert-Same '' ($World.Did -join ', '); Assert-Same 0 $World.Asked.Count
+    # And the one the script really saves has to be known again, or nobody could ever update.
+    New-FinishedPc; Copy-Item (Join-Path $PSScriptRoot '../../docker-compose.windows.yml') (Join-Path $env:USERPROFILE 'WARHOST/docker-compose.yml')
+    Install-Warhost; Assert-Same 1 $World.Asked.Count; Assert ($World.Did -contains 'docker up') 'our own file was taken for a stranger'
+}
+Check 'A container named warhost with other settings is left alone' {
+    foreach ($theirs in '', 'somebody_settings ', 'my_warhost_settings_2 ') {
+        New-Pc @{ InstallNeedsRestart = $false; Foreign = $theirs }; Install-Warhost
+        Assert-Said 'did not make'; Assert ($World.Did -notcontains 'docker up') 'it was replaced'
+    }
+}
+Check 'A file .env that Docker cannot read gets its own sentence, and Docker''s words with the key stay hidden' {
+    New-FinishedPc @{ ConfigCode = 1 }; Install-Warhost
+    Assert-Said 'cannot read the file .env'; Assert ($World.Did -notcontains 'docker pull') 'it went on'
 }
 Check 'WSL that fails gets a sentence, and Docker is not installed on top' {
     New-Pc @{ WslCode = 1 }; Install-Warhost
@@ -441,7 +471,11 @@ Check 'Docker with somebody''s own containers is only stopped after a yes' {
         Assert-Said 'jellyfin'; Assert $World.Warhost 'WARHOST was not started'
         Assert-Same ($answer -eq 'y') ($World.Did -contains 'stop docker')
         Assert-Same ($answer -eq 'y') ([IO.File]::ReadAllText((Get-SettingsPath)) -match '"AutoStart": true')
+        Assert-Same 'jellyfin' ($World.Containers -join ' '); Assert-NotSaid 'did not start again'
     }
+    New-Pc @{ Wsl = $true; Running = $true; StartedAt = [datetime]'2026-12-31'; Containers = @('jellyfin', 'made with --rm'); Answers = @('', 'me', 'y') }
+    Add-Docker; Set-Settings '{"AutoStart": false}'; Install-Warhost
+    Assert-Said 'did not start again: made with --rm.'; Assert-Same 'jellyfin' ($World.Containers -join ' ')
 }
 Check 'Docker that already starts at sign-in is not stopped' {
     New-Pc @{ Wsl = $true; Running = $true; StartedAt = [datetime]'2026-12-31' }
@@ -501,8 +535,8 @@ New-Pc
 
 Check 'What Docker writes to the error output is no error' {
     $folder = Join-Path $root 'bin'; New-Item -ItemType Directory $folder | Out-Null
-    if ($onWindows) { Set-Content (Join-Path $folder 'docker.cmd') "@echo off`r`necho progress 1>&2`r`necho answer`r`nexit /b %1" -Encoding Ascii }
-    else { [IO.File]::WriteAllText("$folder/docker", "#!/bin/sh`necho progress >&2`necho answer`nexit `$1`n"); chmod +x "$folder/docker" }
+    if ($onWindows) { Set-Content (Join-Path $folder 'docker.cmd') "@echo off`r`necho progress 1>&2`r`necho answer`r`nif not %2==desktop-linux exit /b 9`r`nexit /b %3" -Encoding Ascii }
+    else { [IO.File]::WriteAllText("$folder/docker", "#!/bin/sh`necho progress >&2`necho answer`n[ `$2 = desktop-linux ] || exit 9`nexit `$3`n"); chmod +x "$folder/docker" }
     $path = $env:PATH; $env:PATH = $folder + [IO.Path]::PathSeparator + $env:PATH
     try {
         $got = & $realInvokeDocker @('0'); Assert-Same '0 answer' "$($got.Code) $($got.Lines)"
@@ -518,7 +552,8 @@ function Invoke-Second([string]$File, [byte[]]$Bytes) {
     (Start-Process $shell -ArgumentList $words -Wait -PassThru -NoNewWindow).ExitCode
 }
 Check 'The second window runs the text it was given, and its code comes back' {
-    $file = Join-Path $root "it's a long name for a file so that the command gets long.tmp"
+    # With the plain apostrophe and the curly one, which PowerShell takes for the same.
+    $file = Join-Path $root "it's O$([char]0x2019)Neil's long name so that the command gets long.tmp"
     $bytes = $utf8.GetBytes("'some output'`n76"); [IO.File]::WriteAllBytes($file, $bytes)
     Assert-Same 76 (Invoke-Second $file $bytes)
 }
@@ -529,7 +564,7 @@ Check 'A file that somebody swapped is not run' {
 }
 Check 'The text for the second window has all functions it needs' {
     # Loads the real functions again, in here only, and asks the finished text for a part that changes nothing.
-    $code = & { . $script; Get-AdminCode ([pscustomobject]@{ Wsl = $false; Docker = $false; Firewall = $false }) @("C:\it's", 'D:\x') }
+    $code = & { . $script; Get-AdminCode ([pscustomobject]@{ Wsl = $false; Docker = $false; Firewall = $false }) @("C:\it's", "D:\O$([char]0x2019)Neil") }
     $problems = $null; $tree = [Management.Automation.Language.Parser]::ParseInput($code, [ref]$null, [ref]$problems)
     Assert-Same 0 $problems.Count
     $has = $tree.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $true).Name

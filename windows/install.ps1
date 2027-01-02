@@ -54,8 +54,12 @@ function Test-Wsl { Test-Path "$env:ProgramFiles\WSL\wsl.exe" }
 
 function Test-Winget { [bool](Get-Command winget.exe -ErrorAction SilentlyContinue) }
 
-# The two folders Docker Desktop can be in: for everybody on the PC, which is what winget installs, or for one user.
-function Get-DockerPlaces { @("$env:ProgramFiles\Docker\Docker", "$env:LOCALAPPDATA\Programs\DockerDesktop") }
+# The folders Docker Desktop can be in: the one it has told Windows, which somebody may have chosen, the usual one for everybody on the PC,
+# which is where winget puts it, and the one for a single user.
+function Get-DockerPlaces {
+    $entry = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Docker Desktop' -ErrorAction SilentlyContinue
+    @($entry.InstallLocation, "$env:ProgramFiles\Docker\Docker", "$env:LOCALAPPDATA\Programs\DockerDesktop") | Where-Object { $_ }
+}
 
 # The first of these folders that really has Docker Desktop, or nothing.
 function Find-Docker([string[]]$Places) {
@@ -80,17 +84,18 @@ function Add-DockerToPath([string]$Folder) {
 }
 
 # Asks Docker something without showing it. Code 0 means that it worked. Programs write progress and warnings to the error output, and
-# PowerShell 5.1 would stop at the first such line, so stopping is switched off in here.
+# PowerShell 5.1 would stop at the first such line, so stopping is switched off in here. The context names Docker Desktop on this PC.
+# Without it somebody who steers the Docker of another machine from here would get WARHOST on that one.
 function Invoke-Docker([string[]]$Words) {
     $ErrorActionPreference = 'Continue'
-    $lines = @(& docker $Words 2>$null)
+    $lines = @(& docker --context desktop-linux $Words 2>$null)
     [pscustomobject]@{ Code = $LASTEXITCODE; Lines = $lines }
 }
 
 # Runs Docker so that the user sees its progress, and gives back its code.
 function Show-Docker([string[]]$Words) {
     $ErrorActionPreference = 'Continue'
-    & docker $Words | Out-Host
+    & docker --context desktop-linux $Words | Out-Host
     $LASTEXITCODE
 }
 
@@ -175,7 +180,7 @@ function Start-AdminPart([string]$Code) {
 function Get-WantedRules {
     @{ Name = 'WARHOST-games-TCP'; Title = 'WARHOST game servers (TCP)'; Protocol = 'TCP'; Ports = '10400-10404'; From = 'Any' }
     @{ Name = 'WARHOST-games-UDP'; Title = 'WARHOST game servers (UDP)'; Protocol = 'UDP'; Ports = '10400-10404'; From = 'Any' }
-    @{ Name = 'WARHOST-page'; Title = 'WARHOST page, home network only'; Protocol = 'TCP'; Ports = '11400'; From = 'LocalSubnet' }
+    @{ Name = 'WARHOST-page'; Title = 'WARHOST page, same network only'; Protocol = 'TCP'; Ports = '11400'; From = 'LocalSubnet' }
 }
 
 # Removes our own rules, and the rules that block this one program for connections from outside. Nothing else.
@@ -190,7 +195,8 @@ function Add-FirewallRule($Rule, [string]$Program) {
         -Protocol $Rule.Protocol -LocalPort $Rule.Ports -RemoteAddress $Rule.From -ErrorAction Stop | Out-Null
 }
 
-# Lets players and the home network reach Docker. Windows makes block rules for Docker when its question about the firewall is closed
+# Lets players reach Docker, and the network this PC is in. The page is open in every network, because Windows calls many a home network
+# a public one, and then nobody at home could open it. Windows makes block rules for Docker when its question about the firewall is closed
 # without Allow, and a block rule wins over every other one. So those go, and only those: same program, inbound, and blocking.
 function Set-Firewall([string]$Program) {
     Remove-OldRules $Program
@@ -204,9 +210,10 @@ function Install-Wsl {
 }
 
 # winget checks the download against the checksum in Microsoft's list. Its entry for Docker accepts Docker's terms, so the user has to
-# have read them before, see Confirm-Plan.
+# have read them before, see Confirm-Plan. Without --no-upgrade it would update a Docker that this script has not found, and so stop
+# somebody's containers without asking.
 function Install-Docker {
-    & winget.exe install -e --id Docker.DockerDesktop --accept-package-agreements --accept-source-agreements | Out-Host
+    & winget.exe install -e --id Docker.DockerDesktop --no-upgrade --accept-package-agreements --accept-source-agreements | Out-Host
     $LASTEXITCODE
 }
 
@@ -270,12 +277,16 @@ function Invoke-AdminPart([bool]$Wsl, [bool]$Docker, [bool]$Firewall, [string[]]
 
 # ---- What to do, and when --------------------------------------------------------------------------------------------------------
 
+# A text in single quotes for PowerShell. For PowerShell the curly apostrophe of a word processor ends a text too, and it can be in the name
+# of a user's folder, so doubling the plain one would not be enough.
+function ConvertTo-Quoted([string]$Text) { "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Text) + "'" }
+
 # The administrator's part as one text: its functions as they stand above, and the call.
 function Get-AdminCode($Need, [string[]]$Places) {
     $names = 'Say', 'Ask', 'Test-Winget', 'Find-Docker', 'Get-WantedRules', 'Remove-OldRules', 'Add-FirewallRule',
         'Set-Firewall', 'Install-Wsl', 'Install-Docker', 'Get-Features', 'Test-RebootPending', 'Set-RestartMark', 'Invoke-AdminPart'
     $parts = foreach ($name in $names) { "function $name {`n$((Get-Item "function:$name").ScriptBlock)`n}" }
-    $list = ($Places | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ','
+    $list = ($Places | ForEach-Object { ConvertTo-Quoted $_ }) -join ','
     ($parts -join "`n") + "`nInvoke-AdminPart `$$($Need.Wsl) `$$($Need.Docker) `$$($Need.Firewall) @($list)"
 }
 
@@ -284,7 +295,7 @@ function Get-AdminCode($Need, [string[]]$Places) {
 # has its checksum, reads it once, and runs only what it has read. 32 says that the file was not ours any more.
 function Get-AdminArguments([string]$File, [byte[]]$Bytes) {
     $sum = [Convert]::ToBase64String([Security.Cryptography.SHA256]::Create().ComputeHash($Bytes))
-    $command = "`$b=[IO.File]::ReadAllBytes('$($File.Replace("'", "''"))');" +
+    $command = "`$b=[IO.File]::ReadAllBytes($(ConvertTo-Quoted $File));" +
         "if([Convert]::ToBase64String([Security.Cryptography.SHA256]::Create().ComputeHash(`$b)) -cne '$sum'){exit 32};" +
         "exit @(iex ([Text.Encoding]::UTF8.GetString(`$b)))[-1]"
     '-NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
@@ -378,7 +389,7 @@ function Confirm-Plan($Need, [bool]$First, [string]$Folder) {
     if ($Need.Docker) { Say '  - Install Docker Desktop, the program WARHOST runs in. Windows downloads it from Docker.' }
     if ($Need.Firewall) {
         Say '  - Open the Windows firewall for Docker Desktop: the game ports 10400 to 10404 for everybody,'
-        Say '    and 11400, the page, for your home network. Rules that block Docker Desktop are removed.'
+        Say '    and 11400, the page, for devices in the same network as this PC. Rules that block Docker Desktop are removed.'
     }
     if ($First) {
         Say '  - Let Docker Desktop start when you sign in to Windows.'
@@ -402,7 +413,9 @@ function Invoke-Need($Need, [string[]]$Places) {
     $code = Start-AdminPart (Get-AdminCode $Need $Places)
     if ($code -eq 1223) { Stop-With 'You answered No when Windows asked, so nothing was installed. Without that, WARHOST cannot be installed. Paste the line again and answer Yes.' }
     if ($code -lt 64 -or $code -gt 127) { Stop-With "The second window ended before it was done (code $code). Paste the line again and leave that window open until it closes by itself." }
-    if ($code -band 16) { Stop-With (Get-NoWingetText) }
+    # The first window has winget, or this would have stopped before. So another account's password was typed, and Windows gives winget to each
+    # account only when it signs in for the first time.
+    if ($code -band 16) { Stop-With 'The administrator account you used does not have winget yet, Windows'' own installer. Sign in to Windows with that account once and wait a few minutes, or install Docker Desktop by hand from https://docs.docker.com/desktop/setup/install/windows-install/. Then paste the line again in your own account.' }
     if ($code -band 1) { Stop-With 'WSL could not be installed. Look whether this PC is online, restart Windows, and paste the line again. If it fails again, follow https://learn.microsoft.com/windows/wsl/install and then paste the line.' }
     if ($code -band 2) { Stop-With 'Docker Desktop could not be installed. Look whether this PC is online and has 10 GB of free space, and paste the line again. If it fails again, install it by hand from https://docs.docker.com/desktop/setup/install/windows-install/ and then paste the line.' }
     if ($code -band 4) { Say 'The Windows firewall could not be set. WARHOST will run, but other devices and players may not reach it. Paste the line again later to try once more.' 'Yellow' }
@@ -497,6 +510,12 @@ function Restart-Docker([string]$Folder) {
     $done = $false
     if (Wait-Until { -not (Test-DockerRunning) } 90) { $done = Save-AutoStart }
     Wait-Docker $Folder
+    if ($running) {
+        # Docker itself only brings back those that were made with a restart policy, and most are not. It says the name of each one it started.
+        $back = (Invoke-Docker (@('start') + $running)).Lines
+        $gone = @($running | Where-Object { $back -notcontains $_ })
+        if ($gone) { Say "These containers did not start again: $($gone -join ', '). Start them yourself." 'Yellow' }
+    }
     $done
 }
 
@@ -589,6 +608,24 @@ function Save-Login([string]$Folder) {
 
 function Get-ComposeFile([string]$Folder) { Join-Path $Folder 'docker-compose.yml' }
 
+# Stops when the compose file in our folder is not the one this script saves. It may come from the README or from a copy of the whole
+# repository. People type their login into that one, and it would be gone without a word.
+function Assert-OwnFolder([string]$Folder) {
+    $file = Get-ComposeFile $Folder
+    if ((Test-Path $file) -and -not [IO.File]::ReadAllText($file).Contains('windows/install.ps1')) {
+        Stop-With "The folder $Folder is already there, with a docker-compose.yml that this script did not write, so nothing was changed. If WARHOST runs from that folder, update it the way you installed it. Otherwise give the folder another name, for example WARHOST-old, and paste the line again."
+    }
+}
+
+# Stops when Docker has a container named warhost that keeps its settings somewhere else than ours. Ours would take its place and start
+# without its servers and its password.
+function Assert-OwnContainer {
+    $there = Invoke-Docker 'container', 'inspect', '--format', '{{range .Mounts}}{{.Name}} {{end}}', 'warhost'
+    if ($there.Code -eq 0 -and "$($there.Lines)" -notmatch '(^|\s)warhost_settings(\s|$)') {
+        Stop-With 'Docker already has a container named warhost that this script did not make, so it was left alone. Update it the way you installed it. To change over, write down its settings, delete the container in Docker Desktop, and paste the line again.'
+    }
+}
+
 # Puts the newest compose file into the folder. It comes after Docker was set up, because a folder without it means a first install.
 function Save-ComposeFile([string]$Folder) {
     $address = "https://raw.githubusercontent.com/matthewariel/WARHOST/$(Get-Branch)/docker-compose.windows.yml"
@@ -599,6 +636,8 @@ function Save-ComposeFile([string]$Folder) {
 # Downloads the image, starts the container, and waits until its page answers.
 function Start-Warhost([string]$Folder) {
     $compose = 'compose', '--project-directory', $Folder, '--file', (Get-ComposeFile $Folder)
+    # Docker's own words stay hidden here, because they can have the key in them.
+    if ((Invoke-Docker ($compose + 'config' + '-q')).Code -ne 0) { Stop-With "Docker cannot read the file .env in $Folder. Mostly a value has a single quote in it, or a quote in front and none at the end. Correct the line you changed last, and paste the line again." }
     Say 'Downloading WARHOST. The first time this can take several minutes.'
     if ((Show-Docker ($compose + 'pull')) -ne 0) { Stop-With 'WARHOST could not be downloaded. Look whether this PC is online and has 10 GB of free space, and paste the line again. Docker''s own words are above.' }
     if ((Show-Docker ($compose + 'up' + '-d')) -ne 0) { Stop-With 'Docker could not start WARHOST. Its own words are above. If they say that a port is not available, another program uses one of the ports 10400 to 10404 or 11400. Close that program and paste the line again.' }
@@ -636,6 +675,7 @@ function Install-Warhost {
         Assert-Pc
         if (Test-RestartMark) { Request-Restart; return }
         $folder = Join-Path $env:USERPROFILE 'WARHOST'
+        Assert-OwnFolder $folder
         $first = -not (Test-Path (Get-ComposeFile $folder))
         $places = Get-DockerPlaces
         $need = Get-Need $places
@@ -646,6 +686,7 @@ function Install-Warhost {
         $docker = Find-Docker $places
         Add-DockerToPath $docker
         Start-Docker $docker $first
+        Assert-OwnContainer
         Save-ComposeFile $folder
         Start-Warhost $folder
         Open-Page

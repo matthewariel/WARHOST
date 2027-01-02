@@ -25,7 +25,7 @@ irm https://raw.githubusercontent.com/matthewariel/WARHOST/main/windows/install.
 It first looks at your PC and lists what it is going to do. Nothing has changed until you press Enter. You can [read the script](../windows/install.ps1) before.
 
 1. It asks for your Eugen login and key. The key stays hidden while you type or paste. Both are kept in the file `.env` in the folder `WARHOST` in your user folder.
-2. Windows asks once whether PowerShell may make changes. Answer **Yes**. This part installs WSL and Docker Desktop if they are missing, and opens the Windows firewall for the game ports and, in your home network only, for the page.
+2. Windows asks once whether PowerShell may make changes. Answer **Yes**. This part installs WSL and Docker Desktop if they are missing, and opens the Windows firewall for the game ports and, for devices in the same network, for the page.
 3. If Windows has to restart, the script says so and asks. Save your work, type `y`, and press Enter.
 4. It starts Docker Desktop, downloads WARHOST, and opens the page. Docker and WSL may each open a welcome window. Close both, you do not need an account.
 
@@ -54,10 +54,12 @@ What you can change is in the file `.env` in the folder `WARHOST`. Open it with 
 | Line | What it does |
 | --- | --- |
 | `EUGEN_LOGIN`, `EUGEN_DEDICATED_KEY` | From Eugen's reply. |
-| `WEB_PASSWORD='...'` | A password for the page. [What it does](../README.md#password). |
+| `WEB_PASSWORD='...'` | A password for the page, without a `'` in it. [What it does](../README.md#password). |
 | `EXPOSEDIP=...` | Your public address, only if WARHOST finds the wrong one. |
 
 Leave `docker-compose.yml` beside it as it is. Every update replaces it.
+
+Without a password, every device in the same network can open the page and change your servers. Set one on a laptop that you take along, because that also counts for the network of a hotel or a dorm.
 
 Docker Desktop hides the addresses of visitors, so to WARHOST everybody on the page looks the same. If somebody types a wrong password several times, the next sign-in is slower for everybody, by up to 5 seconds.
 
@@ -78,10 +80,21 @@ docker logs -f warhost
 Your servers, names, and mods are kept inside Docker, in a volume named `warhost_settings`. This puts a copy on your desktop:
 
 ```powershell
-docker cp warhost:/server/settings "$([Environment]::GetFolderPath('Desktop'))\warhost-settings"
+docker cp warhost:/server/settings "$([Environment]::GetFolderPath('Desktop'))\warhost-settings-$(Get-Date -Format yyyy-MM-dd-HHmm)"
 ```
 
 Your Eugen login and key are in the copy, so do not share it.
+
+### Put a copy back
+
+WARHOST has to be installed for this. If it is not, paste the install line first. These lines take the newest copy on your desktop. They stop all servers, and replace the settings of every server that is in the copy:
+
+```powershell
+$copy = (Get-ChildItem "$([Environment]::GetFolderPath('Desktop'))\warhost-settings-*" | Sort-Object Name | Select-Object -Last 1).FullName
+docker stop warhost
+docker cp "$copy\." warhost:/server/settings
+docker start warhost
+```
 
 ## Remove it
 
@@ -114,6 +127,7 @@ Pasting the install line again is safe at any time. It repairs what is missing a
 | --- | --- |
 | The script says that virtualization is turned off | Turn it on in the BIOS of your PC. It is called Intel VT-x, AMD-V, or SVM there. [Microsoft's guide](https://support.microsoft.com/windows/enable-virtualization-on-windows-c5578302-6e43-4b4b-a449-8ced115f58e1) shows the way. |
 | The script does not take your login or key | There cannot be spaces, double quotes, or backslashes in it. Copy only the login or the key from Eugen's reply. |
+| The script says that the folder `WARHOST` or a container named `warhost` is already there | You have installed WARHOST in another way before, or downloaded its files. Nothing was changed. Update it the way you installed it. |
 | You answered **No** when Windows asked about changes | Nothing was installed. Paste the line again and answer **Yes**. |
 | You chose **Cancel** when the Windows firewall asked about Docker Desktop | Windows then blocks it, and nobody can reach your servers. Paste the line again, which removes the block. |
 | Docker Desktop does not get ready | Open it from the Start menu and read what it says. If it is about WSL, type `wsl --update` in Terminal, restart the PC, and paste the line again. |

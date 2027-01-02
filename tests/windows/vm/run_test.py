@@ -10,6 +10,7 @@ it. PowerShell is not run here at all.
 """
 import base64
 import contextlib
+import copy
 import fcntl
 import http.server
 import io
@@ -359,15 +360,21 @@ class PC:
                 return self.say(run.ASK_RESTART, asking="restart")
             return self.say(run.PLAN, run.GO_ON, asking="go")
         self.did.append(f"typed {text}")
-        if text.startswith("docker cp"):
-            self.desktop = True
-        if text == "docker compose down":
+        if text.startswith("docker cp warhost:"):
+            self.desktop = copy.deepcopy(self.servers)
+        if text.startswith("docker cp") and text.endswith(" warhost:/server/settings") and "copy loses" not in self.faults:
+            self.servers = copy.deepcopy(self.desktop)
+        if text in ("docker compose down", "docker compose down --volumes", "docker stop warhost"):
             self.boxes.pop("warhost")
+        if text.endswith("--volumes"):
+            self.volume, self.servers = "volume stays" in self.faults, {port: {**one, "nickname": "new"} for port, one in self.servers.items()}
+        if text == "docker start warhost":
+            self.boxes["warhost"] = self.stamp()
         self.say("done")
 
     def bring_up(self):
         """Docker starts the container, and the servers with Auto start."""
-        first = not self.env.get("EXPOSEDIP")
+        first, self.volume = not self.env.get("EXPOSEDIP"), True
         self.boxes["warhost"] = self.stamp()
         if "down loses" in self.faults:
             self.servers[ports.GAMES[3]]["nickname"] = "gone"
@@ -442,7 +449,10 @@ class WindowsTest(unittest.TestCase):
         self.assertEqual([line["kind"] for line in self.report["restarts"]], ["container", "docker", "windows", "power"])
         self.assertEqual(pc.env, {"EUGEN_LOGIN": run.LOGIN, "EUGEN_DEDICATED_KEY": run.KEY, "EXPOSEDIP": run.NOBODY, "WARHOST_IMAGE": IMAGE})
         self.assertIn("typed docker compose down", did)
-        self.assertFalse([what for what in did if "--volumes" in what])
+        # Deleting the settings comes once, and only when the copy and the gentle way are through.
+        typed = [what for what in did if what.startswith("typed docker")]
+        self.assertEqual([what.split()[2] for what in typed], ["cp", "compose", "compose", "stop", "cp", "start"])
+        self.assertEqual([what for what in typed if "--volumes" in what], [typed[2]])
         self.assertIn("/try-me/windows/install.ps1", pc.line)
         self.assertIn("neither Yes nor No was clicked", self.text)
         self.assertGreater(len(list(self.where.glob("*.png"))), 15)
@@ -500,7 +510,12 @@ class WindowsTest(unittest.TestCase):
         self.fails(self.pc("windows stays", ready=True), "restarts", "3. windows: Windows with a signed-in user: not within", "--only", "restarts")
 
     def test_the_guide_loses_settings(self):
-        self.fails(self.pc("down loses", ready=True), "guide", r"other settings: \[10403\]", "--only", "guide")
+        for fault, words in (("down loses", r"other settings: \[10403\]"), ("copy loses", r"other settings: \[10400, 10401"), ("volume stays", "has left them there")):
+            with self.subTest(fault):
+                pc = self.pc(fault, ready=True)
+                self.fails(pc, "guide", words, "--only", "guide")
+                pc.close()
+                (self.folder / "pc").unlink()
 
     def test_the_vm_goes_off(self):
         """A Windows that does not shut down loses its power, a Ctrl+C changes nothing about that, and --keep-on does."""
@@ -540,6 +555,8 @@ class WindowsTest(unittest.TestCase):
         text = (HERE.parents[2] / "docs/INSTALL-WINDOWS.md").read_text()
         found = run.guide_commands(text)
         self.assertEqual(found["remove"][-1], "docker compose down")
+        self.assertEqual(found["delete"], ["docker compose down --volumes"])
+        self.assertEqual(found["put back"][-1], "docker start warhost")
         self.assertTrue(found["line"].endswith("/main/windows/install.ps1 | iex"))
         for other in (text.replace("docker compose down\n", "docker compose down --volumes\n"), text.replace("## Remove it", "## Uninstall")):
             self.assertRaises(run.Failed, run.guide_commands, other)
