@@ -345,6 +345,7 @@ select.text { padding-right: 8px; text-overflow: ellipsis; }
 .wall li { display: grid; min-width: 0; }
 .sheet { position: relative; display: grid; grid-template-rows: auto auto 1fr; gap: 5px; width: 100%; padding: 6px 9px 8px; box-shadow: var(--lift); transition: transform .12s ease-out; }
 .sheet:hover { transform: translateY(-3px); }
+.sheet .m-map { pointer-events: none; } /* the map may be drawn while somebody presses it. The browser would drop that press if it had hit the drawing and not the button */
 /* one sketch for both rules: the drawing is the same, so there is one sheet with two choices. A sketch with one rule shows that one in the same place, so the rows stay even */
 .sheet:has(.two) { grid-template-rows: auto auto 1fr auto; } .sheet.pair:hover { transform: none; }
 .two { display: grid; grid-template-columns: .84fr 1fr; gap: 4px; margin-top: 2px; }

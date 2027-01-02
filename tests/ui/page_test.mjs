@@ -715,12 +715,14 @@ groups.about = async ({ id, machine, ok, part: screen }) => {
   await page.unroute("**/about");
   await calm(page);
   await click(page, "#slip-close");
-  await page.route("**/api/s/**", (route) => route.abort());
+  // All of it, also the page's look at all servers. When that gets through before Start is pressed, the page tells about the nickname at
+  // once, and Start clears that as it clears every older notice.
+  await page.route("**/api/**", (route) => route.abort());
   await typed("Lost with a start");
   await page.keyboard.press("Enter");
   await click(page, `#go-${id(0)}`);
   await until(page, "#slips", /did not answer in time/);
-  await page.unroute("**/api/s/**");
+  await page.unroute("**/api/**");
   await until(page, `#ts-${id(0)}`, /Stopped/);
   ok(named("the connection is gone for a nickname and a Start: afterwards the page still says that the nickname was not saved"), await until(page, "#slips", /nickname was not saved/i) && (await wait(1500), /nickname was not saved/i.test(await text(page, "#slips"))), await text(page, "#slips"));
   await calm(page);
@@ -1718,6 +1720,31 @@ groups.keyboard = async ({ id, machine, ok }) => {
 
 // ---------- the wall and the sheets ----------
 
+// A press takes about a tenth of a second, and a map that has just been scrolled to can be drawn in that time. A browser only makes a click
+// of it when what was pressed is still there as the button is let go.
+groups.press = async ({ machine, ok }) => {
+  const host = await machine({ states: ["lobby"] }), page = await open(host);
+  // The page draws in the next frame. Without frames it waits until the button is down.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame, held = [], far = [...document.querySelectorAll("#wall button.sheet")].at(-60);
+    window.requestAnimationFrame = (draw) => held.push(draw);
+    window.drawNow = () => { window.requestAnimationFrame = frame; held.forEach((draw) => frame(draw)); };
+    far.id = "far";
+    far.scrollIntoView({ block: "center", behavior: "instant" });
+    window.isHeld = () => held.length > 0 && !far.querySelector(".map path");
+  });
+  await page.waitForFunction(() => window.isHeld());
+  const map = await page.locator("#far .m-map").boundingBox();
+  await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => window.drawNow());
+  await page.waitForSelector("#far .map path", { state: "attached" });
+  await page.mouse.up();
+  ok("a map that is drawn while somebody presses it is picked all the same", await page.waitForSelector("#far.picked", { timeout: 3000 }).then(() => true, () => false));
+  await close(page);
+  await host.end();
+};
+
 groups.wall = async ({ machine, ok, note }) => {
   const host = await machine({ states: ["lobby"] }), index = JSON.parse(fs.readFileSync(new URL("../../webui/maps/index.json", import.meta.url), "utf8"));
   const total = JSON.parse(fs.readFileSync(new URL("../../webui/scenarios.json", import.meta.url), "utf8")).groups.flatMap((group) => group.scenarios).length;
@@ -2485,7 +2512,7 @@ const PARTS = { looks: ["signal", "chart", "olive", "field", "graphite"], sizes:
 const GROUPS = { all: Object.keys(groups), flows: Object.keys(groups).filter((name) => name !== "looks" && (isChromium || !["controls", "walker"].includes(name))) };
 // A push to dev has to pass these, and so does scripts/check_quick.sh: what most changes to the page would break. In two parts, for two machines.
 GROUPS["quick-look"] = ["sizes", "states", "layout", "wall", "mods", "rules"];
-GROUPS["quick-use"] = ["start", "slots", "about", "name", "save"];
+GROUPS["quick-use"] = ["press", "start", "slots", "about", "name", "save"];
 GROUPS.quick = [...GROUPS["quick-look"], ...GROUPS["quick-use"]];
 const names = [...new Set(asked.split(",").flatMap((name) => GROUPS[name] || [name]))];
 for (const name of names) if (!groups[name]) throw new Error(`there is no group ${name}, only ${Object.keys(groups).join(", ")}`);
