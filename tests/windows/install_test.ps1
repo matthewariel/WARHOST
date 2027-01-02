@@ -463,6 +463,9 @@ if ($real) {
         . $script
         $docker = "$env:ProgramFiles\Docker\Docker\resources\com.docker.backend.exe"
         $other = "$env:SystemRoot\System32\notepad.exe"
+        # This runs twice on the same machine, once in each PowerShell, so what the first run has left goes away here.
+        Remove-NetFirewallRule -Name 'test-docker', 'test-other', 'WARHOST-*' -ErrorAction SilentlyContinue
+        Remove-Item 'HKLM:\SOFTWARE\WARHOST-restart' -ErrorAction SilentlyContinue
         Check 'REAL: the firewall loses the block rule of Docker, keeps the one of another program, and gets ours' {
             New-NetFirewallRule -Name 'test-docker' -DisplayName 'Docker Desktop Backend' -Direction Inbound -Action Block -Program $docker.ToLower() | Out-Null
             New-NetFirewallRule -Name 'test-other' -DisplayName 'other' -Direction Inbound -Action Block -Program $other | Out-Null
