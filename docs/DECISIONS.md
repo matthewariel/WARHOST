@@ -72,6 +72,7 @@ A new decision gets an entry at the end and a line in the index. When it replace
 - 2026-12-27 Each server runs in a folder of links: `/run/warhost/<port>/` leads to the program and to the owner's files; nothing is copied.
 - 2026-12-27 The clean-up counts every folder in use: a container with the folder above uses all servers in it.
 - 2026-12-30 Installs are tested with Unraid's own code: fetched at a fixed version, never in this repository; the general part has no repository of its own.
+- 2027-01-02 Saved means on the disk: the page answers when a power cut can no longer take the change back.
 
 ## 2026-10-09 — Wrap Eugen's image
 
@@ -475,3 +476,9 @@ A new decision gets an entry at the end and a line in the index. When it replace
 **Decision:** `tests/install/` puts the code of Unraid's Docker page into a container with a Docker of its own, and presses Apply, Edit, Update, Stop, and Start there. The code is fetched at a fixed version with a checksum and is never in this repository. It runs with the full suite. The folder `unraid/` has nothing about WARHOST in it and gets no repository or name of its own: another project takes a copy.
 
 **Reason:** The lab writes its Docker commands itself, so nobody noticed what Unraid makes of the form. [Unraid's web page](https://github.com/unraid/webgui) is public under the GPL-2.0, which is not the license of this repository. A real Unraid in a virtual machine needs a license and a USB stick for each. The shared part is small, and what has to work after an install is different for each game.
+
+## 2027-01-02 — Saved means on the disk
+
+**Decision:** A file of the Settings Folder is flushed to the disk before it gets its name, and the folder after it, so the new name is on the disk too. Only then does the page say that it is saved. A share that cannot flush a folder is left alone.
+
+**Reason:** In the trial on Windows a server name saved three seconds before a power cut was gone. The old file was whole, but Linux writes a rename to the disk only some seconds later. That is the same on Unraid. On some file systems the new file could even have been empty, because its text was not flushed when the page saved several files together. `test_what_the_page_calls_saved_outlives_a_power_cut` checks the order.

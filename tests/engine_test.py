@@ -4,6 +4,7 @@
 No game server, no Steam, no network, no waiting. The files are real, in a temporary folder.
 """
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -1485,6 +1486,32 @@ class Files(Test):
         self.work()
         self.assertEqual(seen[0], ("0o700", "0o600", ["login.ini", "params_for_ai.json"]))
         self.nothing_staged()
+
+    def test_what_the_page_calls_saved_outlives_a_power_cut(self):
+        """Seen on 2027-01-02: a name saved three seconds before the plug was pulled was gone. The order makes it safe: first the text of each file
+        is on the disk, then it gets its name, and then the folder's names are on the disk too, all before the page gets its answer."""
+        self.boot()
+        folder, steps, state = self.folder / "settings", [], self.answer("state")
+        fsync, replace = os.fsync, os.replace
+
+        def flushed(handle):
+            steps.append(("on the disk", os.fstat(handle).st_ino))
+            fsync(handle)
+
+        def renamed(staged, final):
+            steps.append(("named", os.stat(staged).st_ino, pathlib.Path(final).name))
+            replace(staged, final)
+        self.patch(os, "fsync", flushed)
+        self.patch(os, "replace", renamed)
+        for what, work, files in (("a save", lambda: self.answer("save", lobby={**state["saved"], "serverName": "Kept"}, revision=state["revision"]), {"variables.ini", "variables.ini.bak"}),
+                                  ("a nickname", lambda: self.answer("about", nickname="Kept"), {"warhost.json"})):
+            steps.clear()
+            self.assertTrue(work()["ok"], what)
+            named = [step for step in steps if step[0] == "named"]
+            self.assertLessEqual(files, {step[2] for step in named}, what)
+            for step in named:
+                self.assertIn(("on the disk", step[1]), steps[:steps.index(step)], f"{what}: {step[2]} got its name before its text was on the disk")
+            self.assertIn(("on the disk", folder.stat().st_ino), steps[steps.index(named[-1]):], f"{what}: a power cut brings the old names back")
 
     def test_a_disk_that_fills_up_half_way_leaves_the_old_files_whole(self):
         self.boot()

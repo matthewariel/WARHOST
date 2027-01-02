@@ -71,9 +71,12 @@ def remove_stage(path):
 
 
 def write_new(path, text, mode=0o600):
+    """A file that was not there before. Its text is on the disk when this returns, or a power cut could leave an empty file."""
     handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
     with os.fdopen(handle, "wb") as file:
         file.write(os.fsencode(text))
+        file.flush()
+        os.fsync(file.fileno())
 
 
 def publish(staged, final):
@@ -88,15 +91,24 @@ def publish(staged, final):
         raise Refused(f"Could not replace {final}. Check that the settings folder is writable, then start the container again.") from None
 
 
+def keep_names(settings):
+    """Waits until the renames in this folder are on the disk. Linux does that by itself only after some seconds, and a power cut in between
+    brings the old files back, although the page has said "saved". A share that cannot do it is left alone: the files are whole either way."""
+    with contextlib.suppress(OSError):
+        handle = os.open(settings, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(handle)
+        finally:
+            os.close(handle)
+
+
 def write_whole(settings, name, text, mode=0o600):
-    """One file, staged, flushed to the disk and renamed, so that a power cut leaves the old one or the new one."""
+    """One file, staged and renamed, so that a power cut leaves the old one or the new one, and the new one once this has returned."""
     stage = make_stage(settings)
     try:
-        staged = f"{stage}/{name}"
-        write_new(staged, text, mode)
-        with open(staged, "rb") as file:
-            os.fsync(file.fileno())
-        publish(staged, f"{settings}/{name}")
+        write_new(f"{stage}/{name}", text, mode)
+        publish(f"{stage}/{name}", f"{settings}/{name}")
+        keep_names(settings)
     finally:
         remove_stage(stage)
 

@@ -127,6 +127,7 @@ def replace(form, files):
             folder.write_new(f"{stage}/{name}", text, mode)
         for name, _, _ in files:
             folder.publish(f"{stage}/{name}", path_of(form, name))
+        folder.keep_names(form.settings)
     except OSError as problem:
         raise not_written(form, problem) from None
     finally:
