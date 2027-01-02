@@ -71,7 +71,19 @@ const pick = (page, id) => page.evaluate((map) => {
   button.click();
 }, id);
 const isRead = (page) => page.waitForSelector("body:not(.unread) #strip"); // the settings of the open server are there
-const middle = (page, selector) => page.evaluate((where) => { const box = document.querySelector(where).getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; }, selector);
+// Where to press. A moment after a scroll the bar makes room for the button for all five servers on a phone, or takes it away, and that moves
+// what is beside it. So the place counts only once the bar has noticed the scroll and nothing has moved for two frames.
+const middle = (page, selector) => page.evaluate(async (where) => {
+  const place = () => { const box = document.querySelector(where).getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+  const tiles = document.getElementById("tiles"), head = document.getElementById("head");
+  const hasNoticed = () => head.hidden || head.classList.contains("stuck") === (tiles.getBoundingClientRect().bottom < 0);
+  for (let now = place(), look = 0; ; look += 1) {
+    await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+    const before = now;
+    now = place();
+    if (look > 300 || (hasNoticed() && now.join() === before.join())) return now;
+  }
+}, selector);
 const tap = (page, screen, at) => isTouch(screen) ? page.touchscreen.tap(...at) : page.mouse.click(...at);
 // Two taps on one place, a tenth of a second apart. A busy machine can deliver the second one so late that it is a tap of its own. Then
 // there is another try. The page's own clock decides. `ready` prepares each try and returns the place.
@@ -854,10 +866,10 @@ groups.name = async ({ id, machine, ok, part: screen }) => {
   await page.evaluate(() => scrollTo(0, 0));
   await typed("Packed");
   await press("#name-keep");
-  await has(1, "Packed");
+  const isKept = await has(1, "Packed");
   await calm(page);
   await pick(page, HESSE);
-  ok(named("the name is saved in the middle of a choice: the pack for the other map still goes with that map"), await page.waitForSelector("#dock", { state: "hidden", timeout: 4000 }).then(() => true, () => false), await page.locator("#dock").isVisible() ? await text(page, "#dock") : "");
+  ok(named("the name is saved in the middle of a choice: the pack for the other map still goes with that map"), isKept && await page.waitForSelector("#dock", { state: "hidden", timeout: 4000 }).then(() => true, () => false), await page.locator("#dock").isVisible() ? await text(page, "#dock") : isKept ? "" : "the name was not saved");
 
   // The pencil right after a nickname, with the button held as a hand holds it.
   await page.evaluate(() => scrollTo(0, 0));
