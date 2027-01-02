@@ -284,6 +284,7 @@ Check 'The second run asks for nothing twice and only brings the newest version'
     Assert-Same 'docker pull, docker up, open the page' (($World.Did | Where-Object { $_ -notlike 'download*' }) -join ', ')
     Assert-Same $before (Get-Env); Assert-Same $settings ([IO.File]::ReadAllText((Get-SettingsPath))); Assert-Same 3 $World.Rules.Count
     Assert-Said 'every match on them ends'
+    Assert-Said 'Its page:'; Assert-NotSaid 'Set up your first server'
 }
 Check 'The answer No to Windows gets a sentence, and nothing goes on' {
     New-Pc @{ AnswerToWindows = 'no' }; Install-Warhost

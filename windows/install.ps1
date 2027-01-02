@@ -358,7 +358,7 @@ function Get-Need([string[]]$Places) {
     if ($folder) {
         Add-DockerToPath $folder
         # Docker can also run without WSL, and where it answers nothing is missing. It is only asked when WSL is not there, because while
-        # Docker starts, which it does by itself after the first restart, the answer takes minutes.
+        # Docker starts, which it does by itself after the first restart, the answer waits until it is ready.
         if (-not $wsl) { $wsl = Test-DockerAnswers }
     }
     [pscustomobject]@{
@@ -422,7 +422,7 @@ function Request-Restart {
 }
 
 # Starts Docker Desktop when it is not running, and waits until it answers. The words come before the first question to Docker, because
-# while Docker starts, one answer can take minutes, and the window would look stuck.
+# while Docker starts, one answer waits until it is ready, and the window would look stuck.
 function Wait-Docker([string]$Folder) {
     Say 'Waiting until Docker Desktop is ready. The first time this takes 2 to 3 minutes.'
     if (-not (Test-DockerRunning) -and -not (Test-DockerAnswers)) { Start-DockerDesktop $Folder }
@@ -611,11 +611,11 @@ function Start-Warhost([string]$Folder) {
 }
 
 # The last words: where the page is, which ports to forward, and when servers run.
-function Show-End {
+function Show-End([bool]$First) {
     $address = Get-HomeAddress
     $there = if ($address) { $address } else { 'the address of this PC' }
     Say ''
-    Say 'WARHOST runs. Set up your first server on its page:' 'Green'
+    Say $(if ($First) { 'WARHOST runs. Set up your first server on its page:' } else { 'WARHOST runs. Its page:' }) 'Green'
     Say '  On this PC:             http://127.0.0.1:11400/' 'Cyan'
     if ($address) { Say "  Other devices at home:  http://${address}:11400/" 'Cyan' }
     Say "On your router, forward the ports 10400 to 10404 to $there, as TCP and UDP. Do not forward 11400."
@@ -649,7 +649,7 @@ function Install-Warhost {
         Save-ComposeFile $folder
         Start-Warhost $folder
         Open-Page
-        Show-End
+        Show-End $first
     }
     catch {
         Say ''
