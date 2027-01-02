@@ -37,19 +37,23 @@ if ($c.UserName -and (Get-Process explorer -ErrorAction SilentlyContinue)) {
 
 # The wrapper writes the exit code last, so when it is there, everything else is written too. conhost --headless opens no window, which
 # would otherwise lie in front of Terminal. The task has one fixed name, and a new one replaces what an aborted run has left.
+# It is made through the old interface of the Task Scheduler. PowerShell's own commands for it take seven seconds longer each time.
 DESK = r"""$d = 'C:/test/warhost/vm'; $n = 'warhost-vm-desk'
-Stop-ScheduledTask $n -ErrorAction SilentlyContinue
+$s = New-Object -ComObject Schedule.Service; $s.Connect(); $f = $s.GetFolder('\')
+try { $f.GetTask($n).Stop(0) } catch { }
 Remove-Item $d/desk.log, $d/desk.code -ErrorAction SilentlyContinue
 Set-Content $d/desk.cmd "@powershell -NoProfile -ExecutionPolicy Bypass -File $d/desk.ps1 > $d/desk.log 2>&1", "@> $d/desk.code echo %errorlevel%"
-$a = New-ScheduledTaskAction -Execute conhost.exe -Argument '--headless cmd.exe /c C:\test\warhost\vm\desk.cmd'
-$p = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask $n -Action $a -Principal $p -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries) -Force | Out-Null
-Start-ScheduledTask $n
+$t = $s.NewTask(0); $t.Settings.DisallowStartIfOnBatteries = $false
+$t.Principal.RunLevel = 0                                                             # as a normal program, without administrator rights
+$a = $t.Actions.Create(0); $a.Path = 'conhost.exe'; $a.Arguments = '--headless cmd.exe /c C:\test\warhost\vm\desk.cmd'
+# 6 makes it or replaces it, and 3 runs it at the desktop where this user is signed in.
+$task = $f.RegisterTaskDefinition($n, $t, 6, [Security.Principal.WindowsIdentity]::GetCurrent().Name, $null, 3)
+[void]$task.Run($null)
 $end = (Get-Date).AddSeconds(LIMIT)
 do { Start-Sleep -Milliseconds 300; $code = Get-Content $d/desk.code -ErrorAction SilentlyContinue } while (-not $code -and (Get-Date) -lt $end)
 if (Test-Path $d/desk.log) { Get-Content $d/desk.log -Encoding UTF8 }
-if (-not $code) { Stop-ScheduledTask $n; 'It did not end in time.'; exit 124 }
-Unregister-ScheduledTask $n -Confirm:$false
+if (-not $code) { $task.Stop(0); 'It did not end in time.'; exit 124 }
+$f.DeleteTask($n, 0)
 exit [int]"$code".Trim()
 """
 

@@ -9,7 +9,7 @@
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
 | `python3 tests/install/run.py --image REF` | the form on a pretend Unraid, and the README's steps for plain Docker | 2 minutes, the first time about 2 more |
 | `tests/windows/install_test.ps1` | the script for Windows against a made-up PC, see [below](#the-script-for-windows) | half a minute |
-| `python3 tests/windows/vm/run.py` | the same script, Docker Desktop, and five servers in a real Windows 11 in a VM, see [below](#a-real-windows-in-a-vm) | about an hour |
+| `python3 tests/windows/vm/run.py` | the same script, Docker Desktop, and five servers in a real Windows 11 in a VM, see [below](#a-real-windows-in-a-vm) | about 35 minutes |
 
 
 While working on the start code, run `python3 tests/engine_test.py`, `python3 tests/lobby_test.py`, `python3 tests/places_test.py` and `python3 tests/supervisor_test.py`. Each takes a second or two. `python3 tests/side_by_side.py 6 tests/start_code_test.py` runs PID 1 as a real process and takes about half a minute.
@@ -196,7 +196,7 @@ It needs a VM with Windows 11 in which WSL works, and two ssh names:
 
 - `--ssh` opens PowerShell in the VM as administrator. It has to sign in as the user whose desktop Windows opens by itself after a start.
 - `--switch` takes one word and ends with code 0 when it is done: `status` says `shut off` when the VM is off and lists the saved states, each at the start of a line. `start`, `stop` (shut down), and `off` (pull the plug) do what they say, and `back NAME` goes back to a saved state.
-- The saved state `clean`, or the one named with `--clean`, is a Windows that never had WSL, Docker, or WARHOST. **`install` goes back to it and throws away everything newer in the VM.** It refuses while the VM is on.
+- The saved state `clean`, or the one named with `--clean`, is a Windows that never had WSL, Docker, or WARHOST. **`install` goes back to it and throws away everything newer in the VM.** It refuses while the VM is on. Before you save that state, let Windows precompile its .NET files (`ngen.exe executeQueuedItems` in both `C:\Windows\Microsoft.NET\Framework*\v4.0.30319` folders). A fresh Windows does this only when it has been idle for long, and until then each start of PowerShell takes 3 seconds instead of 1.
 
 No game server reaches Eugen or Steam: a firewall rule keeps the containers off the internet, and the run stops before the first server when that rule does not hold. Only the home network and GitHub's image stay open.
 

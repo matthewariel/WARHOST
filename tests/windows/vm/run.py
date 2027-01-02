@@ -4,7 +4,7 @@
     python3 tests/windows/vm/run.py --pc HOST --ssh NAME --switch NAME --branch BRANCH --image IMAGE [--lock FILE]
         [--only install,closed,servers,restarts,guide] [--restarts 4] [--hours 8] [--clean clean] [--keep-on]
 
-It runs before each release that changes the files for Windows, and takes about an hour. --pc is the address of the VM. --ssh is an ssh name
+It runs before each release that changes the files for Windows, and takes about 35 minutes. --pc is the address of the VM. --ssh is an ssh name
 that opens PowerShell in it as administrator. --switch is one that understands status, start, stop, off and back NAME (docs/TESTING.md).
 
 What may surprise: `install` throws away everything in the VM and goes back to the saved state --clean. It refuses while the VM is on, because
@@ -61,6 +61,7 @@ MINUTE = 60
 LOGIN, KEY = "trial-login", "Tri'al$1#!%x-1234"
 FIRST_PORT, THIRD_PORT = ports.GAMES[0], ports.GAMES[2]
 MAPS = ("_2x3_Ripple_2vs2_CONQ", "_3x3_Airport_3vs3_CONQ")
+SCORES = (1000, 2000, 4000)  # the page takes no others
 NOBODY = "203.0.113.10"  # an address that belongs to no one (RFC 5737), so WARHOST does not look for the real one
 
 # What windows/install.ps1 says. run_test.py looks whether it still says so, which is quicker than finding out in the VM.
@@ -297,7 +298,7 @@ def servers(run):
     run.pc.docker("start warhost-echo")
     for number, port in enumerate(ports.GAMES):
         for what, do in (("create", lambda: run.page.do("create", port)),
-                         ("save", lambda: run.page.save(port, name=f"Server {number + 1}", map=MAPS[number % 2], score=1000 * (number % 3 + 1))),
+                         ("save", lambda: run.page.save(port, name=f"Server {number + 1}", map=MAPS[number % 2], score=SCORES[number % 3])),
                          ("about", lambda: run.page.do("about", port, auto_start=True, nickname=f"Nick {number + 1}")),
                          ("start", lambda: run.page.do("start", port))):
             reply = do()
@@ -501,8 +502,9 @@ def write_report(run, checks, code, end):
         lines += ["", f"{title}:"] + [f"- {check['name']}: {check['message'] or check['what']}" + "".join(f"\n    {note}" for note in check["notes"]) for check in chosen]
         lines += [] if chosen else ["- nothing"]
     lines += ["", "Not tested:"] + [f"- {what}" for what in data["not_tested"]]
-    lines += ["", end, "The disk of the VM is as this test has left it: containers cannot reach the internet, and Windows does not ask administrators. "
-              "Go back to a saved state before somebody uses it for something else."]
+    shut = any(check["name"] == "closed" and check["status"] == "pass" for check in checks)
+    lines += ["", end, f"The disk of the VM is as this test has left it: containers {'cannot' if shut else 'can still'} reach the internet, and Windows does not ask "
+              "administrators. Go back to a saved state before somebody uses it for something else."]
     text = "\n".join(lines) + "\n"
     (run.report / "report.txt").write_text(text, encoding="utf-8")
     print(f"\n{text}\n{run.report}", flush=True)

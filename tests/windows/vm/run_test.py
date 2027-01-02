@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests the Windows test itself, without a VM: python3 -B tests/windows/vm/run_test.py. scripts/check_repo.sh starts it.
 
-run.py takes an hour in a real Windows, so its own mistakes have to show here. It runs unchanged against a made-up PC: a small ssh and scp on
+run.py takes half an hour in a real Windows, so its own mistakes have to show here. It runs unchanged against a made-up PC: a small ssh and scp on
 PATH hand everything to the class PC below, which answers from a made-up state, and the ports are real ones on an address of this machine
 that nobody else uses. Each test breaks one thing in that PC and wants to see the run fail for that reason, and the VM switched off.
 
@@ -31,10 +31,11 @@ import unittest
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parents[1] / "lab")]
+sys.path[:0] = [str(HERE), str(HERE.parents[1] / "lab"), str(HERE.parents[2])]
 import ports  # noqa: E402
 import run  # noqa: E402
 import windows  # noqa: E402
+from warhost.lobby import RULES  # noqa: E402
 
 # Hands its own name and words to the test, and prints what comes back. It is ssh and scp.
 SSH = """#!/usr/bin/python3 -SE
@@ -69,7 +70,7 @@ class PC:
             self.installed = self.rule = True
             self.env = {"EUGEN_LOGIN": run.LOGIN, "EUGEN_DEDICATED_KEY": run.KEY}
             self.boxes = {"warhost": self.stamp(), "warhost-echo": self.stamp()}
-            self.servers = {port: {"saved": {"serverName": f"Server {port}", "map": "", "scoreLimit": 1}, "nickname": "", "auto_start": True, "on": True} for port in ports.GAMES}
+            self.servers = {port: {"saved": {"serverName": f"Server {port}", "map": "", "scoreLimit": 2000}, "nickname": "", "auto_start": True, "on": True} for port in ports.GAMES}
         self.host = f"127.{random.randint(1, 250)}.{random.randint(0, 250)}.{random.randint(2, 250)}"
         self.open_doors()
 
@@ -171,9 +172,12 @@ class PC:
         _, _, _, port, command = path.split("/")
         port = int(port)
         if command == "create":
-            self.servers.setdefault(port, {"saved": {"serverName": "", "map": "", "scoreLimit": 0}, "nickname": "", "auto_start": False, "on": False})
+            self.servers.setdefault(port, {"saved": {"serverName": "", "map": "", "scoreLimit": 2000}, "nickname": "", "auto_start": False, "on": False})
         one = self.servers[port]
         if command == "save":
+            wrong = [name for name, (_, _, offered) in RULES.items() if body["lobby"].get(name, offered[0]) not in offered]
+            if wrong:
+                return 422, {"ok": False, "error": f"{wrong[0]} cannot be {body['lobby'][wrong[0]]}."}
             one["saved"] = body["lobby"]
         if command == "about":
             one.update(body)
@@ -246,7 +250,7 @@ class PC:
         self.hook(script)
         if "LastBootUpTime" in script:
             return 0, json.dumps({"boot": self.boot, "desktop": "PC\\me", "me": "pc\\me"})
-        if "Register-ScheduledTask" in script:
+        if "RegisterTaskDefinition" in script:
             return self.desk(self.copied["desk.ps1"])
         if "ConsentPrompt" in script:
             return 0, ""
@@ -455,6 +459,7 @@ class WindowsTest(unittest.TestCase):
         self.assertEqual([what for what in typed if "--volumes" in what], [typed[2]])
         self.assertIn("/try-me/windows/install.ps1", pc.line)
         self.assertIn("neither Yes nor No was clicked", self.text)
+        self.assertIn("containers cannot reach the internet", self.text)
         self.assertGreater(len(list(self.where.glob("*.png"))), 15)
         self.assertTrue((self.where / "long.jsonl").read_text())
 
@@ -531,6 +536,10 @@ class WindowsTest(unittest.TestCase):
         pc.hook = lambda what: None
         self.assertEqual(self.go(pc, "--only", "closed", "--keep-on"), 0, self.text)
         self.assertTrue(pc.on)
+
+    def test_the_report_says_that_the_way_out_is_open(self):
+        self.assertEqual(self.go(self.pc(), "--only", "install"), 0, self.text)
+        self.assertIn("containers can still reach the internet", self.text)
 
     def test_it_leaves_alone_what_others_use(self):
         pc = self.pc()
