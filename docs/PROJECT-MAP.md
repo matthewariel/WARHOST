@@ -63,6 +63,7 @@ a visitor -> webui/ -> PID 1 -> the server with that game port
 | `tests/demo_test.py`, `tests/demo_page_test.mjs` | The demo without a browser, and in one |
 | `scripts/print_template_fetch.sh` | Prints the Unraid terminal command that downloads the template (`--branch`, `--private`, `--clean`) |
 | `tests/windows/install_test.ps1`, `scripts/check_compose.py` | The script for Windows against a made-up PC. The two compose files against each other, and their ports against the firewall rules |
+| `tests/windows/vm/` | Installs and restarts WARHOST in a real Windows 11 in a VM. `run.py` has the parts and the report, `windows.py` and `desktop.ps1` drive Windows and Terminal, `ports.py` asks the ports, `run_test.py` tests all that against a made-up PC |
 | `tests/clean_test.py` | The clean-up command that script prints, run with a stand-in for Docker: a folder in use stays |
 | `scripts/list_workshop_mods.py` | Reads the local Steam Workshop folder and diffs it with the README |
 | `scripts/pipeline/` | What `rebuild-image.yml` runs: `plan.py` decides, `build.sh` builds, `publish.py` moves the names (`registry.py`) and makes the release (`github.py`), `eugen_issue.py` keeps the one issue, `shell.py` runs programs |

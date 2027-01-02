@@ -482,12 +482,14 @@ fi
 # - the start code against v1.22, as a real process, and in one process
 # - the clean-up command for Unraid, with a stand-in for Docker
 # - the page's own server, its files and its demo
+# - the test in a real Windows, against a made-up PC
 python3 scripts/run_together.py 'python3 tests/pipeline_test.py' 'python3 -B tests/outside_test.py' \
   'python3 tests/differential.py --fast' 'sh tests/entrypoint_test.sh' 'python3 tests/side_by_side.py 4 tests/start_code_test.py' \
   'python3 tests/lobby_test.py' 'python3 tests/engine_test.py' 'python3 tests/places_test.py' 'python3 tests/supervisor_test.py' \
   'python3 tests/public_ip_test.py' \
   'python3 -B tests/clean_test.py' \
-  'python3 -B tests/page_backend_test.py' 'python3 webui/make_catalog.py --check' 'python3 -B tests/page_files_test.py' 'python3 -B tests/demo_test.py'
+  'python3 -B tests/page_backend_test.py' 'python3 webui/make_catalog.py --check' 'python3 -B tests/page_files_test.py' 'python3 -B tests/demo_test.py' \
+  'python3 -B tests/windows/vm/run_test.py'
 # What the page does needs a browser: scripts/check_page.sh and the lab, see docs/TESTING.md. Here only its syntax is read.
 if command -v node > /dev/null; then
   for script in webui/look.js webui/js/*.js demo/new/*.js tests/ui/*.mjs tests/*.mjs; do

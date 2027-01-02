@@ -9,13 +9,14 @@
 | `sh scripts/lab.sh --image REF` | a finished image with Eugen's real game server, offline, and the page in a real browser | 5 to 35 minutes |
 | `python3 tests/install/run.py --image REF` | the form on a pretend Unraid, and the README's steps for plain Docker | 2 minutes, the first time about 2 more |
 | `tests/windows/install_test.ps1` | the script for Windows against a made-up PC, see [below](#the-script-for-windows) | half a minute |
+| `python3 tests/windows/vm/run.py` | the same script, Docker Desktop, and five servers in a real Windows 11 in a VM, see [below](#a-real-windows-in-a-vm) | about an hour |
 
 
 While working on the start code, run `python3 tests/engine_test.py`, `python3 tests/lobby_test.py`, `python3 tests/places_test.py` and `python3 tests/supervisor_test.py`. Each takes a second or two. `python3 tests/side_by_side.py 6 tests/start_code_test.py` runs PID 1 as a real process and takes about half a minute.
 
 **Before a push to `dev`** run `check_quick.sh`, look at what has changed, and push. For a change that only touches some groups of the page, name them: `sh scripts/check_quick.sh mods,later`. GitHub then runs the short tests (`.github/workflows/quick.yml`): the same, and the suite `quick` of the lab.
 
-**The full suite** comes before a push to `main`, once for everything together, and whenever somebody asks for it. So do the planted faults and a review. On `dev`: `gh workflow run lab.yml --ref dev`. `.github/workflows/lab.yml` holds the last four of the table. It also runs before every release, for a new image of Eugen, on work branches, and on pull requests from forks. See [RELEASING.md](RELEASING.md).
+**The full suite** comes before a push to `main`, once for everything together, and whenever somebody asks for it. So do the planted faults and a review. On `dev`: `gh workflow run lab.yml --ref dev`. `.github/workflows/lab.yml` holds four of the table: the page, the demo, the lab, and `tests/install/run.py`. It also runs before every release, for a new image of Eugen, on work branches, and on pull requests from forks. See [RELEASING.md](RELEASING.md).
 
 ## Run the lab
 
@@ -181,7 +182,27 @@ docker run --rm -v "$PWD:/w" -w /w mcr.microsoft.com/powershell pwsh -NoProfile 
 
 `python3 scripts/check_compose.py`, a part of `check_repo.sh`, holds `docker-compose.windows.yml` against `docker-compose.yml`, and its ports against the firewall rules in the script.
 
-No test installs WSL or Docker Desktop, restarts a PC, or answers Windows' question whether PowerShell may make changes. After a change to one of these, try the script in a Windows 11 that can be reset.
+### A real Windows in a VM
+
+Before a release that changes the files for Windows, `tests/windows/vm/run.py` does what a person would do: it pastes the install line into Terminal, makes a few typing mistakes, restarts, and sets up five servers. Then it restarts the container, Docker Desktop, and Windows, pulls the plug right after a save, and follows the commands of [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md).
+
+```sh
+python3 tests/windows/vm/run.py --pc HOST --ssh NAME --switch NAME --branch dev --image ghcr.io/matthewariel/warhost:dev
+```
+
+`--restarts 20` restarts more often, `--hours 8` adds a night in which all ports have to stay open, and `--only restarts,guide` goes on with a VM that an earlier run has set up. `--help` has the rest.
+
+It needs a VM with Windows 11 in which WSL works, and two ssh names:
+
+- `--ssh` opens PowerShell in the VM as administrator. It has to sign in as the user whose desktop Windows opens by itself after a start.
+- `--switch` takes one word and ends with code 0 when it is done: `status` says `shut off` when the VM is off and lists the saved states, each at the start of a line. `start`, `stop` (shut down), and `off` (pull the plug) do what they say, and `back NAME` goes back to a saved state.
+- The saved state `clean`, or the one named with `--clean`, is a Windows that never had WSL, Docker, or WARHOST. **`install` goes back to it and throws away everything newer in the VM.** It refuses while the VM is on.
+
+No game server reaches Eugen or Steam: a firewall rule keeps the containers off the internet, and the run stops before the first server when that rule does not hold. Only the home network and GitHub's image stay open.
+
+Windows' question whether PowerShell may make changes cannot be clicked from a script, so the VM is set not to ask. After a change to that part, try it by hand.
+
+`tests/windows/vm/run_test.py`, a part of `check_repo.sh`, runs all of this against a made-up PC.
 
 ## The weekly look at the outside world
 
